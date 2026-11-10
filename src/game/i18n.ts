@@ -125,6 +125,7 @@ const TEXT = {
   botsIn: ["초 뒤 빈자리는 봇이 채웁니다", "s until bots fill empty seats"],
   startingNow: ["곧 시작합니다", "Starting"],
   phaseShop: ["준비", "Prepare"],
+  synergyOn: ["시너지 발동!", "Synergy on!"],
   skillWord: ["스킬", "Skill"],
   phaseBattle: ["전투", "Battle"],
   rankCol: ["순위", "Rank"],

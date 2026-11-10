@@ -858,3 +858,179 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- synergies */
+.traits {
+  width: 150px;
+  gap: 4px;
+}
+
+.trait {
+  grid-template-columns: 26px 1fr auto;
+  gap: 6px;
+  padding: 3px 7px 3px 3px;
+  min-height: 32px;
+  color: #8a7a64;
+  background: rgba(16, 10, 6, 0.9);
+  box-shadow: inset 0 0 0 2px #2a1c13;
+  transition: background-color 0.08s;
+}
+
+.trait:hover {
+  background: rgba(44, 30, 19, 0.95);
+}
+
+.trait-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  color: #6a5a48;
+  background: #0e0905;
+  box-shadow: inset 0 0 0 2px #3a2819;
+}
+
+.trait-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trait-name {
+  font-size: 13px;
+  line-height: 1.1;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trait .steps {
+  gap: 2px;
+}
+
+.trait .steps i {
+  width: auto;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 1px;
+  font-style: normal;
+  font-size: 9px;
+  line-height: 11px;
+  text-align: center;
+  color: #5a4a36;
+  background: #241912;
+}
+
+.trait .steps i.on {
+  color: #2a1604;
+  background: currentColor;
+}
+
+.trait b {
+  font-size: 15px;
+}
+
+.trait b small {
+  font-size: 11px;
+  color: var(--text-lo);
+}
+
+/* Tiers: inactive grey, then bronze, silver, gold. The tier colour drives the emblem and pips. */
+.trait.lv1 { color: #d08a4a; box-shadow: inset 0 0 0 2px #7a4f28; }
+.trait.lv2 { color: #d8e0ea; box-shadow: inset 0 0 0 2px #8a96a8; }
+.trait.lv3 { color: #ffd84a; box-shadow: inset 0 0 0 2px var(--gold); background: rgba(52, 36, 12, 0.95); }
+
+.trait.lv1 .trait-badge,
+.trait.lv2 .trait-badge,
+.trait.lv3 .trait-badge {
+  color: inherit;
+  background: #1c120a;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.trait.lv1 .steps i.on,
+.trait.lv2 .steps i.on,
+.trait.lv3 .steps i.on {
+  background: currentColor;
+}
+
+.trait.lv0 .steps i.on {
+  color: #2a1604;
+  background: #8a7a64;
+}
+
+.trait.lv0 .trait-name {
+  color: #a89880;
+}
+
+.trait.on {
+  outline: 2px solid var(--ice);
+  outline-offset: -2px;
+}
+
+.trait.pop {
+  animation: trait-pop 0.9s steps(6);
+}
+
+@keyframes trait-pop {
+  0%, 30% { background: rgba(255, 216, 74, 0.45); transform: translateX(4px); }
+  60% { transform: translateX(0); }
+}
+
+/* Battle: only the active synergies, smaller. */
+.battle-traits {
+  top: 96px;
+  width: 132px;
+  pointer-events: none;
+}
+
+.battle-traits .trait {
+  grid-template-columns: 20px 1fr auto;
+  min-height: 24px;
+  padding: 2px 6px 2px 2px;
+}
+
+.battle-traits .trait-badge {
+  width: 20px;
+  height: 20px;
+}
+
+.battle-traits .trait-name {
+  font-size: 12px;
+}
+
+.battle-traits .trait b {
+  font-size: 13px;
+}
+
+/* Units of the synergy being looked at. */
+.seat.syn {
+  box-shadow: inset 0 0 0 2px var(--ice) !important;
+  background: rgba(124, 200, 234, 0.14) !important;
+}
+
+.card.syn {
+  outline: 2px solid var(--ice);
+  outline-offset: 1px;
+}
+
+.card-traits .own {
+  color: var(--gold-hi);
+}
+
+.stage.compact .trait-name {
+  font-size: 15px;
+}
+
+.stage.compact .trait b {
+  font-size: 17px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trait.pop {
+    animation: none;
+  }
+}

@@ -12,6 +12,7 @@ import { itemIcon, type BackgroundName } from "../game/view/assets";
 import { SEAT_H, SEAT_W, shopSeat, type FieldView } from "../game/view/FieldView";
 import type { MatchClient } from "../net/client";
 import { errorCode } from "../net/client";
+import { Emblem } from "./Emblem";
 import { FitName } from "./FitName";
 import { Icon, Price } from "./Icons";
 import { ItemInfo, TraitInfo, UnitInfo } from "./Info";
@@ -175,6 +176,26 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
       setChosen(null);
     }, 280);
   };
+
+  // A synergy reaching a new step gets a banner and its row pops.
+  const [popTrait, setPopTrait] = useState<string | null>(null);
+  const traitLevels = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    const now = new Map(traits(me.board).map((s) => [s.trait, s.level] as const));
+    const before = traitLevels.current;
+    traitLevels.current = now;
+    if (!before) return;
+    for (const s of traits(me.board)) {
+      if (s.level > (before.get(s.trait) ?? 0)) {
+        announce(t("synergyOn"), `${traitName(s.trait)} ${s.count}`);
+        setPopTrait(s.trait);
+        window.setTimeout(() => setPopTrait((x) => (x === s.trait ? null : x)), 900);
+        break;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me ? JSON.stringify(me.board.map((q) => q?.id ?? "")) : ""]);
 
   // The last five seconds of a shop tick.
   const leftNow = Math.max(0, Math.ceil((match.endsAt - now) / 1000));
@@ -355,8 +376,16 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
   const ranking = [...match.players].sort((a, b) => (a.place || 0) - (b.place || 0) || b.hp - a.hp);
   const dragPlace = drag && (drag.from.zone === "board" || drag.from.zone === "bench") ? drag.from : null;
   const carrying = Boolean(drag) || Boolean(selected);
+  // The synergy being looked at: its units light up on the board, the bench and in the shop.
+  const lookTrait = focus?.kind === "trait" ? focus.trait : null;
+  const hasTrait = (id: string | null | undefined) => {
+    if (!lookTrait || !id) return false;
+    const d = unitDef(id);
+    return Boolean(d && (d.origin === lookTrait || d.cls === lookTrait));
+  };
+  const owned = new Set(team.map((s) => s.trait));
   const seatClass = (place: Place, extra = "") =>
-    `seat${extra}${samePlace(selected, place) || samePlace(dragPlace, place) ? " picked" : carrying ? " target" : ""}`;
+    `seat${extra}${samePlace(selected, place) || samePlace(dragPlace, place) ? " picked" : carrying ? " target" : ""}${hasTrait(pieceAt(place)?.id) ? " syn" : ""}`;
   const down = (place: Place) => (e: React.PointerEvent) => {
     lastPointer.current = e.pointerType;
     const piece = pieceAt(place);
@@ -451,17 +480,34 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
             return (
               <button
                 key={s.trait}
-                className={`trait lv${Math.min(3, s.level)}${focus?.kind === "trait" && focus.trait === s.trait ? " on" : ""}`}
+                className={`trait lv${Math.min(3, s.level)}${focus?.kind === "trait" && focus.trait === s.trait ? " on" : ""}${popTrait === s.trait ? " pop" : ""}`}
                 onMouseEnter={() => setFocus({ kind: "trait", trait: s.trait })}
                 onClick={() => setFocus(focus?.kind === "trait" && focus.trait === s.trait ? null : { kind: "trait", trait: s.trait })}
               >
-                <span>{traitName(s.trait)}</span>
-                <span className="steps">{steps.map((n) => <i key={n} className={s.count >= n ? "on" : ""} />)}</span>
-                <b>{next ? `${s.count}/${next}` : s.count}</b>
+                <span className="trait-badge"><Emblem trait={s.trait} size={20} /></span>
+                <span className="trait-text">
+                  <span className="trait-name">{traitName(s.trait)}</span>
+                  <span className="steps">
+                    {steps.map((n) => <i key={n} className={s.count >= n ? "on" : ""}>{n}</i>)}
+                  </span>
+                </span>
+                <b>{next ? <>{s.count}<small>/{next}</small></> : s.count}</b>
               </button>
             );
           })}
           {team.length === 0 && <div className="hint">{t("traits")}: 2·4·6</div>}
+        </aside>
+      )}
+
+      {match.phase === "battle" && team.some((s) => s.level > 0) && (
+        <aside className="traits battle-traits">
+          {team.filter((s) => s.level > 0).slice(0, 6).map((s) => (
+            <div key={s.trait} className={`trait lv${Math.min(3, s.level)}`}>
+              <span className="trait-badge"><Emblem trait={s.trait} size={16} /></span>
+              <span className="trait-name">{traitName(s.trait)}</span>
+              <b>{s.count}</b>
+            </div>
+          ))}
         </aside>
       )}
 
@@ -549,7 +595,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
               return (
                 <button
                   key={i}
-                  className={`card c${def?.cost ?? 0}${selected?.zone === "shop" && selected.i === i ? " picked" : ""}${def && def.cost > me.gold ? " poor" : ""}${boughtSlot === i ? " bought" : ""}`}
+                  className={`card c${def?.cost ?? 0}${selected?.zone === "shop" && selected.i === i ? " picked" : ""}${def && def.cost > me.gold ? " poor" : ""}${boughtSlot === i ? " bought" : ""}${hasTrait(id) ? " syn" : ""}`}
                   disabled={!def}
                   onPointerDown={(e) => { lastPointer.current = e.pointerType; if (id) startDrag({ zone: "shop", i }, id, e); }}
                   onMouseEnter={() => { if (id) setFocus({ kind: "card", id }); }}
@@ -559,7 +605,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
                     <>
                       <span className="card-art"><Portrait id={id} width={60} height={48} scale={1} /></span>
                       <span className="price"><Icon name="coin" size={10} />{def.cost}</span>
-                      <span className="card-traits">{traitName(def.origin)}<br />{traitName(def.cls)}</span>
+                      <span className="card-traits"><span className={owned.has(def.origin) ? "own" : ""}>{traitName(def.origin)}</span><br /><span className={owned.has(def.cls) ? "own" : ""}>{traitName(def.cls)}</span></span>
                       <FitName className="card-name" text={unitName(id)} width={104} max={13} min={11} />
                     </>
                   )}
