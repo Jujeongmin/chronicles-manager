@@ -236,13 +236,13 @@ export function App() {
         try {
           const back = await OnlineMatch.connect(remote, joinRoom, leaveRoom, account, answer.roomId);
           // Only a match under way is worth going back to; a lobby is left again.
+          // subscribe() answers at once with the match it has, before it returns its unsubscribe.
+          let off = () => {};
           const state = await new Promise<MatchState | null>((resolve) => {
-            const off = back.subscribe((m) => {
-              off();
-              resolve(m);
-            });
+            off = back.subscribe((m) => resolve(m));
             window.setTimeout(() => resolve(null), 3000);
           });
+          off();
           if (!state || state.phase === "lobby" || state.phase === "over") {
             await back.quit();
             return;
