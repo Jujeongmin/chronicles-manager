@@ -11,7 +11,8 @@ import { FieldView, VIEW_H, VIEW_W } from "./game/view/FieldView";
 import { LocalMatch, OfflineAccounts, OnlineAccounts, OnlineMatch, errorCode, type AccountsApi, type MatchClient, type RemoteServer } from "./net/client";
 import { GameScreen } from "./ui/GameScreen";
 import { LoadingScreen } from "./ui/LoadingScreen";
-import { EndScreen, HelpPanel, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels";
+import { HelpPanel } from "./ui/HelpPanel";
+import { EndScreen, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels";
 import { TitleScreen } from "./ui/TitleScreen";
 import { Tutorial } from "./ui/Tutorial";
 
