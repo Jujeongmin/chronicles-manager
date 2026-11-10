@@ -86,6 +86,8 @@ export class OnlineMatch implements MatchClient {
   private offset = 0;
   private unsubscribe: (() => void) | null = null;
   private serverVersion = 0;
+  private lastHeard = Date.now();
+  private poll = 0;
 
   private constructor(
     private readonly server: RemoteServer,
@@ -113,12 +115,33 @@ export class OnlineMatch implements MatchClient {
         const raw = (state as { match?: unknown })?.match;
         if (typeof raw === "string") client.receive(JSON.parse(raw) as MatchState);
       });
+      client.startPolling();
       return client;
     }
     throw new Error("full");
   }
 
+  // Room state updates can stop arriving (a dropped subscription, a reconnect). When nothing has come
+  // for a while, or a phase should have ended, ask the server for the match directly.
+  private startPolling(): void {
+    this.poll = window.setInterval(() => {
+      const quiet = Date.now() - this.lastHeard;
+      const overdue = this.latest !== null && this.latest.phase !== "over" && this.now() > this.latest.endsAt + 1500;
+      if (quiet < 4000 && !(overdue && quiet > 1500)) return;
+      this.lastHeard = Date.now();
+      withTimeout(this.server.remoteFunction("peek") as Promise<MatchState | null>).then(
+        (m) => {
+          if (m) this.receive(m);
+        },
+        () => undefined,
+      );
+    }, 1000);
+  }
+
   private receive(m: MatchState): void {
+    // An older copy (a late subscription event after a newer reply) never replaces a newer one.
+    if (m.rev !== undefined && this.latest?.rev !== undefined && m.rev < this.latest.rev && m.id === this.latest.id) return;
+    this.lastHeard = Date.now();
     this.serverVersion++;
     this.latest = m;
     for (const fn of this.listeners) fn(m);
@@ -162,6 +185,7 @@ export class OnlineMatch implements MatchClient {
   }
 
   close(): void {
+    window.clearInterval(this.poll);
     this.unsubscribe?.();
     this.unsubscribe = null;
     // The SDK counts room subscriptions and can leave a count below zero after a reconnect; the next

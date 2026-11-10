@@ -55,6 +55,23 @@ describe("matchmaking", () => {
     expect(late.ok).toBe(false);
   });
 
+  test("peek answers the running match with a rising revision, for clients whose updates stopped", async (server) => {
+    const room = "room-peek";
+    for (const account of ["k1", "k2", "k3", "k4"]) {
+      await server.simulateJoin(room, account);
+      server.connect({ account, roomId: room });
+      await server.arrive();
+    }
+    server.connect({ account: "k1", roomId: room });
+    const first = await server.peek();
+    expect(first.phase).toBe("shop");
+    expect(first.players.length).toBe(4);
+    const after = await server.act({ t: "lock" });
+    expect(after.rev).toBeGreaterThan(first.rev);
+    const again = await server.peek();
+    expect(again.rev).toBe(after.rev);
+  });
+
   test("illegal actions are refused with a code", async (server) => {
     const room = "room-rules";
     for (const account of ["q1", "q2", "q3", "q4"]) {

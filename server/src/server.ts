@@ -45,6 +45,7 @@ async function loadMatch(roomId: string): Promise<MatchState | null> {
 }
 
 async function saveMatch(m: MatchState): Promise<void> {
+  m.rev = (m.rev ?? 0) + 1;
   await $room.updateRoomState({ match: JSON.stringify(m) }, { returnState: false } as never);
 }
 
@@ -140,6 +141,22 @@ export class Server {
       forfeit(m, account);
       await settleIfOver(m);
       await saveMatch(m);
+      return m;
+    });
+  }
+
+  // The match as it stands, moved on if its time has come. Clients ask for it when room state updates
+  // stop arriving (a dropped subscription would otherwise leave them watching a lobby that already began).
+  async peek() {
+    const roomId = $sender.roomId;
+    if (!roomId) return null;
+    return roomLock(roomId, async () => {
+      const m = await loadMatch(roomId);
+      if (!m) return null;
+      const changed = advance(m, Date.now());
+      const wasSettled = m.settled;
+      await settleIfOver(m);
+      if (changed || m.settled !== wasSettled) await saveMatch(m);
       return m;
     });
   }

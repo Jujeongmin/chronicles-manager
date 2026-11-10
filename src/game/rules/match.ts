@@ -99,6 +99,8 @@ export interface MatchState {
   fights: Fight[];
   // Places already turned into rank points, so a retry cannot pay twice.
   settled: boolean;
+  // Raised by the server on every save, so a client can tell an older copy from a newer one.
+  rev?: number;
 }
 
 export type Place = { zone: "board" | "bench"; i: number };
