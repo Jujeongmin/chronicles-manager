@@ -87,6 +87,26 @@ describe("matchmaking", () => {
     expect(await errorOf(server.act({ t: "ban", id: "valkyrie" }))).toContain("notInMatch");
   });
 
+  test("after a refresh a player finds their match again and takes back their seat", async (server) => {
+    const room = "room-back";
+    for (const account of ["b1", "b2", "b3", "b4"]) {
+      await server.simulateJoin(room, account);
+      server.connect({ account, roomId: room });
+      await server.arrive();
+    }
+    server.connect({ account: "b2" });
+    const where = await server.resume();
+    expect(where.roomId).toBe(room);
+    server.connect({ account: "b2", roomId: room });
+    const again = await server.arrive();
+    expect(again.ok).toBe(true);
+    expect(again.match.phase).toBe("ban");
+    // Once given up, the match is not offered again.
+    await server.quit();
+    server.connect({ account: "b2" });
+    expect(await server.resume()).toBe(null);
+  });
+
   test("a coach who surrenders takes a loss and the match goes on", async (server) => {
     const room = "room-quit";
     for (const account of ["r1", "r2", "r3", "r4"]) {

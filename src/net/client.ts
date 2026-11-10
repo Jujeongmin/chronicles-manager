@@ -95,15 +95,17 @@ export class OnlineMatch implements MatchClient {
     readonly me: string,
   ) {}
 
-  // Finds a lobby, joins its room and takes a seat. Throws "full" if the seat was taken meanwhile.
-  static async connect(server: RemoteServer, joinRoom: (roomId: string) => Promise<void>, leaveRoom: () => void, me: string): Promise<OnlineMatch> {
+  // Finds a lobby (or goes back to `resumeRoom`), joins its room and takes a seat. Throws "full" if the
+  // seat was taken meanwhile, "over" if the match to resume has ended or was given up.
+  static async connect(server: RemoteServer, joinRoom: (roomId: string) => Promise<void>, leaveRoom: () => void, me: string, resumeRoom?: string): Promise<OnlineMatch> {
     const call = <T,>(name: string, args: unknown[] = []) => withTimeout(server.remoteFunction(name, args) as Promise<T>);
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { roomId } = await call<{ roomId: string }>("findMatch");
+    for (let attempt = 0; attempt < (resumeRoom ? 1 : 3); attempt++) {
+      const { roomId } = resumeRoom ? { roomId: resumeRoom } : await call<{ roomId: string }>("findMatch");
       await joinRoom(roomId);
       const answer = await call<{ ok: boolean; match?: MatchState }>("arrive");
       if (!answer.ok || !answer.match) {
         leaveRoom();
+        if (resumeRoom) throw new Error("over");
         continue;
       }
       const client = new OnlineMatch(server, leaveRoom, me);

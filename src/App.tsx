@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import { useGameServer } from "@agent8/gameserver";
 import { music, type Track } from "./game/audio/music";
 import { sfx } from "./game/audio/sfx";
-import { errorText, onLangChange } from "./game/i18n";
+import { errorText, onLangChange, t } from "./game/i18n";
 import { player, type MatchState } from "./game/rules/match";
 import type { LadderRow, MatchResult, Profile } from "./game/rules/service";
 import { preload, preloadAll } from "./game/view/assets";
@@ -214,6 +214,27 @@ export function App() {
       setBusy(false);
     }
   };
+
+  // After a refresh: back into the match this account was in, if it is still running.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!online || !profile || client || resumed.current) return;
+    resumed.current = true;
+    const remote = server as unknown as RemoteServer;
+    (remote.remoteFunction("resume", []) as Promise<{ roomId: string } | null>).then(
+      async (answer) => {
+        if (!answer?.roomId) return;
+        try {
+          enter(await OnlineMatch.connect(remote, joinRoom, leaveRoom, account, answer.roomId));
+          showToast(t("resumed"));
+        } catch {
+          // The match is over or was given up: stay on the title.
+        }
+      },
+      () => undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, profile, client]);
 
   const practice = () => {
     if (!profile) return;

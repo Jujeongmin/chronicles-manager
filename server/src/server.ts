@@ -1,4 +1,4 @@
-import { act, advance, forfeit, join, leave, newMatch, player, type Action, type MatchState } from "../../src/game/rules/match";
+import { act, advance, forfeit, join, leave, newMatch, player, rejoin, type Action, type MatchState } from "../../src/game/rules/match";
 import { AccountService, type Row, type Store } from "../../src/game/rules/service";
 
 // The Verse8 game server. Rules live in src/game/rules (match.ts for a match, service.ts for accounts);
@@ -32,6 +32,8 @@ const accounts = new AccountService(store, () => Date.now());
 
 // A lobby takes new players for this long after it opens (a little less than its own countdown).
 const LOBBY_OPEN_MS = 12_000;
+// A match a player may still return to after a refresh is remembered on their account this long.
+const RESUME_MS = 15 * 60_000;
 
 function randomSeed(): number {
   return Math.floor(Math.random() * 4294967296);
@@ -109,9 +111,10 @@ export class Server {
       const m = (await loadMatch(roomId)) ?? newMatch(roomId, randomSeed(), now);
       if (!join(m, account, name)) return { ok: false as const, reason: "full" };
       const me = player(m, account);
-      if (me) me.gone = false;
+      if (me && m.phase !== "lobby" && !rejoin(m, account)) return { ok: false as const, reason: "over" };
       advance(m, now);
       await saveMatch(m);
+      await store.setUser(account, { activeRoom: roomId, activeAt: now });
       return { ok: true as const, match: m };
     });
   }
@@ -131,6 +134,15 @@ export class Server {
     });
   }
 
+  // The room of a match this player was in and may return to (after a refresh), or null.
+  async resume() {
+    const u = (await $global.getUserState($sender.account)) as { activeRoom?: unknown; activeAt?: unknown };
+    const roomId = typeof u.activeRoom === "string" ? u.activeRoom : "";
+    const at = typeof u.activeAt === "number" ? u.activeAt : 0;
+    if (!roomId || Date.now() - at > RESUME_MS) return null;
+    return { roomId };
+  }
+
   async quit() {
     const roomId = $sender.roomId;
     const account = $sender.account;
@@ -139,6 +151,7 @@ export class Server {
       const m = await loadMatch(roomId);
       if (!m) return null;
       forfeit(m, account);
+      await store.setUser(account, { activeRoom: "", activeAt: 0 });
       await settleIfOver(m);
       await saveMatch(m);
       return m;
@@ -172,7 +185,7 @@ export class Server {
     await roomLock(roomId, async () => {
       const m = await loadMatch(roomId);
       if (!m) return;
-      leave(m, account);
+      leave(m, account, Date.now());
       await saveMatch(m);
     });
   }

@@ -1025,3 +1025,16 @@
 .champ:disabled .champ-origin {
   filter: grayscale(1) brightness(0.45);
 }
+
+.coach-away {
+  margin-top: 4px;
+  padding: 1px 5px;
+  font-size: 11px;
+  color: #10202a;
+  background: var(--ice);
+}
+
+.coach-away.out {
+  color: #fff;
+  background: #8a2a24;
+}

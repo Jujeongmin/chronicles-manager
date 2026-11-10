@@ -4,7 +4,7 @@ import { errorText, itemName, t, traitName, unitName } from "../game/i18n";
 import { traits } from "../game/rules/battle";
 import { MAX_ITEMS } from "../game/rules/items";
 import {
-  BAN_MS, BATTLE_HOLD_MS, CHAMPIONS, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, battleLength, picker, player, suggest, taken, teamBoard, teamOf,
+  BAN_MS, BATTLE_HOLD_MS, CHAMPIONS, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, battleLength, picker, player, rejoinLeft, suggest, taken, teamBoard, teamOf,
   type Action, type MatchState, type PlayerState,
 } from "../game/rules/match";
 import { CLASSES, MELEE_REACH, TRAIT_STEPS, unitDef, type Trait, type UnitDef } from "../game/rules/units";
@@ -245,6 +245,8 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
         {p.ban ? <span className="coach-ban-slot"><Portrait id={p.ban} width={22} height={20} scale={1} /></span> : <span className="coach-ban-slot empty" />}
       </div>
       {turn && <div className="coach-turn">{t("pickingNow")}</div>}
+      {p.gone && !p.surrendered && !p.bot && <div className="coach-away">{t("awayFor")} {rejoinLeft(p, Date.now())}s</div>}
+      {p.surrendered && <div className="coach-away out">{t("surrenderedWord")}</div>}
     </div>
   );
 }

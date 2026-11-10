@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { simulate, traits } from "../src/game/rules/battle";
 import {
-  CHAMPIONS, CHAMP_BOOST, MAX_PLAYERS, suggest, PICK_ORDER, RuleError, act, advance, forfeit, join, lineUp, newMatch, picker, player, taken, teamBoard,
+  CHAMPIONS, CHAMP_BOOST, MAX_PLAYERS, REJOIN_MS, leave, rejoin, suggest, PICK_ORDER, RuleError, act, advance, forfeit, join, lineUp, newMatch, picker, player, taken, teamBoard,
   type MatchState,
 } from "../src/game/rules/match";
 import { UNITS } from "../src/game/rules/units";
@@ -125,6 +125,31 @@ describe("2v2 coaches' match", () => {
     expect(player(m, "h1")?.place).toBe(2);
     expect(player(m, "h1")?.surrendered).toBe(true);
     expect(player(m, "h0")?.place).toBe(m.winner === 0 ? 1 : 2);
+  });
+
+  it("a refresh within 20 seconds keeps the seat; longer counts as surrendering", () => {
+    const m = started(2);
+    leave(m, "h0", 21_000);
+    advance(m, 21_000 + REJOIN_MS - 1000);
+    expect(player(m, "h0")?.surrendered).toBe(false);
+    expect(m.phase).not.toBe("over");
+    expect(rejoin(m, "h0")).toBe(true);
+    expect(player(m, "h0")?.gone).toBe(false);
+    leave(m, "h1", 30_000);
+    advance(m, 30_000 + REJOIN_MS);
+    expect(player(m, "h1")?.surrendered).toBe(true);
+    expect(player(m, "h1")?.place).toBe(2);
+    expect(rejoin(m, "h1")).toBe(false);
+  });
+
+  it("a lone human's refresh does not end the match; staying away does", () => {
+    const m = started(1);
+    leave(m, "h0", 21_000);
+    advance(m, 22_000);
+    expect(m.phase).not.toBe("over");
+    advance(m, 21_000 + REJOIN_MS);
+    expect(m.phase).toBe("over");
+    expect(player(m, "h0")?.place).toBe(2);
   });
 
   it("the same seed gives the same match", () => {

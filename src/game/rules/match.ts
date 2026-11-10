@@ -23,6 +23,9 @@ export const BATTLE_PAD_MS = 3_500;
 export const BATTLE_HOLD_MS = 1_600;
 export const MAX_BATTLE_MS = 34_000;
 export const ITEM_OFFER = 3;
+// A coach who drops out (a refresh, a lost connection) has this long to come back before it counts
+// as surrendering. Meanwhile a bot coaches the seat.
+export const REJOIN_MS = 20_000;
 
 // Champions are units of every cost, raised so a cheap one can stand next to a dear one: power grows
 // with both health and attack, so each is multiplied by about the square root of the cost gap.
@@ -71,6 +74,8 @@ export interface PlayerState {
   gone: boolean;
   // Gave up: loses whatever the team does.
   surrendered: boolean;
+  // When a human dropped out (0 while connected).
+  leftAt: number;
   ready: boolean;
   team: 0 | 1;
   ban: string | null;
@@ -142,7 +147,7 @@ export function newMatch(id: string, seed: number, now: number): MatchState {
 }
 
 function blankPlayer(id: string, name: string, bot: boolean, team: 0 | 1): PlayerState {
-  return { id, name, bot, gone: false, surrendered: false, ready: false, team, ban: null, champs: [], gear: [], offer: [], place: 0 };
+  return { id, name, bot, gone: false, surrendered: false, leftAt: 0, ready: false, team, ban: null, champs: [], gear: [], offer: [], place: 0 };
 }
 
 export function humans(m: MatchState): PlayerState[] {
@@ -189,8 +194,8 @@ export function join(m: MatchState, id: string, name: string): boolean {
   return true;
 }
 
-// A human leaving: out of the lobby entirely, or handed to a bot mid-match.
-export function leave(m: MatchState, id: string): void {
+// A human leaving: out of the lobby entirely, or handed to a bot mid-match until they come back.
+export function leave(m: MatchState, id: string, now = 0): void {
   const p = player(m, id);
   if (!p) return;
   if (m.phase === "lobby") {
@@ -202,6 +207,23 @@ export function leave(m: MatchState, id: string): void {
   }
   p.gone = true;
   p.ready = true;
+  p.leftAt = now;
+}
+
+// A human back in their seat (after a refresh): they coach again unless they already gave up.
+export function rejoin(m: MatchState, id: string): boolean {
+  const p = player(m, id);
+  if (!p || p.surrendered || m.phase === "over") return false;
+  p.gone = false;
+  p.leftAt = 0;
+  if (m.phase === "plan") p.ready = false;
+  return true;
+}
+
+// Seconds left for a dropped-out human to come back.
+export function rejoinLeft(p: PlayerState, now: number): number {
+  if (!p.gone || p.surrendered || !p.leftAt) return 0;
+  return Math.max(0, Math.ceil((p.leftAt + REJOIN_MS - now) / 1000));
 }
 
 // Giving up: a bot coaches the seat for the teammate, and the one who gave up loses either way.
@@ -470,9 +492,22 @@ export function advance(m: MatchState, now: number): boolean {
     start(m, now);
     return true;
   }
+  // Away too long: that counts as surrendering.
+  let timedOut = false;
+  for (const p of humans(m)) {
+    if (p.gone && !p.surrendered && p.leftAt > 0 && now - p.leftAt >= REJOIN_MS) {
+      p.surrendered = true;
+      p.place = 2;
+      timedOut = true;
+    }
+  }
   // No human left to coach: the score stands as it is.
-  if (humans(m).every((p) => p.gone)) {
+  if (humans(m).every((p) => p.surrendered)) {
     finish(m, m.score[1] > m.score[0] ? 1 : 0);
+    return true;
+  }
+  if (timedOut) {
+    advance(m, now);
     return true;
   }
   switch (m.phase) {
