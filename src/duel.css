@@ -1713,3 +1713,55 @@
 
 .stage.compact .coach-pick-text b { font-size: 14px; line-height: 16px; }
 .stage.compact .coach-pick-text em { font-size: 12px; line-height: 14px; }
+
+/* Phones (stage at two thirds or less): match controls grow, and each one's touch area reaches a few
+   pixels past its edge so a thumb that lands just outside still counts. */
+.stage.compact .topbar .btn {
+  min-height: 32px;
+  padding: 6px 14px;
+  font-size: 15px;
+}
+
+.stage.compact .dc-tip-btn {
+  padding: 4px 8px;
+}
+
+.stage.compact .dc-btn {
+  min-width: 150px;
+  min-height: 36px;
+  padding: 6px 16px;
+  font-size: 18px;
+}
+
+.stage.compact .tactic {
+  min-height: 36px;
+  justify-content: center;
+}
+
+.stage.compact .tut-actions .btn {
+  min-height: 36px;
+  padding: 7px 16px;
+  font-size: 16px;
+}
+
+.stage.compact :is(.topbar .btn, .dc-tip-btn, .dc-btn, .tactic, .tut-actions .btn, .draft-filters .hp-fchip) {
+  position: relative;
+}
+
+.stage.compact :is(.topbar .btn, .dc-tip-btn, .dc-btn, .tactic, .tut-actions .btn, .draft-filters .hp-fchip)::after {
+  content: "";
+  position: absolute;
+  inset: -6px -3px;
+}
+
+/* Bigger recommendation chips stay on one line on phones (a second line would crop the card grid):
+   only the champions' names, without the reason. */
+.stage.compact .dc-tips {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.stage.compact .dc-tip-btn em {
+  display: none;
+}
