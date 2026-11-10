@@ -1,4 +1,4 @@
-# Status — Valhalla Draft
+# Status — Auto Battle Chronicles
 
 ## Done
 

@@ -184,7 +184,7 @@ export function App() {
       <canvas ref={canvasRef} className="field" width={VIEW_W} height={VIEW_H} />
       {!ready && (
         <div className="loading">
-          <div className="logo">VALHALLA DRAFT</div>
+          <div className="logo">AUTO BATTLE CHRONICLES</div>
           <div className="bar"><i style={{ width: `${loaded}%` }} /></div>
         </div>
       )}

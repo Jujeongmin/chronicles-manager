@@ -1,4 +1,4 @@
-# Structure — Valhalla Draft
+# Structure — Auto Battle Chronicles
 
 - `src/game/rules/`: battle simulation, run rules, bots, service (shared with the server)
 - `src/game/view/`: canvas renderer and asset loading

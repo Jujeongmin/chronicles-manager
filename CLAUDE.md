@@ -1,4 +1,4 @@
-# Valhalla Draft
+# Auto Battle Chronicles (오토배틀 크로니클)
 
 Verse8 web game for the Nine Chronicles game jam: a 2D pixel auto-battler with asynchronous PvP ranking
 (Vite + React + TypeScript + Canvas 2D, server in `server/src/server.ts`).

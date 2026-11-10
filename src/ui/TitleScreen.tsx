@@ -22,8 +22,8 @@ export function TitleScreen({ profile, connecting, offline, busy, onStart, onLad
   return (
     <div className="title">
       <div className="logo-block">
-        <div className="logo">발할라 드래프트</div>
-        <div className="logo-sub">VALHALLA DRAFT</div>
+        <div className="logo">오토배틀 크로니클</div>
+        <div className="logo-sub">AUTO BATTLE CHRONICLES</div>
         <div className="tagline">몬스터를 뽑고 합쳐라. 전사의 덱으로 랭킹을 올려라.</div>
       </div>
       <div className="menu">

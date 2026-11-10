@@ -1,6 +1,6 @@
 import { sfx } from "../audio/sfx";
 import { Battle, BOARD_SLOTS, OVERTIME_TICK, TICKS_PER_SECOND, type BattleEvent, type Fighter, type Piece, type Team } from "../rules/battle";
-import { FX, SPRITES, assetUrl, image, unitUrl, type BackgroundName, type SpriteMeta } from "./assets";
+import { FX, SPRITES, assetUrl, backgroundUrl, image, unitUrl, type BackgroundName, type SpriteMeta } from "./assets";
 
 // Draws the 480x270 field. Everything per frame stays here, off React: React only hears about whole
 // events (the fight ended). Images are shared; effects, numbers and draw lists are reused objects.
@@ -24,15 +24,19 @@ const END_PAUSE_MS = 1300;
 interface Mood {
   shadow: string;
   wash: string | null;
+  // Colour of the light that catches the top edges of units.
+  light: [number, number, number];
   mote: { colors: string[]; vy: number; sway: number; count: number } | null;
 }
 const MOODS: Record<BackgroundName, Mood> = {
-  midgard: { shadow: "rgba(22,30,8,0.5)", wash: "rgba(255,214,120,0.10)", mote: { colors: ["#e8f07a", "#b8e05a"], vy: -4, sway: 6, count: 14 } },
-  niflheim: { shadow: "rgba(14,22,44,0.5)", wash: "rgba(130,180,255,0.16)", mote: { colors: ["#ffffff", "#d8ecff"], vy: 14, sway: 8, count: 26 } },
-  muspelheim: { shadow: "rgba(44,8,2,0.55)", wash: "rgba(255,110,40,0.14)", mote: { colors: ["#ffb347", "#ff6a2a", "#ffe08a"], vy: -16, sway: 5, count: 22 } },
-  hall: { shadow: "rgba(14,6,2,0.55)", wash: "rgba(255,150,60,0.10)", mote: null },
-  title: { shadow: "rgba(0,0,0,0.5)", wash: null, mote: null },
+  midgard: { shadow: "rgba(22,30,8,0.5)", wash: "rgba(255,214,120,0.10)", light: [255, 236, 170], mote: { colors: ["#e8f07a", "#b8e05a"], vy: -4, sway: 6, count: 14 } },
+  niflheim: { shadow: "rgba(14,22,44,0.5)", wash: "rgba(130,180,255,0.16)", light: [220, 240, 255], mote: { colors: ["#ffffff", "#d8ecff"], vy: 14, sway: 8, count: 26 } },
+  muspelheim: { shadow: "rgba(44,8,2,0.55)", wash: "rgba(255,110,40,0.14)", light: [255, 170, 100], mote: { colors: ["#ffb347", "#ff6a2a", "#ffe08a"], vy: -16, sway: 5, count: 22 } },
+  hall: { shadow: "rgba(14,6,2,0.55)", wash: "rgba(255,150,60,0.10)", light: [255, 196, 130], mote: null },
+  title: { shadow: "rgba(0,0,0,0.5)", wash: null, light: [255, 255, 255], mote: null },
 };
+
+const TEAM_GLOW: [number, number, number][] = [[110, 230, 120], [255, 96, 80]];
 
 interface Mote {
   x: number;
@@ -140,26 +144,59 @@ export class FieldView {
     this.motes = [];
   }
 
-  // The unit sheet with the backdrop's light laid over its pixels, built once per sheet per backdrop.
-  private sheetFor(id: string): CanvasImageSource | undefined {
+  // The unit sheet as it should stand in the current place, built once per sheet, side and backdrop:
+  //  - the place's light washed over it, and a rim of that light on every edge facing up, so the unit
+  //    is lit by the same sky as the backdrop instead of pasted on it;
+  //  - a one-pixel team glow outside the dark outline (green: yours, red: theirs), so the two sides read
+  //    apart at a glance even in a crowd.
+  private sheetFor(id: string, side: 0 | 1): CanvasImageSource | undefined {
     const img = image(unitUrl(id));
-    const wash = MOODS[this.background].wash;
-    if (!img || !wash) return img;
+    const mood = MOODS[this.background];
+    if (!img || !mood.wash) return img;
     if (this.washedFor !== this.background) {
       this.washed.clear();
       this.washedFor = this.background;
     }
-    let sheet = this.washed.get(id);
+    const key = `${id}|${side}`;
+    let sheet = this.washed.get(key);
     if (!sheet) {
       sheet = document.createElement("canvas");
-      sheet.width = img.width;
-      sheet.height = img.height;
+      const w = (sheet.width = img.width);
+      const h = (sheet.height = img.height);
       const c = sheet.getContext("2d") as CanvasRenderingContext2D;
       c.drawImage(img, 0, 0);
       c.globalCompositeOperation = "source-atop";
-      c.fillStyle = wash;
-      c.fillRect(0, 0, sheet.width, sheet.height);
-      this.washed.set(id, sheet);
+      c.fillStyle = mood.wash;
+      c.fillRect(0, 0, w, h);
+      c.globalCompositeOperation = "source-over";
+      const px = c.getImageData(0, 0, w, h);
+      const d = px.data;
+      const src = new Uint8ClampedArray(d);
+      const alpha = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : src[(y * w + x) * 4 + 3]);
+      const dark = (p: number) => src[p] + src[p + 1] + src[p + 2] < 110;
+      const [lr, lg, lb] = mood.light;
+      const [gr, gg, gb] = side === 0 ? TEAM_GLOW[0] : TEAM_GLOW[1];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const p = (y * w + x) * 4;
+          if (src[p + 3]) {
+            // Rim light: a body pixel right under the outline's top edge.
+            const above = (y - 1) * w + x;
+            if (y > 1 && !dark(p) && alpha(x, y - 1) && dark(above * 4) && !alpha(x, y - 2)) {
+              d[p] = (src[p] + lr) >> 1;
+              d[p + 1] = (src[p + 1] + lg) >> 1;
+              d[p + 2] = (src[p + 2] + lb) >> 1;
+            }
+          } else if (alpha(x - 1, y) || alpha(x + 1, y) || alpha(x, y - 1) || alpha(x, y + 1)) {
+            d[p] = gr;
+            d[p + 1] = gg;
+            d[p + 2] = gb;
+            d[p + 3] = 150;
+          }
+        }
+      }
+      c.putImageData(px, 0, 0);
+      this.washed.set(key, sheet);
     }
     return sheet;
   }
@@ -387,7 +424,7 @@ export class FieldView {
     const { ctx } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (now < this.shakeUntil) ctx.setTransform(1, 0, 0, 1, Math.round(Math.sin(now * 0.09) * 2), Math.round(Math.cos(now * 0.11)));
-    const bg = image(assetUrl(`bg/${this.background}.png`));
+    const bg = image(backgroundUrl(this.background));
     if (bg) ctx.drawImage(bg, 0, 0, VIEW_W, VIEW_H);
     else {
       ctx.fillStyle = "#14100c";
@@ -429,7 +466,7 @@ export class FieldView {
     }
     for (const item of this.sceneItems) {
       const meta = SPRITES[item.piece.id];
-      const img = this.sheetFor(item.piece.id);
+      const img = this.sheetFor(item.piece.id, 0);
       if (!meta || !img) continue;
       const anim = meta.anims.Idle;
       const frame = Math.floor(((now + item.k * 137) / 1000 / Math.max(0.3, anim.duration)) * anim.count) % anim.count;
@@ -476,7 +513,7 @@ export class FieldView {
     }
     for (const v of this.drawOrder) {
       const { f, meta } = v;
-      const img = this.sheetFor(f.def.id);
+      const img = this.sheetFor(f.def.id, f.side);
       if (!meta || !img) continue;
       if (!f.alive && now - v.diedAt > 1100) continue;
       const clip = meta.anims[v.anim] ?? meta.anims.Idle;

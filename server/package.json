@@ -1,7 +1,7 @@
 {
   "name": "valhalla-draft-server",
   "private": true,
-  "description": "Valhalla Draft Verse8 game server",
+  "description": "Auto Battle Chronicles Verse8 game server",
   "scripts": {
     "build": "gameserver-node build",
     "test": "gameserver-node test",

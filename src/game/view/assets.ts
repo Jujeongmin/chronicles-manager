@@ -29,6 +29,19 @@ export const FX = fxJson as Record<string, FxMeta>;
 export const BACKGROUNDS = ["midgard", "niflheim", "muspelheim", "hall", "title"] as const;
 export type BackgroundName = (typeof BACKGROUNDS)[number];
 
+// File per backdrop. A changed picture gets a new name: the deployed server keeps serving old ones.
+const BACKGROUND_FILES: Record<BackgroundName, string> = {
+  midgard: "midgard_v2.png",
+  niflheim: "niflheim_v2.png",
+  muspelheim: "muspelheim_v2.png",
+  hall: "hall_v2.png",
+  title: "title.png",
+};
+
+export function backgroundUrl(name: BackgroundName): string {
+  return assetUrl(`bg/${BACKGROUND_FILES[name]}`);
+}
+
 export function assetUrl(path: string): string {
   return `${import.meta.env.BASE_URL}assets/${path}`;
 }
@@ -63,7 +76,7 @@ export async function preloadAll(onProgress: (done: number, total: number) => vo
   const urls = [
     ...UNITS.map((u) => unitUrl(u.id)),
     ...Object.keys(FX).map((name) => assetUrl(`fx/${name}.png`)),
-    ...BACKGROUNDS.map((name) => assetUrl(`bg/${name}.png`)),
+    ...BACKGROUNDS.map(backgroundUrl),
   ];
   let done = 0;
   await Promise.all(
