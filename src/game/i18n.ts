@@ -162,6 +162,14 @@ const TEXT = {
   pickTitle: ["시작 유닛 드래프트", "Opening Draft"],
   pickHint: ["함께 원정을 시작할 유닛 하나를 고르세요", "Pick one unit to start your run with"],
   top3: ["명예의 전당", "Hall of Fame"],
+  levelUp: ["레벨 업!", "Level up!"],
+  winStreak: ["연승", "W"],
+  loseStreak: ["연패", "L"],
+  fieldMore: ["출전 인원", "Units on board"],
+  starUp: ["합성!", "Merged!"],
+  shopPhase: ["정비 시간", "Shopping time"],
+  battleStart: ["전투 시작!", "Fight!"],
+  raidStart: ["몬스터 습격!", "Monster raid!"],
   backToMine: ["내 보드", "My board"],
   // End
   place: ["순위", "Place"],
@@ -297,8 +305,8 @@ export function skillText(skill: { kind: string; power?: number; radius?: number
 
 const ITEM_NAMES: Record<string, Pair> = {
   sword: ["철검", "Iron Sword"],
-  bow: ["사냥 활", "Hunting Bow"],
-  rod: ["룬 지팡이", "Rune Rod"],
+  bow: ["질풍의 반지", "Gale Ring"],
+  rod: ["마력의 반지", "Ring of Power"],
   tear: ["여신의 눈물", "Goddess Tear"],
   vest: ["사슬 갑옷", "Chain Vest"],
   belt: ["거인의 허리띠", "Giant's Belt"],

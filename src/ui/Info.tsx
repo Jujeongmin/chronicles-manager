@@ -1,7 +1,8 @@
-import { getLang, itemName, skillText, t, traitName, unitName } from "../game/i18n";
+import { getLang, itemName, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
+import type { Team } from "../game/rules/battle";
 import { SPECIAL_TEXT, STAT_TEXT, itemStats, type ItemStats } from "../game/rules/items";
-import { MELEE_REACH, STAR_POWER, unitDef } from "../game/rules/units";
-import { itemColor } from "../game/view/FieldView";
+import { MELEE_REACH, STAR_POWER, TRAIT_STEPS, UNITS, unitDef, type Trait } from "../game/rules/units";
+import { itemIcon } from "../game/view/assets";
 
 function statLines(stats: ItemStats): string[] {
   const ko = getLang() === "ko" ? 0 : 1;
@@ -17,7 +18,7 @@ function statLines(stats: ItemStats): string[] {
 export function ItemInfo({ id }: { id: string }) {
   return (
     <div className="info">
-      <div className="info-head"><i className="swatch" style={{ background: itemColor(id) }} /><b>{itemName(id)}</b></div>
+      <div className="info-head"><i className="swatch" style={itemIcon(id)} /><b>{itemName(id)}</b></div>
       <div className="info-line">{statLines(itemStats(id)).join(" · ")}</div>
       {!id.includes("+") && <div className="info-sub">{t("itemHint")}</div>}
     </div>
@@ -42,6 +43,25 @@ export function UnitInfo({ id, star, items }: { id: string; star: number; items:
       </div>
       <div className="info-skill">{skillText(def.skill)}</div>
       {items.length > 0 && <div className="info-sub">{items.map(itemName).join(", ")}</div>}
+    </div>
+  );
+}
+
+// A trait: its steps (reached ones lit), what it does, and every unit that carries it (fielded ones lit).
+export function TraitInfo({ trait, board }: { trait: Trait; board: Team }) {
+  const fielded = new Set(board.filter(Boolean).map((p) => p!.id));
+  const members = UNITS.filter((u) => u.origin === trait || u.cls === trait).sort((a, b) => a.cost - b.cost);
+  const count = members.filter((u) => fielded.has(u.id)).length;
+  return (
+    <div className="info">
+      <div className="info-head">
+        <b>{traitName(trait)}</b>
+        {TRAIT_STEPS[trait].map((n) => <span key={n} className={`tag${count >= n ? " lit" : ""}`}>{n}</span>)}
+      </div>
+      <div className="info-line">{traitEffect(trait)}</div>
+      <div className="info-sub members">
+        {members.map((u) => <span key={u.id} className={fielded.has(u.id) ? "lit" : ""}>{unitName(u.id)}({u.cost})</span>)}
+      </div>
     </div>
   );
 }

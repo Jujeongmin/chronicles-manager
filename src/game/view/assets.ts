@@ -1,6 +1,9 @@
 import fxJson from "../data/fx.json";
 import spritesJson from "../data/sprites.json";
+import { COMPONENTS, combine } from "../rules/items";
 import { UNITS } from "../rules/units";
+
+const ITEM_IDS: string[] = [...COMPONENTS, ...COMPONENTS.flatMap((a, i) => COMPONENTS.slice(i).map((b) => combine(a, b)))];
 
 export interface SpriteMeta {
   file: string;
@@ -53,6 +56,16 @@ export function assetUrl(path: string): string {
   return `${import.meta.env.BASE_URL}assets/${path}`;
 }
 
+// Item icons, from Nine Chronicles equipment art. As a CSS background for an element of any size.
+export function itemIcon(id: string): { backgroundImage: string; backgroundSize: string } {
+  return { backgroundImage: `url(${itemUrl(id)})`, backgroundSize: "cover" };
+}
+
+// Item icons, from Nine Chronicles equipment art.
+export function itemUrl(id: string): string {
+  return assetUrl(`items/${id.replace("+", "_")}_v1.webp`);
+}
+
 export function unitUrl(id: string): string {
   return assetUrl(`units/${SPRITES[id]?.file ?? `${id}.png`}`);
 }
@@ -84,6 +97,7 @@ export async function preloadAll(onProgress: (done: number, total: number) => vo
     ...UNITS.map((u) => unitUrl(u.id)),
     ...Object.keys(FX).map((name) => assetUrl(`fx/${name}.png`)),
     ...BACKGROUNDS.map(backgroundUrl),
+    ...ITEM_IDS.map(itemUrl),
   ];
   let done = 0;
   await Promise.all(

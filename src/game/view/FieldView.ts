@@ -12,12 +12,16 @@ export const VIEW_H = 270;
 // Where the board stands while shopping: a plain grid on the left half, wider than the battle line so no
 // unit hides another. Slots 0-2 are the front column, 3-5 the back one.
 // Columns from the front (right) back, rows top to bottom, in field pixels (the stage is twice that).
-const SHOP_COL_X = [332, 272, 212, 152];
-const SHOP_ROW_Y = [104, 148, 192];
+// The middle row sits half a cell back, like hex tiles, so a tall unit does not stand right on top of
+// the one behind it.
+const SHOP_COL_X = [342, 282, 222, 162];
+const SHOP_ROW_Y = [98, 146, 194];
+const SHOP_ROW_SHIFT = [0, -30, 0];
 export const SEAT_W = 60;
-export const SEAT_H = 44;
+export const SEAT_H = 48;
 export function shopSeat(slot: number): { x: number; y: number } {
-  return { x: SHOP_COL_X[slot % BOARD_COLS], y: SHOP_ROW_Y[Math.floor(slot / BOARD_COLS)] };
+  const row = Math.floor(slot / BOARD_COLS);
+  return { x: SHOP_COL_X[slot % BOARD_COLS] + SHOP_ROW_SHIFT[row], y: SHOP_ROW_Y[row] };
 }
 
 // Item pips: components as plain squares, finished items framed in gold.
@@ -140,6 +144,8 @@ export class FieldView {
   // Caster-style call-outs: first blood, multi-kills, a side wiped out.
   private callout: { key: TextKey; mine: boolean; until: number } | null = null;
   private firstBlood = false;
+  // Board slots that just merged, glowing for a moment.
+  private flashes: { slot: number; until: number }[] = [];
   private streak: { side: 0 | 1; count: number; at: number } | null = null;
   speed = 1;
 
@@ -492,26 +498,32 @@ export class FieldView {
     this.drawMotes(now, dt);
   }
 
-  private drawPlate(x: number, y: number, on: boolean): void {
+  // A floor tile: a stepped octagon with a lit top edge; the front column is edged in red (it faces
+  // the enemy), occupied tiles glow gold.
+  private drawPlate(x: number, y: number, on: boolean, front: boolean): void {
     const { ctx } = this;
-    ctx.fillStyle = "rgba(8,5,3,0.62)";
-    ctx.fillRect(x - 20, y - 5, 40, 11);
-    ctx.fillRect(x - 26, y - 3, 52, 7);
-    ctx.fillStyle = on ? "#e8b84a" : "rgba(232,184,74,0.8)";
-    for (const dx of [-26, 23]) {
-      ctx.fillRect(x + dx, y - 3, 3, 1);
-      ctx.fillRect(x + dx, y + 3, 3, 1);
-    }
-    for (const dx of [-20, 17]) {
-      ctx.fillRect(x + dx, y - 5, 3, 1);
-      ctx.fillRect(x + dx, y + 5, 3, 1);
-    }
+    const w = 26;
+    const h = 8;
+    ctx.fillStyle = "rgba(10,6,3,0.66)";
+    ctx.fillRect(x - w + 4, y - h, (w - 4) * 2, h * 2);
+    ctx.fillRect(x - w, y - h + 3, w * 2, h * 2 - 6);
+    ctx.fillStyle = on ? "rgba(255,214,120,0.16)" : "rgba(255,230,180,0.05)";
+    ctx.fillRect(x - w + 5, y - h + 1, (w - 5) * 2, h * 2 - 2);
+    ctx.fillStyle = on ? "#e8b84a" : front ? "rgba(220,90,70,0.85)" : "rgba(232,184,74,0.55)";
+    ctx.fillRect(x - w + 4, y - h, (w - 4) * 2, 1);
+    ctx.fillRect(x - w + 4, y + h - 1, (w - 4) * 2, 1);
+    ctx.fillRect(x - w, y - h + 3, 1, h * 2 - 6);
+    ctx.fillRect(x + w - 1, y - h + 3, 1, h * 2 - 6);
+    ctx.fillRect(x - w + 1, y - h + 1, 3, 1);
+    ctx.fillRect(x + w - 4, y - h + 1, 3, 1);
+    ctx.fillRect(x - w + 1, y + h - 2, 3, 1);
+    ctx.fillRect(x + w - 4, y + h - 2, 3, 1);
   }
 
   private drawScene(scene: BoardScene, now: number): void {
     for (let slot = 0; slot < BOARD_SLOTS; slot++) {
       const { x, y } = shopSeat(slot);
-      this.drawPlate(x, y, Boolean(scene.board[slot]));
+      this.drawPlate(x, y, Boolean(scene.board[slot]), slot % BOARD_COLS === 0);
     }
     for (const item of this.sceneItems) {
       const meta = SPRITES[item.piece.id];
@@ -527,6 +539,7 @@ export class FieldView {
       this.drawStars(item.x, item.y - meta.top - 8, item.piece.star);
       this.drawItems(item.x, item.y + 5, item.piece.items);
     }
+    this.drawFlashes(now);
   }
 
   private drawFrame(img: CanvasImageSource, meta: SpriteMeta, index: number, x: number, y: number, flip: boolean): void {
@@ -585,6 +598,32 @@ export class FieldView {
     ctx.fillStyle = c.mine ? "#ffe08a" : "#ff8a77";
     ctx.fillText(text, VIEW_W / 2, 70);
     ctx.restore();
+  }
+
+  // A burst of light on a board slot (a merge landed there).
+  flashSlot(slot: number): void {
+    this.flashes.push({ slot, until: performance.now() + 900 });
+  }
+
+  private drawFlashes(now: number): void {
+    const { ctx } = this;
+    this.flashes = this.flashes.filter((f) => f.until > now);
+    for (const f of this.flashes) {
+      const { x, y } = shopSeat(f.slot);
+      const k = 1 - (f.until - now) / 900;
+      const r = Math.round(8 + k * 26);
+      ctx.globalAlpha = 1 - k;
+      ctx.fillStyle = "#ffe08a";
+      ctx.fillRect(x - r, y - 30 - r / 2, r * 2, 2);
+      ctx.fillRect(x - r, y - 30 + r / 2, r * 2, 2);
+      ctx.fillRect(x - r, y - 30 - r / 2, 2, r);
+      ctx.fillRect(x + r - 2, y - 30 - r / 2, 2, r);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + k;
+        ctx.fillRect(Math.round(x + Math.cos(a) * r * 1.2), Math.round(y - 30 + Math.sin(a) * r * 0.8), 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   // Damage and kills per fighter of the fight on screen so far.

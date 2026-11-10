@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sfx } from "../game/audio/sfx";
-import { errorText, itemName, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
+import { errorText, itemName, skillText, t, traitName, unitName } from "../game/i18n";
 import { BOARD_SLOTS, traits, type Piece, type Team } from "../game/rules/battle";
 import { isComponent } from "../game/rules/items";
 import {
   BATTLE_HOLD_MS, BENCH_SLOTS, MAX_LEVEL, PVE_ROUNDS, REROLL_COST, XP_COST, alive, battleLength, boardCap, boardCount, player, xpToNext,
   type Action, type Fight, type MatchState, type Place,
 } from "../game/rules/match";
-import { TRAIT_STEPS, sellValue, unitDef, type Cost } from "../game/rules/units";
-import type { BackgroundName } from "../game/view/assets";
-import { SEAT_H, SEAT_W, itemColor, shopSeat, type FieldView } from "../game/view/FieldView";
+import { TRAIT_STEPS, sellValue, unitDef, type Cost, type Trait } from "../game/rules/units";
+import { itemIcon, type BackgroundName } from "../game/view/assets";
+import { SEAT_H, SEAT_W, shopSeat, type FieldView } from "../game/view/FieldView";
 import type { MatchClient } from "../net/client";
 import { errorCode } from "../net/client";
 import { FitName } from "./FitName";
-import { ItemInfo, UnitInfo } from "./Info";
+import { ItemInfo, TraitInfo, UnitInfo } from "./Info";
 import { Portrait } from "./Portrait";
 
 interface Props {
@@ -42,7 +42,7 @@ interface Drag {
   active: boolean;
 }
 
-type Focus = { kind: "unit"; piece: Piece } | { kind: "card"; id: string } | { kind: "item"; id: string } | null;
+type Focus = { kind: "unit"; piece: Piece } | { kind: "card"; id: string } | { kind: "item"; id: string } | { kind: "trait"; trait: Trait } | null;
 
 
 
@@ -77,6 +77,76 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     const timer = window.setInterval(() => setNow(client.now()), 250);
     return () => window.clearInterval(timer);
   }, [client]);
+
+  // An info box closes by itself after a while, so it never keeps covering the board's top row.
+  useEffect(() => {
+    if (!focus) return;
+    const timer = window.setTimeout(() => setFocus(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [focus]);
+
+  // ---------------------------------------------------------------- feedback
+
+  const [floats, setFloats] = useState<{ id: number; text: string; kind: "gold" | "hp"; up: boolean }[]>([]);
+  const [banner, setBanner] = useState<{ id: number; text: string; sub?: string } | null>(null);
+  const [hurt, setHurt] = useState(0);
+  const seen = useRef<{ gold: number; hp: number; level: number; stars: Map<string, number>; phase: string; round: number } | null>(null);
+  const counter = useRef(0);
+
+  const float = (text: string, kind: "gold" | "hp", up: boolean) => {
+    const id = ++counter.current;
+    setFloats((list) => [...list.slice(-4), { id, text, kind, up }]);
+    window.setTimeout(() => setFloats((list) => list.filter((f) => f.id !== id)), 1000);
+  };
+  const announce = (text: string, sub?: string) => {
+    const id = ++counter.current;
+    setBanner({ id, text, sub });
+    window.setTimeout(() => setBanner((b) => (b?.id === id ? null : b)), 1500);
+  };
+
+  // Compares each new state of my seat with the last one and turns the differences into feedback.
+  useEffect(() => {
+    if (!me) return;
+    const stars = new Map<string, number>();
+    const where = new Map<string, number>();
+    me.board.forEach((q, slot) => {
+      if (!q || q.star < 2) return;
+      stars.set(`${q.id}:${q.star}`, (stars.get(`${q.id}:${q.star}`) ?? 0) + 1);
+      where.set(`${q.id}:${q.star}`, slot);
+    });
+    for (const q of me.bench) if (q && q.star >= 2) stars.set(`${q.id}:${q.star}`, (stars.get(`${q.id}:${q.star}`) ?? 0) + 1);
+    const before = seen.current;
+    seen.current = { gold: me.gold, hp: me.hp, level: me.level, stars, phase: match.phase, round: match.round };
+    if (!before) return;
+    if (me.gold !== before.gold) float(`${me.gold > before.gold ? "+" : ""}${me.gold - before.gold}`, "gold", me.gold > before.gold);
+    if (me.hp < before.hp) {
+      float(`-${before.hp - me.hp}`, "hp", false);
+      setHurt(Date.now());
+    }
+    if (match.phase !== before.phase || match.round !== before.round) {
+      if (match.phase === "battle") announce(PVE_ROUNDS.includes(match.round) ? t("raidStart") : t("battleStart"));
+      else if (match.phase === "shop") announce(`${t("round")} ${match.round}`, t("shopPhase"));
+    }
+    if (me.level > before.level) {
+      announce(t("levelUp"), `${t("fieldMore")} ${me.level}`);
+      sfx.play("merge");
+    }
+    for (const [key, n] of stars) {
+      if (n <= (before.stars.get(key) ?? 0)) continue;
+      const [id, star] = key.split(":");
+      announce(`${"★".repeat(Number(star))} ${t("starUp")}`, unitName(id));
+      sfx.play("merge");
+      const slot = where.get(key);
+      if (slot !== undefined) view.flashSlot(slot);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [match]);
+
+  // The last five seconds of a shop tick.
+  const leftNow = Math.max(0, Math.ceil((match.endsAt - now) / 1000));
+  useEffect(() => {
+    if (match.phase === "shop" && leftNow > 0 && leftNow <= 5) sfx.play("click");
+  }, [leftNow, match.phase]);
 
   const send = (action: Action) => {
     client.act(action).catch((e: unknown) => {
@@ -262,14 +332,20 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     <div className="game" ref={rootRef}>
       <header className="topbar" data-tut="top">
         <div className="round">{t("round")} {match.round}{pve && <span className="pve-tag">{t("pve")}</span>}</div>
-        <div className="timer" data-tut="timer">
+        <div className={`timer${shopPhase && left <= 5 ? " urgent" : ""}`} data-tut="timer">
           <i style={{ width: `${Math.min(100, (left / phaseTotal) * 100)}%` }} className={left <= 5 ? "low" : ""} />
           <span>{left}s</span>
         </div>
         {me && (
           <>
-            <div className="hp-chip">♥ <b>{me.hp}</b></div>
-            <div className="purse">{t("gold")} <b>{me.gold}</b></div>
+            <div className={`hp-chip${Date.now() - hurt < 600 ? " shake" : ""}`}>
+              ♥ <b>{me.hp}</b>
+              {floats.filter((f) => f.kind === "hp").map((f) => <span key={f.id} className="float down">{f.text}</span>)}
+            </div>
+            <div className="purse">
+              {t("gold")} <b>{me.gold}</b>
+              {floats.filter((f) => f.kind === "gold").map((f) => <span key={f.id} className={`float ${f.up ? "up" : "down"}`}>{f.text}</span>)}
+            </div>
             <div className="lv" data-tut="level">
               {t("level")} <b>{me.level}</b>
               {me.level < MAX_LEVEL && <span className="xp"><i style={{ width: `${(me.xp / xpToNext(me.level)) * 100}%` }} /></span>}
@@ -291,7 +367,11 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
           return (
             <button key={p.id} className={`pl${isMe ? " me" : ""}${scout === p.id ? " on" : ""}${fallen ? " out" : ""}`} disabled={match.phase !== "shop" || fallen} onClick={() => setScout(isMe || scout === p.id ? null : p.id)}>
               <FitName className="pl-name" text={p.name} width={96} max={13} />
-              <span className="pl-lv">Lv{p.level}</span>
+              <span className="pl-lv">
+                {p.streak >= 2 && <em className="streak w">{p.streak}{t("winStreak")}</em>}
+                {p.streak <= -2 && <em className="streak l">{-p.streak}{t("loseStreak")}</em>}
+                Lv{p.level}
+              </span>
               <span className="pl-hp"><i style={{ width: `${Math.max(0, p.hp)}%` }} /></span>
               <span className="pl-num">{fallen ? `#${p.place}` : p.hp}</span>
             </button>
@@ -307,29 +387,47 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
             const steps = TRAIT_STEPS[s.trait];
             const next = steps.find((n) => n > s.count);
             return (
-              <div key={s.trait} className={`trait lv${Math.min(3, s.level)}`} title={traitEffect(s.trait)}>
+              <button
+                key={s.trait}
+                className={`trait lv${Math.min(3, s.level)}${focus?.kind === "trait" && focus.trait === s.trait ? " on" : ""}`}
+                onMouseEnter={() => setFocus({ kind: "trait", trait: s.trait })}
+                onClick={() => setFocus(focus?.kind === "trait" && focus.trait === s.trait ? null : { kind: "trait", trait: s.trait })}
+              >
                 <span>{traitName(s.trait)}</span>
+                <span className="steps">{steps.map((n) => <i key={n} className={s.count >= n ? "on" : ""} />)}</span>
                 <b>{next ? `${s.count}/${next}` : s.count}</b>
-              </div>
+              </button>
             );
           })}
           {team.length === 0 && <div className="hint">{t("traits")}: 2·4·6</div>}
         </aside>
       )}
 
-      {shopPhase && scout && (
-        <div className="scout-bar">
-          {t("scout")}: <b>{player(match, scout)?.name}</b>
-          <button className="btn tiny" onClick={() => setScout(null)}>{t("backToMine")}</button>
-        </div>
-      )}
+      {shopPhase && scout && (() => {
+        const them = player(match, scout);
+        if (!them) return null;
+        return (
+          <div className="scout-bar">
+            <div className="scout-head">
+              {t("scout")}: <b>{them.name}</b>
+              <span>Lv{them.level} · {t("gold")} {them.gold}{them.streak >= 2 ? ` · ${them.streak}${t("winStreak")}` : them.streak <= -2 ? ` · ${-them.streak}${t("loseStreak")}` : ""}</span>
+              <button className="btn tiny" onClick={() => setScout(null)}>{t("backToMine")}</button>
+            </div>
+            <div className="scout-bench">
+              {them.bench.map((q, i) => (
+                <span key={i} className="scout-slot">{q && <Portrait id={q.id} width={44} height={38} scale={1} />}{q && q.star > 1 && <i className={`stars s${q.star}`}>{"★".repeat(q.star)}</i>}</span>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {shopPhase && me && !scout && !out && (
         <div className="wall" data-tut="board">
           {Array.from({ length: BOARD_SLOTS }, (_, i) => {
             const { x, y } = shopSeat(i);
             const place: Place = { zone: "board", i };
-            return <button key={i} aria-label={`board ${i + 1}`} className={seatClass(place)} data-zone="board" data-i={i} style={{ left: x * 2 - SEAT_W, top: y * 2 - SEAT_H * 2 + 8, width: SEAT_W * 2, height: SEAT_H * 2 }} onPointerDown={down(place)} onClick={() => onSeat(place)} onMouseEnter={() => { const q = pieceAt(place); if (q) setFocus({ kind: "unit", piece: q }); }} />;
+            return <button key={i} aria-label={`board ${i + 1}`} className={seatClass(place)} data-zone="board" data-i={i} style={{ left: x * 2 - SEAT_W, top: y * 2 - SEAT_H * 2 + 12, width: SEAT_W * 2, height: SEAT_H * 2 }} onPointerDown={down(place)} onClick={() => onSeat(place)} onMouseEnter={() => { const q = pieceAt(place); if (q) setFocus({ kind: "unit", piece: q }); }} />;
           })}
           <div className="cap">{t("units")} {boardCount(me.board)}/{boardCap(me)}</div>
         </div>
@@ -340,6 +438,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
           {focus.kind === "unit" && <UnitInfo id={focus.piece.id} star={focus.piece.star} items={focus.piece.items ?? []} />}
           {focus.kind === "card" && <UnitInfo id={focus.id} star={1} items={[]} />}
           {focus.kind === "item" && <ItemInfo id={focus.id} />}
+          {focus.kind === "trait" && me && <TraitInfo trait={focus.trait} board={me.board} />}
         </div>
       )}
 
@@ -356,7 +455,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
                     className={`item${id ? (isComponent(id) ? "" : " done") : " empty"}${selected?.zone === "item" && selected.i === i ? " picked" : ""}`}
                     disabled={!id}
                     title={id ? itemName(id) : ""}
-                    style={id ? { background: itemColor(id) } : undefined}
+                    style={id ? itemIcon(id) : undefined}
                     onPointerDown={(e) => { lastPointer.current = e.pointerType; if (id) startDrag({ zone: "item", i }, id, e); }}
                     onClick={() => onItem(i)}
                     onMouseEnter={() => { if (id) setFocus({ kind: "item", id }); }}
@@ -374,7 +473,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
                   {piece && <Portrait id={piece.id} width={70} height={58} scale={1} />}
                   {piece && piece.star > 1 && <span className={`stars s${piece.star}`}>{"★".repeat(piece.star)}</span>}
                   {piece && (piece.items?.length ?? 0) > 0 && (
-                    <span className="pips">{piece.items?.map((it, k) => <i key={k} style={{ background: itemColor(it) }} />)}</span>
+                    <span className="pips">{piece.items?.map((it, k) => <i key={k} style={itemIcon(it)} />)}</span>
                   )}
                 </button>
               );
@@ -396,12 +495,10 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
                 >
                   {def && id && (
                     <>
-                      <Portrait id={id} width={50} height={60} scale={1} />
-                      <span className="card-text">
-                        <FitName className="card-name" text={unitName(id)} width={60} max={13} min={9} />
-                        <span className="card-traits">{traitName(def.origin)}<br />{traitName(def.cls)}</span>
-                        <span className="price">{def.cost}G</span>
-                      </span>
+                      <span className="card-art"><Portrait id={id} width={60} height={48} scale={1} /></span>
+                      <span className="price">{def.cost}G</span>
+                      <span className="card-traits">{traitName(def.origin)}<br />{traitName(def.cls)}</span>
+                      <FitName className="card-name" text={unitName(id)} width={104} max={13} min={11} />
                     </>
                   )}
                 </button>
@@ -437,12 +534,19 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
               {mine.fight.winner === mine.side ? t("victory") : t("defeat")}
               {mine.fight.winner !== mine.side && mine.fight.damage > 0 && <small>-{mine.fight.damage} ♥</small>}
               {mine.fight.drops.length > 0 && mine.side === 0 && (
-                <span className="drops">{mine.fight.drops.map((d, k) => <i key={k} title={itemName(d)} style={{ background: itemColor(d) }} />)}</span>
+                <span className="drops">{mine.fight.drops.map((d, k) => <i key={k} title={itemName(d)} style={itemIcon(d)} />)}</span>
               )}
             </div>
           )}
           {view.finished && <DamageBoard view={view} />}
         </>
+      )}
+
+      {banner && (
+        <div className="banner" key={banner.id}>
+          <b>{banner.text}</b>
+          {banner.sub && <span>{banner.sub}</span>}
+        </div>
       )}
 
       {out && match.phase !== "over" && <div className="out-banner">{t("eliminated")} #{me?.place}</div>}
@@ -472,7 +576,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
 
       {drag && (
         <div className="drag-ghost" style={{ left: drag.x - 40, top: drag.y - 48 }}>
-          {drag.from.zone === "item" ? <i className="item-ghost" style={{ background: itemColor(drag.id) }} /> : <Portrait id={drag.id} width={80} height={80} scale={1.5} />}
+          {drag.from.zone === "item" ? <i className="item-ghost" style={itemIcon(drag.id)} /> : <Portrait id={drag.id} width={80} height={80} scale={1.5} />}
         </div>
       )}
 
