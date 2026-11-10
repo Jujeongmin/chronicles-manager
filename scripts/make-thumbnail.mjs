@@ -2,28 +2,33 @@
 // the title set in the game's own font on top.
 //
 //   node scripts/make-thumbnail.mjs  ->  docs/thumbnail.png (1024x1024)
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import puppeteer from "puppeteer-core";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
 const data = (path, type) => `data:${type};base64,${readFileSync(join(ROOT, path)).toString("base64")}`;
 
-const html = `<!doctype html><html><head><style>
-@font-face { font-family: G; src: url(${data("src/assets/fonts/Galmuri11.woff2", "font/woff2")}); }
+// The title font is the game's own (Black Han Sans, from @fontsource), loaded from node_modules.
+const fontCss = pathToFileURL(join(ROOT, "node_modules/@fontsource/black-han-sans/index.css")).href;
+const html = `<!doctype html><html><head><link rel="stylesheet" href="${fontCss}"><style>
 html, body { margin: 0; background: #000; }
 canvas { display: block; }
-</style></head><body><canvas id="c" width="1024" height="1024"></canvas></body></html>`;
+</style></head><body><span style="font-family:'Black Han Sans';position:absolute;opacity:0">크로니클 매니저 CHRONICLE MANAGER 2VS2</span><canvas id="c" width="1024" height="1024"></canvas></body></html>`;
+const htmlPath = join(tmpdir(), "chronicle-thumbnail.html");
+writeFileSync(htmlPath, html);
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
 try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1024, height: 1024 });
-  await page.setContent(html);
+  await page.goto(pathToFileURL(htmlPath).href);
   await page.evaluate(async (art) => {
-    await document.fonts.load("88px G");
+    await document.fonts.load("88px 'Black Han Sans'", "크로니클 매니저");
+    await document.fonts.load("44px 'Black Han Sans'", "CHRONICLE MANAGER 2VS2");
     const img = await new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = art; });
     const c = document.getElementById("c").getContext("2d");
     c.imageSmoothingEnabled = img.width < 1024 ? false : true;
@@ -34,7 +39,7 @@ try {
       c.fillRect(0, row * 12, 1024, 12);
     }
     const text = (str, size, y, fill, edge) => {
-      c.font = `${size}px G`;
+      c.font = `${size}px 'Black Han Sans'`;
       c.textAlign = "center";
       c.textBaseline = "top";
       c.fillStyle = "#120c08";
@@ -42,8 +47,8 @@ try {
       c.fillStyle = fill;
       c.fillText(str, 512, y);
     };
-    text("오토배틀 크로니클", 99, 46, "#ffe08a", 8);
-    text("AUTO BATTLE CHRONICLES", 44, 168, "#efe0bd", 4);
+    text("크로니클 매니저", 112, 40, "#ffe08a", 8);
+    text("CHRONICLE MANAGER  ·  2 VS 2", 40, 172, "#efe0bd", 4);
   }, data("art-src/thumbnail.png", "image/png"));
   await (await page.$("#c")).screenshot({ path: join(ROOT, "docs/thumbnail.png") });
   console.log("docs/thumbnail.png");
