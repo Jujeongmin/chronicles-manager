@@ -1,12 +1,12 @@
 import { SPRITES, unitUrl } from "../game/view/assets";
 
 // The unit's first idle frame, as a CSS sprite: no canvas or per-frame work for a card.
-// Scaled so the body fits the box, never above `scale` and never below 1:1 (smaller would smear the
-// pixels; a very tall unit loses the tip of its head instead). Half steps keep pixels even.
+// Drawn at `scale` only when the body fits the box with room to spare, otherwise 1:1 (smaller would
+// smear the pixels). The sheet is as wide as the widest swing; standing, a unit is about 70% of that.
 export function Portrait({ id, width, height, scale }: { id: string; width: number; height: number; scale: number }) {
   const meta = SPRITES[id];
   if (!meta) return <div style={{ width, height }} />;
-  const fit = Math.min(scale, (height - 10) / meta.top);
+  const fit = Math.min(scale, (height - 18) / meta.top, (width - 10) / (meta.w * 0.7));
   const k = Math.max(1, Math.floor(fit * 2) / 2);
   const sheetW = meta.w * meta.cols * k;
   const left = width / 2 - meta.ax * k;

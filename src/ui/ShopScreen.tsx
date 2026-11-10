@@ -9,6 +9,7 @@ import type { FightReport } from "../game/rules/service";
 import { FAMILIES, MELEE_REACH, STAR_POWER, skillText, unitDef, type UnitDef } from "../game/rules/units";
 import { shopSeat } from "../game/view/FieldView";
 import type { GameApi } from "../net/api";
+import { FitName } from "./FitName";
 import { Portrait } from "./Portrait";
 
 interface Props {
@@ -221,8 +222,8 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
             >
               {def && (
                 <>
-                  <Portrait id={def.id} width={86} height={80} scale={1.5} />
-                  <div className="card-name">{def.name}</div>
+                  <Portrait id={def.id} width={86} height={92} scale={1.5} />
+                  <FitName className="card-name" text={def.name} width={78} max={13} />
                   <div className="card-fam">{FAMILIES[def.family].name}</div>
                 </>
               )}
@@ -248,9 +249,9 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
               <button key={i} aria-label={def ? `대기 ${def.name}` : `대기 칸 ${i + 1}`} className={seatClass(place, " bench-seat")} onPointerDown={(e) => { lastPointer.current = e.pointerType; }} onClick={() => onSeat(place)}>
                 {piece && def && (
                   <>
-                    <Portrait id={piece.id} width={100} height={70} scale={1.5} />
+                    <Portrait id={piece.id} width={100} height={72} scale={1.5} />
                     {piece.star > 1 && <span className={`stars s${piece.star}`}>{"★".repeat(piece.star)}</span>}
-                    <span className="bench-name">{def.name}</span>
+                    <FitName className="bench-name" text={def.name} width={98} max={13} />
                   </>
                 )}
               </button>
