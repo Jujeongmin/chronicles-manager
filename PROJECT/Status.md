@@ -1,12 +1,14 @@
-# Status — Auto Battle Chronicles
+# Status — Chronicle Manager
 
 ## Done
 
-- 24 units baked from Spine to pixel sprites; 13 effects; 5 PixelLab backdrops
-- Deterministic battle, shop, merging, bots, matching, rating, ladder
-- Title, shop, battle, end, ladder and help screens; offline practice mode
+- 49 units baked from Spine to pixel sprites; 20 of them are champions, tuned by simulation (45-54% each)
+- Real-time 2v2 rooms on Verse8: matchmaking, ban/pick in turn, supply items, orders, best of three,
+  bots for empty or absent seats, refresh rejoin within 20 seconds, surrender, rating and ladder
+- Title, matching, draft, set prep, battle, end, ranking, How to play and a hands-on tutorial; Korean and English
+- Checked on the live page (one account plus bots, refresh, settlement) and locally with two accounts
+  against the preview server (same room, same state, turn order, rejoin, settlement)
 
 ## Not yet checked
 
-- Running on the deployed Verse8 server (only its local test sandbox so far)
-- Real phones
+- Real phones inside the Verse8 app or a mobile browser

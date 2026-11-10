@@ -239,10 +239,16 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
       <div className="coach-picks">
         {Array.from({ length: ownTurns }, (_, i) => {
           const id = p.champs[i];
+          const live = turn && i === p.champs.length;
+          const def = id ? unitDef(id) : undefined;
           return (
-            <span key={i} className={`coach-slot${id ? " filled" : ""}${turn && i === p.champs.length ? " live" : ""}`}>
-              {id ? <Portrait id={id} width={50} height={46} scale={1} bust /> : <b>?</b>}
-            </span>
+            <div key={i} className={`coach-pick${id ? " filled" : ""}${live ? " live" : ""}`}>
+              <span className="coach-slot">{id ? <Portrait id={id} width={56} height={52} scale={1} bust /> : <b>?</b>}</span>
+              <span className="coach-pick-text">
+                <b>{id ? unitName(id) : live ? t("pickingNow") : "—"}</b>
+                {def && <em className={`role-${def.cls}`}>{traitName(def.cls)}</em>}
+              </span>
+            </div>
           );
         })}
       </div>

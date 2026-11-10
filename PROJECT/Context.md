@@ -1,4 +1,5 @@
-# Context — Auto Battle Chronicles
+# Context — Chronicle Manager
 
-2D pixel auto-battler for the Nine Chronicles game jam. Players draft monsters in a shop, merge three of a
-kind, and fight other players' saved teams (asynchronous PvP) for a seasonal rating. See `README.md`.
+2D pixel 2v2 coaches' match for the Nine Chronicles game jam. Four coaches (bots fill empty seats) in two
+teams ban and pick two champions each, give them supply items and orders every set, and the teams' four
+champions auto-battle, best of three, for a seasonal rating. See `README.md`.

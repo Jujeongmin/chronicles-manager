@@ -1,4 +1,5 @@
-# Requirements — Auto Battle Chronicles
+# Requirements — Chronicle Manager
 
-See `CLAUDE.md`. Rules in `src/game/rules/` run on both client and server and must stay deterministic.
-The server never trusts client results: it replays a round's actions and computes the fight itself.
+See `CLAUDE.md`. Rules in `src/game/rules/` run on both client and server and must stay deterministic
+(seeded randomness, no `Math.random`, no trig, no DOM). The server checks every action against the rules
+and decides each set's fight; clients only replay it from the same seed and teams.

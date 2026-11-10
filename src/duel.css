@@ -1633,3 +1633,83 @@
   word-break: keep-all;
   text-overflow: clip;
 }
+
+/* Coach cards: each pick on its own row, a bigger portrait with the champion's name and role. */
+.coach-picks {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.coach-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.coach-pick .coach-slot {
+  width: 56px;
+  height: 52px;
+  flex: none;
+}
+
+.coach-pick.filled .coach-slot {
+  box-shadow: inset 0 0 0 1px var(--gold-lo);
+}
+
+.coach-pick.live .coach-slot {
+  box-shadow: inset 0 0 0 2px var(--gold-hi);
+  animation: seat-wait 0.8s steps(2) infinite;
+}
+
+.coach-pick-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.coach-pick-text b {
+  font-weight: normal;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--paper);
+  word-break: keep-all;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.coach-pick:not(.filled) .coach-pick-text b {
+  color: var(--muted);
+}
+
+.coach-pick.live .coach-pick-text b {
+  color: var(--gold-hi);
+}
+
+.coach-pick-text em {
+  align-self: flex-start;
+  padding: 0 4px;
+  font-style: normal;
+  font-size: 10px;
+  line-height: 12px;
+  color: #10202a;
+  background: #8a96a8;
+}
+
+.coach-pick-text em.role-guardian { background: #7cc8ea; }
+.coach-pick-text em.role-warrior { background: #e8a85a; }
+.coach-pick-text em.role-assassin { background: #c890ff; }
+.coach-pick-text em.role-ranger { background: #9ae07a; }
+.coach-pick-text em.role-mage { background: #ff9ad0; }
+.coach-pick-text em.role-mystic { background: #fff2a0; }
+
+/* The ban sits under the name line, the "picking" tag no longer covers the name. */
+.coach-turn {
+  display: none;
+}
+
+.stage.compact .coach-pick-text b { font-size: 14px; line-height: 16px; }
+.stage.compact .coach-pick-text em { font-size: 12px; line-height: 14px; }
