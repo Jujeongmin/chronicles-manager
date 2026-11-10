@@ -27,7 +27,7 @@ const secondPick = (m: MatchState, me: PlayerState) => myPickTurn(m, me) && m.pi
 
 const STEPS: Step[] = [
   // ---- ban
-  { phase: ["ban"], target: null, ko: "크로니클 매니저에 오신 걸 환영해요! 저는 교관 발키리예요. 이번 판은 연습이라 랭크 점수에 영향이 없어요. 제가 설명하는 동안은 시간이 멈춰 있으니 천천히 따라오세요.", en: "Welcome to Chronicle Manager! I'm Valkyrie, your instructor. This is practice, so your rank is safe. The clock stands still while I talk, so take your time." },
+  { phase: ["ban"], target: null, ko: "크로니클 매니저에 오신 걸 환영해요! 저는 교관 발키리예요. 이번 판은 연습이라 랭크 점수에 영향이 없어요. 제가 설명하는 동안은 시간이 멈춰 있으니 천천히 따라오세요.", en: "Welcome to Chronicles Manager! I'm Valkyrie, your instructor. This is practice, so your rank is safe. The clock stands still while I talk, so take your time." },
   { phase: ["ban"], target: "team-us", ko: "왼쪽이 우리 팀이에요. 위 칸이 당신, 아래 칸이 같은 팀 감독이에요(지금은 봇). 두 감독이 챔피언을 2명씩 골라서, 4명이 함께 싸워요.", en: "On the left is your team: you on top, your teammate below (a bot for now). Each coach picks two champions, and all four fight together." },
   { phase: ["ban"], target: "team-them", ko: "오른쪽이 상대 팀이에요. 저쪽도 감독 2명이 챔피언을 2명씩 골라요.", en: "On the right is the other team. Their two coaches pick two champions each too." },
   { phase: ["ban"], target: "score", ko: "위쪽 점수판이에요. 한 판은 여러 '세트'로 이뤄져요. 세트를 먼저 2번 이기는 팀이 승리해요.", en: "This is the score. A match is played in sets; the first team to win two sets wins." },

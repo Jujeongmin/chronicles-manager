@@ -1,4 +1,4 @@
-# Chronicle Manager (크로니클 매니저)
+# Chronicles Manager (크로니클 매니저)
 
 Verse8 web game for the Nine Chronicles game jam: a live 2v2 coaches' match in pixel art. Four coaches
 (bots fill empty seats) in two teams ban and pick two champions each, give them supply items, and the

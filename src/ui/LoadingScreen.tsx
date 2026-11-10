@@ -79,7 +79,7 @@ export function LoadingScreen({ progress, ready, leaving, onStart }: { progress:
       <div className="letterbox bottom" />
       <div className="loading-title">
         <div className="logo">크로니클 매니저</div>
-        <div className="logo-sub">CHRONICLE MANAGER</div>
+        <div className="logo-sub">CHRONICLES MANAGER</div>
       </div>
       <div className="loading-foot">
         <div className="tip" key={tip}>{TIPS[tip][ko]}</div>

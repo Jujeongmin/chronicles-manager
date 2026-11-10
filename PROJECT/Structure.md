@@ -1,4 +1,4 @@
-# Structure — Chronicle Manager
+# Structure — Chronicles Manager
 
 - `src/game/rules/`: match rules (draft, sets, bots, rejoin), battle simulation, items, units, accounts
   (shared with the server)

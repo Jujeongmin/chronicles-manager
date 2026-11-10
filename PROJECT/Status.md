@@ -1,4 +1,4 @@
-# Status — Chronicle Manager
+# Status — Chronicles Manager
 
 ## Done
 
@@ -8,6 +8,8 @@
 - Title, matching, draft, set prep, battle, end, ranking, How to play and a hands-on tutorial; Korean and English
 - Checked on the live page (one account plus bots, refresh, settlement) and locally with two accounts
   against the preview server (same room, same state, turn order, rejoin, settlement)
+
+- Phone landscape (740x360, touch) in headless Chrome: whole match fits, match controls enlarged for thumbs
 
 ## Not yet checked
 
