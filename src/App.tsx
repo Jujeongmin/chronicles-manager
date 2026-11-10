@@ -67,13 +67,21 @@ export function App() {
   useEffect(() => onLangChange(rerender), []);
 
   useLayoutEffect(() => {
+    // The stage fits the box it sits in, whichever side runs out first. The host page resizes the
+    // game's frame without always firing a resize event, so the box itself is watched.
     const measure = () => {
       const el = rootRef.current?.parentElement;
-      if (el) setScale(el.clientWidth / STAGE_W);
+      if (el) setScale(Math.min(el.clientWidth / STAGE_W, el.clientHeight / 540));
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    const box = rootRef.current?.parentElement;
+    const watcher = typeof ResizeObserver !== "undefined" && box ? new ResizeObserver(measure) : null;
+    if (watcher && box) watcher.observe(box);
+    return () => {
+      window.removeEventListener("resize", measure);
+      watcher?.disconnect();
+    };
   }, []);
 
   useEffect(() => {

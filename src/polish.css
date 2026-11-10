@@ -1305,3 +1305,28 @@
     animation: none;
   }
 }
+
+/* Title logo on one line. */
+.title-col {
+  width: 470px;
+}
+
+.title-logo .logo.one-line {
+  font-size: 54px;
+  line-height: 62px;
+  white-space: nowrap;
+}
+
+.stage.compact .title-logo .logo.one-line {
+  font-size: 50px;
+  line-height: 58px;
+}
+
+.stage.compact .title-col {
+  width: 470px;
+}
+
+/* Loading: more room above the logo, below the letterbox. */
+.loading-title {
+  top: 72px !important;
+}

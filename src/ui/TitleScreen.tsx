@@ -41,8 +41,7 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
       <div className="title-shade" />
       <div className="title-col">
         <div className="title-logo">
-          <div className="logo">크로니클</div>
-          <div className="logo">매니저</div>
+          <div className="logo one-line">크로니클 매니저</div>
           <div className="logo-sub">CHRONICLE MANAGER</div>
         </div>
         <div className="tagline">{t("tagline")}</div>
