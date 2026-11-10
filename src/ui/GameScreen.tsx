@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sfx } from "../game/audio/sfx";
-import { errorText, itemName, t, traitName, unitName } from "../game/i18n";
+import { errorText, itemName, t, traitEffect, traitName, unitName } from "../game/i18n";
 import { TACTICS, traits, type Tactic } from "../game/rules/battle";
 import { MAX_ITEMS } from "../game/rules/items";
 import {
@@ -181,7 +181,8 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
             <em>{t("vs")}</em>
             <span className="them"><TacticTags players={teamOf(match, myTeam === 0 ? 1 : 0)} /> {t("theirTeam")}</span>
           </div>
-          <BattleTraits match={match} team={myTeam} hidden={view.finished} />
+          <BattleTraits match={match} team={myTeam} hidden={view.finished} side="us" />
+          <BattleTraits match={match} team={myTeam === 0 ? 1 : 0} hidden={view.finished} side="them" />
           {view.finished && (
             <div className={`verdict ${fight.winner === myTeam ? "won" : "lost"}`}>
               {fight.winner === myTeam ? t("setWin") : t("setLose")}
@@ -284,7 +285,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
   const def = chosen ? unitDef(chosen) : undefined;
   return (
     <div className="draft-board">
-      <aside className="draft-side us">
+      <aside className="draft-side us" data-tut="team-us">
         <div className="side-title us">{t("ourTeam")}</div>
         {us.map((p) => <CoachCard key={p.id} match={match} p={p} me={me.id} side="us" />)}
         {ourTraits.length > 0 && (
@@ -296,7 +297,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
         )}
       </aside>
 
-      <section className="draft-center">
+      <section className="draft-center" data-tut="draft-center">
         <div className={`draft-call${canAct ? " live" : ""}`} data-tut="draft-call">
           {isBan ? (me.ban ? t("banDone") : t("yourBan")) : myTurn ? t("yourPick") : <><b>{current?.name}</b> {t("pickingNow")}</>}
         </div>
@@ -332,7 +333,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
             );
           })}
         </div>
-        <div className="draft-confirm">
+        <div className="draft-confirm" data-tut="tips">
           {def ? (
             <span className="dc-who">
               <b>{unitName(def.id)}</b>
@@ -354,7 +355,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
         </div>
       </section>
 
-      <aside className="draft-side them">
+      <aside className="draft-side them" data-tut="team-them">
         <div className="side-title them">{t("theirTeam")}</div>
         {them.map((p) => <CoachCard key={p.id} match={match} p={p} me={me.id} side="them" />)}
       </aside>
@@ -380,7 +381,7 @@ function PlanBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Play
   };
   return (
     <div className="plan-board">
-      <section className="plan-mine" data-tut="supply">
+      <section className="plan-mine">
         <div className="plan-title">{t("myChamps")}</div>
         <div className="plan-champs">
           {me.champs.map((id, i) => {
@@ -412,7 +413,7 @@ function PlanBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Play
             {t(`tacticText_${hoverTactic ?? me.tactic}` as never)}
           </div>
         </div>
-        <div className="plan-supply">
+        <div className="plan-supply" data-tut="supply">
           <div className="plan-sub">{me.offer.length ? t("supply") : t("supplyDone")}</div>
           <div className="supply-row">
             {me.offer.map((id, i) => (
@@ -425,7 +426,7 @@ function PlanBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Play
         </div>
       </section>
 
-      <aside className="plan-side">
+      <aside className="plan-side" data-tut="plan-side">
         <div className="side-title us">{t("ourTeam")}</div>
         {mate && <TeamRow p={mate} onFocus={onFocus} />}
         <div className="plan-syn">
@@ -473,17 +474,27 @@ function TacticTags({ players }: { players: PlayerState[] }) {
   );
 }
 
-function BattleTraits({ match, team, hidden }: { match: MatchState; team: 0 | 1; hidden: boolean }) {
+// A team's active synergies during the fight; hovering one shows what it does.
+function BattleTraits({ match, team, hidden, side }: { match: MatchState; team: 0 | 1; hidden: boolean; side: "us" | "them" }) {
+  const [open, setOpen] = useState<Trait | null>(null);
   if (hidden) return null;
   const active = traits(teamBoard(match, team)).filter((s) => s.level > 0);
   if (active.length === 0) return null;
   return (
-    <aside className="traits battle-traits">
+    <aside className={`traits battle-traits ${side}`}>
+      <div className={`side-title ${side}`}>{side === "us" ? t("ourTeam") : t("theirTeam")}</div>
       {active.slice(0, 6).map((s) => (
-        <div key={s.trait} className={`trait lv${Math.min(3, s.level)}`}>
+        <div
+          key={s.trait}
+          className={`trait lv${Math.min(3, s.level)}${open === s.trait ? " on" : ""}`}
+          onMouseEnter={() => setOpen(s.trait)}
+          onMouseLeave={() => setOpen(null)}
+          onClick={() => setOpen(open === s.trait ? null : s.trait)}
+        >
           <span className="trait-badge"><Emblem trait={s.trait} size={16} /></span>
           <span className="trait-name">{traitName(s.trait)}</span>
           <b>{s.count}</b>
+          {open === s.trait && <span className="trait-pop">{traitEffect(s.trait)}</span>}
         </div>
       ))}
     </aside>

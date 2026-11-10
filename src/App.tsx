@@ -168,9 +168,11 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, match?.phase]);
 
+  // The tutorial stops the practice clock while one of its steps is on screen.
+  const [tutPause, setTutPause] = useState(false);
   useEffect(() => {
-    if (client instanceof LocalMatch) client.setPaused(tutorial);
-  }, [client, tutorial]);
+    if (client instanceof LocalMatch) client.setPaused(tutorial && tutPause);
+  }, [client, tutorial, tutPause]);
 
   // Rank points come back from the server once it has settled the match.
   const overId = match?.phase === "over" ? match.id : "";
@@ -331,8 +333,11 @@ export function App() {
         <GameScreen client={client} match={match} view={viewRef.current} onToast={showToast} onQuit={() => void quit()} />
       )}
       {ready && screen === "end" && match && <EndScreen match={match} me={me} result={result} onBack={() => void backToTitle()} onLadder={() => setPanel("ladder")} />}
-      {tutorial && screen === "game" && (
+      {tutorial && screen === "game" && match && client && (
         <Tutorial
+          match={match}
+          me={client.me}
+          onPause={setTutPause}
           onDone={() => {
             markTutorialSeen();
             setTutorial(false);
