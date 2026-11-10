@@ -41,18 +41,18 @@ export const CHAMPIONS: string[] = [
   "verdandi", "jelly_spirit_priestess",
 ];
 
-// Per-champion fine tuning on top of the cost boost, from simulated 4v4 fights (each wins 47-54%).
+// Per-champion fine tuning on top of the cost boost, from simulated 4v4 fights (each wins 45-54%).
 export const CHAMP_TUNE: Record<string, number> = {
-  white_lion_knight: 0.88, ogre_chief: 0.91, lizard_warrior_horned: 0.98, scarecrow_ice_warrior: 1.07,
-  valkyrie: 0.98, boar_demon_mace: 1.07, ghost_knight_greatsword: 1.07, fox_warrior_hookaxe: 1.16,
-  lizard_warrior_scimitar: 0.99, fox_warrior_chief: 1.03, jelly_spirit_wolf_warrior: 1, ghost_knight_rider: 1.06,
-  wing_knight: 1.07, ogre_bomber: 0.87, jelly_spirit_ice_plant: 0.91,
-  sea_god_ran: 0.91, scarecrow_dark_witch: 0.97, boar_undead_mage: 0.93,
+  white_lion_knight: 0.92, ogre_chief: 0.96, lizard_warrior_horned: 0.98, scarecrow_ice_warrior: 1.07,
+  valkyrie: 0.98, boar_demon_mace: 0.97, ghost_knight_greatsword: 1.01, fox_warrior_hookaxe: 1.16,
+  lizard_warrior_scimitar: 0.99, fox_warrior_chief: 1.09, jelly_spirit_wolf_warrior: 1, ghost_knight_rider: 1.06,
+  wing_knight: 1.11, ogre_bomber: 0.87, jelly_spirit_ice_plant: 0.91,
+  sea_god_ran: 0.95, scarecrow_dark_witch: 0.97, boar_undead_mage: 0.93,
   verdandi: 1.3, jelly_spirit_priestess: 1.1,
 };
 
 // The few that won most in the simulations: offered as ban suggestions.
-export const BAN_SUGGEST: string[] = ["lizard_warrior_scimitar", "boar_demon_mace", "jelly_spirit_ice_plant", "white_lion_knight"];
+export const BAN_SUGGEST: string[] = ["valkyrie", "fox_warrior_chief", "fox_warrior_hookaxe", "sea_god_ran"];
 
 export function isChampion(id: string): boolean {
   return CHAMPIONS.includes(id);

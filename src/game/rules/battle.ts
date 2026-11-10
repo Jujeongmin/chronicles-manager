@@ -187,7 +187,7 @@ export class Battle {
   private place(team: Team, side: 0 | 1): void {
     const levels = new Map(traits(team).map((t) => [t.trait, t.level]));
     const teamArmor = step(levels, "guardian", [20, 50]);
-    const teamRegen = step(levels, "mystic", [1, 2.5]);
+    const teamRegen = step(levels, "mystic", [2.5]);
     const heroAmp = step(levels, "hero", [5, 10, 15]);
     team.slice(0, BOARD_SLOTS).forEach((piece, slot) => {
       const def = piece ? unitDef(piece.id) : undefined;
@@ -215,24 +215,24 @@ export class Battle {
       const tAtk = tactic === "assault" ? 1.2 : tactic === "guard" ? 0.9 : tactic === "none" ? 1.05 : 1;
       const tHp = tactic === "guard" ? 1.2 : tactic === "none" ? 1.05 : 1;
       const tArmor = tactic === "assault" ? -15 : tactic === "guard" ? 20 : 0;
-      const hp = Math.floor((def.hp * power * tHp + bonus.hp) * (1 + mine("boar", [15, 30, 50]) / 100));
+      const hp = Math.floor((def.hp * power * tHp + bonus.hp) * (1 + mine("boar", [30]) / 100));
       const fury = typeof piece.fury === "number" && piece.fury > 0 && piece.fury <= 4 ? piece.fury : 1;
-      const atk = Math.floor(def.atk * power * fury * tAtk * (1 + (bonus.atkPct + mine("ogre", [15, 30, 50])) / 100));
-      const speed = 1 + (bonus.speedPct + mine("lizard", [15, 35, 60]) + mine("ranger", [25, 60])) / 100;
+      const atk = Math.floor(def.atk * power * fury * tAtk * (1 + (bonus.atkPct + mine("ogre", [30])) / 100));
+      const speed = 1 + (bonus.speedPct + mine("lizard", [35]) + mine("ranger", [25, 60])) / 100;
       const { x, y } = slotPosition(side, slot);
-      const shieldPct = mine("scarecrow", [15, 30, 50]) + (specials.has("ward") ? 25 : 0);
+      const shieldPct = mine("scarecrow", [30]) + (specials.has("ward") ? 25 : 0);
       this.fighters.push({
         uid: this.fighters.length, side, slot, def, star, items, x, y, hp, maxHp: hp, atk,
         armor: Math.max(0, def.armor + bonus.armor + teamArmor + tArmor),
-        power: 1 + (bonus.power + mine("mage", [25, 55, 90])) / 100,
+        power: 1 + (bonus.power + mine("mage", [40, 90])) / 100,
         shield: Math.floor((hp * shieldPct) / 100),
         mana: Math.min(def.mana - 1, def.startMana + bonus.mana),
         interval: Math.max(7, Math.floor(def.interval / speed)),
-        crit: (bonus.crit + mine("fox", [15, 30, 50])) / 100,
+        crit: (bonus.crit + mine("fox", [30])) / 100,
         critDamage: 0.5 + mine("assassin", [30, 70]) / 100,
-        amp: (mine("warrior", [10, 25, 45]) + heroAmp) / 100,
-        lifesteal: (bonus.lifesteal + mine("ghost", [12, 25, 40])) / 100,
-        manaGain: 1 + (mine("jelly", [30, 60, 100]) + (specials.has("manaFlow") ? 30 : 0)) / 100,
+        amp: (mine("warrior", [25, 45]) + heroAmp) / 100,
+        lifesteal: (bonus.lifesteal + mine("ghost", [25])) / 100,
+        manaGain: 1 + (mine("jelly", [60, 100]) + (specials.has("manaFlow") ? 30 : 0)) / 100,
         regen: teamRegen + (specials.has("regen") ? 2 : 0),
         revive: specials.has("revive"),
         thorns: specials.has("thorns"),

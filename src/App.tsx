@@ -215,6 +215,15 @@ export function App() {
     }
   };
 
+  // A first-time player goes straight from the loading screen into a practice match with the tutorial.
+  const firstRun = useRef(!tutorialSeen());
+  useEffect(() => {
+    if (!firstRun.current || !started || !profile || client) return;
+    firstRun.current = false;
+    enter(new LocalMatch(profile.name));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started, profile, client]);
+
   // After a refresh: back into the match this account was in, if it is still running.
   const resumed = useRef(false);
   useEffect(() => {

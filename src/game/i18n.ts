@@ -339,20 +339,20 @@ export function traitName(trait: string): string {
 
 // Trait effects by step, matched with TRAIT_STEPS and the numbers in battle.ts.
 const TRAIT_EFFECTS: Record<string, Pair> = {
-  boar: ["멧돼지 최대 체력 +15% / +30% / +50%", "Boars +15% / 30% / 50% max HP"],
-  fox: ["여우 치명타 확률 +15% / +30% / +50%", "Foxes +15% / 30% / 50% crit chance"],
-  lizard: ["도마뱀 공격 속도 +15% / +35% / +60%", "Lizards +15% / 35% / 60% attack speed"],
-  ogre: ["오우거 공격력 +15% / +30% / +50%", "Ogres +15% / 30% / 50% attack damage"],
-  ghost: ["유령기사 흡혈 12% / 25% / 40%", "Ghosts heal 12% / 25% / 40% of damage dealt"],
-  jelly: ["젤리정령 마나 획득 +30% / +60% / +100%", "Jellies gain 30% / 60% / 100% more mana"],
-  scarecrow: ["허수아비 전투 시작 시 보호막 (최대 체력 15% / 30% / 50%)", "Scarecrows start with a 15% / 30% / 50% max HP shield"],
+  boar: ["멧돼지 최대 체력 +30%", "Boars +30% max HP"],
+  fox: ["여우 치명타 확률 +30%", "Foxes +30% crit chance"],
+  lizard: ["도마뱀 공격 속도 +35%", "Lizards +35% attack speed"],
+  ogre: ["오우거 공격력 +30%", "Ogres +30% attack damage"],
+  ghost: ["유령기사 흡혈 25%", "Ghosts heal 25% of damage dealt"],
+  jelly: ["젤리정령 마나 획득 +60% / +100%", "Jellies gain 60% / 100% more mana"],
+  scarecrow: ["허수아비 전투 시작 시 보호막 (최대 체력 30%)", "Scarecrows start with a 30% max HP shield"],
   hero: ["영웅마다 아군 전체 공격력 +5% / +10% / +15%", "Each hero gives all allies +5% / 10% / 15% damage"],
-  warrior: ["전사 공격 시 추가 피해 +10% / +25% / +45%", "Warriors deal 10% / 25% / 45% more damage"],
+  warrior: ["전사 공격 시 추가 피해 +25% / +45%", "Warriors deal 25% / 45% more damage"],
   guardian: ["아군 전체 방어 +20 / +50", "All allies +20 / 50 armor"],
   ranger: ["궁수 공격 속도 +25% / +60%", "Rangers +25% / 60% attack speed"],
-  mage: ["마법사 스킬 위력 +25% / +55% / +90%", "Mages +25% / 55% / 90% skill power"],
+  mage: ["마법사 스킬 위력 +40% / +90%", "Mages +40% / 90% skill power"],
   assassin: ["암살자 전투 시작 시 적 후열로 도약, 치명타 피해 +30% / +70%", "Assassins leap to the enemy back line; +30% / 70% crit damage"],
-  mystic: ["아군 전체 초당 최대 체력 1% / 2.5% 회복", "All allies regenerate 1% / 2.5% max HP per second"],
+  mystic: ["아군 전체 초당 최대 체력 2.5% 회복", "All allies regenerate 2.5% max HP per second"],
 };
 
 export function traitEffect(trait: string): string {

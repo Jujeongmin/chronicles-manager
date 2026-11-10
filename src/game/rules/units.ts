@@ -39,21 +39,23 @@ export interface UnitDef {
 export const MELEE_REACH = 80;
 
 // Trait levels: how many distinct units of the trait a team needs for each step.
+// Steps a team of four champions can actually reach, given how many of each the champion pool holds:
+// most origins have two champions, jelly three, hero five; classes have two to four.
 export const TRAIT_STEPS: Record<Trait, number[]> = {
-  boar: [2, 4, 6],
-  fox: [2, 4, 6],
-  lizard: [2, 4, 6],
-  ogre: [2, 4, 6],
-  ghost: [2, 4, 6],
-  jelly: [2, 4, 6],
-  scarecrow: [2, 4, 6],
+  boar: [2],
+  fox: [2],
+  lizard: [2],
+  ogre: [2],
+  ghost: [2],
+  jelly: [2, 3],
+  scarecrow: [2],
   hero: [1, 2, 3],
-  warrior: [2, 4, 6],
+  warrior: [2, 4],
   guardian: [2, 4],
-  ranger: [2, 4],
-  mage: [2, 4, 6],
+  ranger: [2, 3],
+  mage: [2, 3],
   assassin: [2, 4],
-  mystic: [2, 4],
+  mystic: [2],
 };
 
 export const ORIGINS: Origin[] = ["boar", "fox", "lizard", "ogre", "ghost", "jelly", "scarecrow", "hero"];
