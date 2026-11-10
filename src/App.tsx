@@ -1,34 +1,42 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useGameServer } from "@agent8/gameserver";
 import { sfx } from "./game/audio/sfx";
-import type { Team } from "./game/rules/battle";
-import type { RunState } from "./game/rules/run";
-import type { FightReport, Profile, RunEnd } from "./game/rules/service";
-import { preloadAll, type BackgroundName } from "./game/view/assets";
+import { errorText, onLangChange } from "./game/i18n";
+import { player, type MatchState } from "./game/rules/match";
+import type { LadderRow, MatchResult, Profile } from "./game/rules/service";
+import { preloadAll } from "./game/view/assets";
 import { FieldView, VIEW_H, VIEW_W } from "./game/view/FieldView";
-import { OfflineApi, OnlineApi, type GameApi } from "./net/api";
-import { BattleHud } from "./ui/BattleHud";
-import { EndScreen } from "./ui/EndScreen";
-import { LadderPanel, HelpPanel } from "./ui/Panels";
+import { LocalMatch, OfflineAccounts, OnlineAccounts, OnlineMatch, errorCode, type AccountsApi, type MatchClient, type RemoteServer } from "./net/client";
+import { GameScreen } from "./ui/GameScreen";
 import { LoadingScreen } from "./ui/LoadingScreen";
-import { ShopScreen } from "./ui/ShopScreen";
+import { EndScreen, HelpPanel, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels";
 import { TitleScreen } from "./ui/TitleScreen";
+import { Tutorial } from "./ui/Tutorial";
 
 const STAGE_W = 960;
 const MIN_LOADING_MS = 2400;
 const VERSE_AVAILABLE = Boolean(import.meta.env.VITE_AGENT8_VERSE);
 const FORCE_OFFLINE = new URLSearchParams(window.location.search).has("offline");
+const TUTORIAL_KEY = "abc-tutorial-done";
 
-export function realmForRound(round: number): BackgroundName {
-  if (round <= 4) return "midgard";
-  if (round <= 8) return "niflheim";
-  return "muspelheim";
+function tutorialSeen(): boolean {
+  try {
+    return localStorage.getItem(TUTORIAL_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
-type Screen = "title" | "shop" | "battle" | "end";
+function markTutorialSeen(): void {
+  try {
+    localStorage.setItem(TUTORIAL_KEY, "1");
+  } catch {
+    // Seeing it twice is fine.
+  }
+}
 
 export function App() {
-  const { server, connected } = useGameServer();
+  const { server, connected, account, joinRoom, leaveRoom } = useGameServer();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<FieldView | null>(null);
@@ -36,20 +44,23 @@ export function App() {
   const [loaded, setLoaded] = useState(0);
   const [ready, setReady] = useState(false);
   const [loadingGone, setLoadingGone] = useState(false);
-  const [offlinePicked, setOfflinePicked] = useState(FORCE_OFFLINE || !VERSE_AVAILABLE);
-  const [screen, setScreen] = useState<Screen>("title");
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [run, setRun] = useState<RunState | null>(null);
-  const [report, setReport] = useState<FightReport | null>(null);
-  const [end, setEnd] = useState<RunEnd | null>(null);
-  const [panel, setPanel] = useState<"ladder" | "help" | null>(null);
-  const [error, setError] = useState("");
+  const [top, setTop] = useState<LadderRow[]>([]);
+  const [client, setClient] = useState<MatchClient | null>(null);
+  const [match, setMatch] = useState<MatchState | null>(null);
+  const [result, setResult] = useState<MatchResult | null>(null);
+  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | null>(null);
+  const [tutorial, setTutorial] = useState(false);
+  const [forceTutorial, setForceTutorial] = useState(false);
+  const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
 
-  const api: GameApi | null = useMemo(() => {
-    if (offlinePicked) return new OfflineApi();
-    return connected ? new OnlineApi(server) : null;
-  }, [offlinePicked, connected, server]);
+  const online = VERSE_AVAILABLE && !FORCE_OFFLINE && connected;
+  const api: AccountsApi = useMemo(() => (online ? new OnlineAccounts(server as unknown as RemoteServer) : new OfflineAccounts()), [online, server]);
+
+  useEffect(() => onLangChange(rerender), []);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -63,7 +74,6 @@ export function App() {
 
   useEffect(() => {
     let live = true;
-    // The loading scene stays at least this long so it is seen even when everything is cached.
     const shown = new Promise((resolve) => window.setTimeout(resolve, MIN_LOADING_MS));
     void Promise.all([
       preloadAll((done, total) => {
@@ -94,20 +104,32 @@ export function App() {
     };
   }, []);
 
+  const showToast = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast((current) => (current === message ? "" : current)), 2600);
+  };
+
   useEffect(() => {
-    if (!api || !ready) return;
+    if (!ready) return;
     let live = true;
+    api.ladder().then(
+      (rows) => {
+        if (live) setTop(rows.slice(0, 3));
+      },
+      () => undefined,
+    );
     api.profile().then(
-      (p) => {
+      (p: Profile) => {
         if (live) setProfile(p);
       },
       () => {
-        if (live) setError("계정 정보를 불러오지 못했습니다");
+        if (live) showToast(errorText("server"));
       },
     );
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, ready]);
 
   useEffect(() => {
@@ -116,80 +138,109 @@ export function App() {
     return () => window.removeEventListener("pointerdown", unlock);
   }, []);
 
-  const failed = (message: string) => {
-    setError(message);
-    sfx.play("error");
-    window.setTimeout(() => setError((now) => (now === message ? "" : now)), 2600);
-  };
-
-  const goTitle = async () => {
-    setScreen("title");
-    viewRef.current?.showBackdrop("title", 0.05);
-    if (api) setProfile(await api.profile().catch(() => profile));
-  };
-
-  const begin = async () => {
-    if (!api || busy) return;
-    setBusy(true);
-    try {
-      const current = await api.startRun();
-      setRun(current);
-      setScreen("shop");
-    } catch (e) {
-      failed(String((e as Error)?.message ?? e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onFight = (fight: FightReport) => {
-    setReport(fight);
-    setScreen("battle");
-    const view = viewRef.current;
-    if (!view) return;
-    view.speed = 1;
-    view.playBattle(realmForRound(fight.round), fight.mine, fight.theirs, fight.seed, () => {
-      window.dispatchEvent(new CustomEvent("battle-finished"));
+  // Follow the match the client is in.
+  useEffect(() => {
+    if (!client) return;
+    return client.subscribe((m) => {
+      setMatch(m);
+      // Handy when checking a match from the browser console during development.
+      if (import.meta.env.DEV) (window as unknown as { __match: MatchState }).__match = m;
     });
+  }, [client]);
+
+  useEffect(() => {
+    if (!client) return;
+    const timer = window.setInterval(() => setNow(client.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [client]);
+
+  // The first practice shop teaches the screen; its clock waits meanwhile.
+  useEffect(() => {
+    if (!client || !match || match.phase !== "shop" || match.round !== 1) return;
+    if (!(client instanceof LocalMatch)) return;
+    // After the opening draft, which explains itself.
+    if ((player(match, client.me)?.offer.length ?? 0) > 0) return;
+    if (forceTutorial || !tutorialSeen()) setTutorial(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, match?.phase, match?.round, client && match ? player(match, client.me)?.offer.length : 0]);
+
+  const drafting = Boolean(client && match && match.phase === "shop" && (player(match, client.me)?.offer.length ?? 0) > 0);
+  useEffect(() => {
+    if (client instanceof LocalMatch) client.setPaused(tutorial || drafting);
+  }, [client, tutorial, drafting]);
+
+  // Rank points come back from the server once it has settled the match.
+  const overId = match?.phase === "over" ? match.id : "";
+  useEffect(() => {
+    if (!overId || !client) return;
+    sfx.play(player(match as MatchState, client.me)?.place === 1 ? "win" : "lose");
+    if (client.offline) return;
+    let live = true;
+    const ask = (tries: number) => {
+      api.result(overId).then((r) => {
+        if (!live) return;
+        if (r) setResult(r);
+        else if (tries > 0) window.setTimeout(() => ask(tries - 1), 1500);
+      }, () => undefined);
+    };
+    ask(5);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overId]);
+
+  const enter = (c: MatchClient) => {
+    setResult(null);
+    setMatch(null);
+    setClient(c);
   };
 
-  const afterBattle = async () => {
-    if (!report) return;
-    if (report.end) {
-      setEnd(report.end);
-      setRun(null);
-      setScreen("end");
-      viewRef.current?.showBackdrop("title", 0.45);
-      sfx.play(report.end.delta >= 0 ? "win" : "lose");
-      if (api) setProfile(await api.profile().catch(() => profile));
+  const find = async () => {
+    if (busy || !profile) return;
+    if (!profile.named) {
+      setPanel("settings");
       return;
     }
-    setRun(report.run);
-    setScreen("shop");
-  };
-
-  const abandon = async () => {
-    if (!api) return;
     setBusy(true);
     try {
-      const result = await api.abandon();
-      setRun(null);
-      if (result) {
-        setEnd(result);
-        setScreen("end");
-        viewRef.current?.showBackdrop("title", 0.45);
-      } else {
-        await goTitle();
-      }
-      setProfile(await api.profile().catch(() => profile));
+      enter(await OnlineMatch.connect(server as unknown as RemoteServer, joinRoom, leaveRoom, account));
     } catch (e) {
-      failed(String((e as Error)?.message ?? e));
+      showToast(errorText(errorCode(e)));
     } finally {
       setBusy(false);
     }
   };
 
-  const showBoard = (board: Team) => viewRef.current?.showBoard({ board });
+  const practice = () => {
+    if (!profile) return;
+    enter(new LocalMatch(profile.name));
+  };
+
+  const backToTitle = async () => {
+    client?.close();
+    setClient(null);
+    setMatch(null);
+    setTutorial(false);
+    setForceTutorial(false);
+    viewRef.current?.showBackdrop("title", 0.05);
+    setProfile(await api.profile().catch(() => profile));
+    setTop(await api.ladder().then((rows) => rows.slice(0, 3)).catch(() => top));
+  };
+
+  const quit = async () => {
+    if (!client) return;
+    await client.quit();
+    await backToTitle();
+  };
+
+  const me = client ? client.me : "";
+  const screen = !client || !match ? "title" : match.phase === "lobby" ? "lobby" : match.phase === "over" ? "end" : "game";
+
+  useEffect(() => {
+    if (screen === "end") viewRef.current?.showBackdrop("title", 0.45);
+    if (screen === "lobby") viewRef.current?.showBackdrop("hall", 0.4);
+  }, [screen]);
 
   return (
     <div className="stage" ref={rootRef} style={{ transform: `scale(${scale})` }}>
@@ -197,26 +248,55 @@ export function App() {
       {ready && screen === "title" && (
         <TitleScreen
           profile={profile}
-          connecting={!api}
-          offline={Boolean(api?.offline)}
+          top={top}
+          connecting={VERSE_AVAILABLE && !FORCE_OFFLINE && !connected}
+          online={online}
           busy={busy}
-          onStart={() => void begin()}
+          onFind={() => void find()}
+          onPractice={practice}
           onLadder={() => setPanel("ladder")}
           onHelp={() => setPanel("help")}
-          onOffline={() => setOfflinePicked(true)}
+          onSettings={() => setPanel("settings")}
         />
       )}
-      {ready && screen === "shop" && run && api && (
-        <ShopScreen key={`${run.id}:${run.round}`} api={api} run={run} onFight={onFight} onError={failed} onBoard={showBoard} onAbandon={() => void abandon()} />
+      {ready && screen === "lobby" && match && <LobbyScreen match={match} me={me} now={now} onCancel={() => void quit()} />}
+      {ready && screen === "game" && match && client && viewRef.current && (
+        <GameScreen client={client} match={match} view={viewRef.current} onToast={showToast} onQuit={() => void quit()} />
       )}
-      {ready && screen === "battle" && report && viewRef.current && (
-        <BattleHud report={report} myName={profile?.name ?? "나"} view={viewRef.current} onDone={() => void afterBattle()} />
+      {ready && screen === "end" && match && <EndScreen match={match} me={me} result={result} onBack={() => void backToTitle()} onLadder={() => setPanel("ladder")} />}
+      {tutorial && screen === "game" && (
+        <Tutorial
+          onDone={() => {
+            markTutorialSeen();
+            setTutorial(false);
+            setForceTutorial(false);
+          }}
+        />
       )}
-      {ready && screen === "end" && end && <EndScreen end={end} onContinue={() => void goTitle()} onLadder={() => setPanel("ladder")} />}
-      {panel === "ladder" && api && <LadderPanel api={api} onClose={() => setPanel(null)} />}
-      {panel === "help" && <HelpPanel onClose={() => setPanel(null)} />}
+      {panel === "ladder" && <LadderPanel api={api} onClose={() => setPanel(null)} />}
+      {panel === "help" && (
+        <HelpPanel
+          onClose={() => setPanel(null)}
+          onTutorial={() => {
+            setPanel(null);
+            setForceTutorial(true);
+            practice();
+          }}
+        />
+      )}
+      {panel === "settings" && (
+        <SettingsPanel
+          api={api}
+          profile={profile}
+          onSaved={(p) => {
+            setProfile(p);
+            setPanel(null);
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
       {!loadingGone && <LoadingScreen progress={loaded} leaving={ready} />}
-      {error && <div className="toast">{error}</div>}
+      {toast && <div className="toast">{toast}</div>}
     </div>
   );
 }

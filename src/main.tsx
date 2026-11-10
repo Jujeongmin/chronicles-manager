@@ -9,6 +9,7 @@ import { App } from "./App";
 import "@fontsource/black-han-sans";
 import "@kfonts/neodgm/index.css";
 import "./index.css";
+import "./game-screen.css";
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

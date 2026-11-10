@@ -1,5 +1,11 @@
-export type Family = "boar" | "fox" | "lizard" | "ogre" | "ghost" | "jelly";
+// The roster: Nine Chronicles monsters by origin, and its heroes as the rare top tier. Every unit has
+// two traits, an origin and a class; teams that field enough of either get its bonus.
+
+export type Origin = "boar" | "fox" | "lizard" | "ogre" | "ghost" | "jelly" | "scarecrow" | "hero";
+export type UnitClass = "warrior" | "guardian" | "ranger" | "mage" | "assassin" | "mystic";
+export type Trait = Origin | UnitClass;
 export type Shot = "arrow" | "orb";
+export type Cost = 1 | 2 | 3 | 4 | 5;
 
 export type Skill =
   | { kind: "strike"; power: number }
@@ -13,9 +19,9 @@ export type Skill =
 
 export interface UnitDef {
   id: string;
-  name: string;
-  family: Family;
-  tier: 1 | 2 | 3;
+  origin: Origin;
+  cls: UnitClass;
+  cost: Cost;
   hp: number;
   atk: number;
   // Sim ticks between attacks (20 ticks a second).
@@ -23,56 +29,110 @@ export interface UnitDef {
   // In game pixels. Above MELEE_REACH the unit fires a projectile.
   range: number;
   mana: number;
+  // Mana already there when the fight starts.
+  startMana: number;
+  armor: number;
   skill: Skill;
   shot?: Shot;
 }
 
 export const MELEE_REACH = 80;
 
-export const FAMILIES: Record<Family, { name: string; two: string; four: string }> = {
-  boar: { name: "멧돼지", two: "체력 +15%", four: "체력 +35%" },
-  fox: { name: "여우", two: "치명타 15%", four: "치명타 35%" },
-  lizard: { name: "도마뱀", two: "공격 속도 +15%", four: "공격 속도 +40%" },
-  ogre: { name: "오우거", two: "공격력 +15%", four: "공격력 +35%" },
-  ghost: { name: "유령기사", two: "흡혈 12%", four: "흡혈 30%" },
-  jelly: { name: "젤리정령", two: "마나 획득 +30%", four: "마나 획득 +70%" },
+// Trait levels: how many distinct units of the trait a team needs for each step.
+export const TRAIT_STEPS: Record<Trait, number[]> = {
+  boar: [2, 4, 6],
+  fox: [2, 4, 6],
+  lizard: [2, 4, 6],
+  ogre: [2, 4, 6],
+  ghost: [2, 4, 6],
+  jelly: [2, 4, 6],
+  scarecrow: [2, 4, 6],
+  hero: [1, 2, 3],
+  warrior: [2, 4, 6],
+  guardian: [2, 4],
+  ranger: [2, 4],
+  mage: [2, 4, 6],
+  assassin: [2, 4],
+  mystic: [2, 4],
 };
 
-const melee = 36;
+export const ORIGINS: Origin[] = ["boar", "fox", "lizard", "ogre", "ghost", "jelly", "scarecrow", "hero"];
+export const CLASSES: UnitClass[] = ["warrior", "guardian", "ranger", "mage", "assassin", "mystic"];
+
+const M = 36; // melee reach
+
+function u(id: string, origin: Origin, cls: UnitClass, cost: Cost, hp: number, atk: number, interval: number, range: number, mana: number, startMana: number, armor: number, skill: Skill, shot?: Shot): UnitDef {
+  return { id, origin, cls, cost, hp, atk, interval, range, mana, startMana, armor, skill, shot };
+}
 
 export const UNITS: UnitDef[] = [
-  { id: "boar_club", name: "곤봉 멧돼지", family: "boar", tier: 1, hp: 640, atk: 42, interval: 26, range: melee, mana: 80, skill: { kind: "shield", percent: 25 } },
-  { id: "boar_hammer", name: "망치 멧돼지", family: "boar", tier: 1, hp: 540, atk: 56, interval: 30, range: melee, mana: 100, skill: { kind: "stun", power: 130, ticks: 22 } },
-  { id: "boar_undead_mage", name: "망자 멧돼지 술사", family: "boar", tier: 2, hp: 470, atk: 62, interval: 30, range: 150, mana: 90, shot: "orb", skill: { kind: "cleave", power: 180, radius: 62 } },
-  { id: "boar_chief", name: "멧돼지 족장", family: "boar", tier: 3, hp: 1320, atk: 88, interval: 28, range: melee, mana: 90, skill: { kind: "rally", percent: 30, ticks: 90 } },
+  // Boar: sturdy brawlers.
+  u("boar_club", "boar", "guardian", 1, 620, 42, 26, M, 80, 20, 30, { kind: "shield", percent: 25 }),
+  u("boar_spiked_club", "boar", "warrior", 1, 560, 52, 26, M, 70, 0, 20, { kind: "strike", power: 190 }),
+  u("boar_hammer", "boar", "guardian", 2, 700, 56, 30, M, 100, 30, 35, { kind: "stun", power: 140, ticks: 22 }),
+  u("boar_gauntlet", "boar", "warrior", 2, 660, 64, 22, M, 80, 0, 25, { kind: "strike", power: 220 }),
+  u("boar_undead_mage", "boar", "mage", 2, 470, 58, 30, 150, 80, 20, 15, { kind: "cleave", power: 190, radius: 62 }, "orb"),
+  u("boar_demon_mace", "boar", "warrior", 3, 860, 82, 26, M, 90, 20, 30, { kind: "cleave", power: 200, radius: 56 }),
+  u("boar_chief", "boar", "guardian", 4, 1300, 92, 28, M, 100, 40, 45, { kind: "rally", percent: 35, ticks: 100 }),
 
-  { id: "fox_warrior_sword", name: "여우 검사", family: "fox", tier: 1, hp: 480, atk: 58, interval: 24, range: melee, mana: 70, skill: { kind: "strike", power: 200 } },
-  { id: "fox_warrior_daggers", name: "쌍단검 여우", family: "fox", tier: 1, hp: 430, atk: 44, interval: 16, range: melee, mana: 80, skill: { kind: "leap", power: 180 } },
-  { id: "fox_warrior_lantern", name: "등불 여우", family: "fox", tier: 2, hp: 420, atk: 66, interval: 28, range: 140, mana: 90, shot: "orb", skill: { kind: "volley", power: 90, shots: 3 } },
-  { id: "fox_warrior_chief", name: "여우 족장", family: "fox", tier: 3, hp: 980, atk: 118, interval: 22, range: melee, mana: 80, skill: { kind: "leap", power: 260 } },
+  // Fox: quick blades.
+  u("fox_warrior_sword", "fox", "warrior", 1, 500, 56, 24, M, 70, 0, 20, { kind: "strike", power: 200 }),
+  u("fox_warrior_daggers", "fox", "assassin", 1, 440, 46, 16, M, 80, 0, 15, { kind: "leap", power: 180 }),
+  u("fox_warrior_lantern", "fox", "mage", 2, 440, 60, 28, 140, 80, 20, 15, { kind: "volley", power: 100, shots: 3 }, "orb"),
+  u("fox_warrior_twinblade", "fox", "assassin", 2, 520, 62, 18, M, 80, 10, 20, { kind: "leap", power: 210 }),
+  u("fox_warrior_hookaxe", "fox", "warrior", 3, 780, 86, 22, M, 80, 0, 25, { kind: "strike", power: 260 }),
+  u("fox_warrior_chief", "fox", "assassin", 4, 1000, 118, 20, M, 80, 20, 30, { kind: "leap", power: 300 }),
 
-  { id: "lizard_warrior_spear", name: "창 도마뱀", family: "lizard", tier: 1, hp: 500, atk: 54, interval: 24, range: 56, mana: 70, skill: { kind: "strike", power: 180 } },
-  { id: "lizard_warrior_shield", name: "방패 도마뱀", family: "lizard", tier: 1, hp: 660, atk: 38, interval: 26, range: melee, mana: 70, skill: { kind: "shield", percent: 30 } },
-  { id: "lizard_warrior_flame_scythe", name: "화염낫 도마뱀", family: "lizard", tier: 2, hp: 720, atk: 74, interval: 24, range: melee + 8, mana: 80, skill: { kind: "cleave", power: 170, radius: 56 } },
-  { id: "lizard_warrior_inferno", name: "업화 도마뱀", family: "lizard", tier: 3, hp: 1100, atk: 100, interval: 20, range: melee + 8, mana: 90, skill: { kind: "cleave", power: 240, radius: 72 } },
+  // Lizard: relentless.
+  u("lizard_warrior_shield", "lizard", "guardian", 1, 640, 38, 26, M, 70, 20, 35, { kind: "shield", percent: 30 }),
+  u("lizard_warrior_spear", "lizard", "warrior", 1, 520, 52, 24, 56, 70, 0, 20, { kind: "strike", power: 180 }),
+  u("lizard_warrior_scimitar", "lizard", "assassin", 2, 540, 60, 18, M, 80, 10, 20, { kind: "leap", power: 200 }),
+  u("lizard_warrior_flame_scythe", "lizard", "warrior", 2, 700, 70, 24, M + 8, 80, 0, 25, { kind: "cleave", power: 180, radius: 56 }),
+  u("lizard_warrior_horned", "lizard", "guardian", 3, 950, 72, 26, M, 90, 40, 45, { kind: "stun", power: 160, ticks: 24 }),
+  u("lizard_warrior_inferno", "lizard", "warrior", 4, 1150, 104, 20, M + 8, 90, 20, 30, { kind: "cleave", power: 260, radius: 74 }),
 
-  { id: "ogre_club", name: "곤봉 오우거", family: "ogre", tier: 1, hp: 590, atk: 62, interval: 32, range: melee, mana: 80, skill: { kind: "strike", power: 190 } },
-  { id: "ogre_archer", name: "궁수 오우거", family: "ogre", tier: 1, hp: 400, atk: 56, interval: 28, range: 165, mana: 90, shot: "arrow", skill: { kind: "volley", power: 80, shots: 3 } },
-  { id: "ogre_witch", name: "오우거 마녀", family: "ogre", tier: 2, hp: 440, atk: 60, interval: 30, range: 140, mana: 90, shot: "orb", skill: { kind: "stun", power: 140, ticks: 26 } },
-  { id: "ogre_chief", name: "오우거 대족장", family: "ogre", tier: 3, hp: 1500, atk: 110, interval: 34, range: melee + 6, mana: 100, skill: { kind: "cleave", power: 230, radius: 82 } },
+  // Ogre: heavy hitters.
+  u("ogre_club", "ogre", "warrior", 1, 580, 60, 32, M, 80, 0, 20, { kind: "strike", power: 200 }),
+  u("ogre_archer", "ogre", "ranger", 1, 420, 56, 28, 165, 90, 0, 10, { kind: "volley", power: 85, shots: 3 }, "arrow"),
+  u("ogre_bomber", "ogre", "ranger", 2, 480, 66, 30, 160, 80, 0, 15, { kind: "cleave", power: 170, radius: 60 }, "orb"),
+  u("ogre_greatsword", "ogre", "warrior", 3, 900, 92, 30, M + 6, 90, 20, 30, { kind: "cleave", power: 210, radius: 62 }),
+  u("ogre_witch", "ogre", "mage", 3, 560, 72, 30, 145, 90, 30, 20, { kind: "stun", power: 190, ticks: 28 }, "orb"),
+  u("ogre_chief", "ogre", "guardian", 4, 1500, 108, 34, M + 6, 100, 30, 45, { kind: "cleave", power: 240, radius: 82 }),
 
-  { id: "ghost_knight_sword", name: "유령 검사", family: "ghost", tier: 1, hp: 500, atk: 54, interval: 24, range: melee, mana: 70, skill: { kind: "strike", power: 170 } },
-  { id: "ghost_knight_dagger", name: "유령 단검수", family: "ghost", tier: 1, hp: 440, atk: 50, interval: 20, range: melee, mana: 80, skill: { kind: "leap", power: 170 } },
-  { id: "ghost_knight_lancer", name: "유령 창기병", family: "ghost", tier: 2, hp: 780, atk: 72, interval: 26, range: 60, mana: 90, skill: { kind: "stun", power: 180, ticks: 18 } },
-  { id: "ghost_knight_rider", name: "유령 마상기사", family: "ghost", tier: 3, hp: 1250, atk: 104, interval: 24, range: melee + 8, mana: 90, skill: { kind: "leap", power: 240 } },
+  // Ghost knights: undying.
+  u("ghost_knight_sword", "ghost", "warrior", 1, 520, 54, 24, M, 70, 0, 20, { kind: "strike", power: 180 }),
+  u("ghost_knight_dagger", "ghost", "assassin", 1, 450, 50, 20, M, 80, 0, 15, { kind: "leap", power: 170 }),
+  u("ghost_knight_wisp", "ghost", "mage", 2, 440, 56, 28, 140, 70, 20, 15, { kind: "strike", power: 260 }, "orb"),
+  u("ghost_knight_lancer", "ghost", "guardian", 2, 760, 64, 26, 60, 90, 30, 35, { kind: "stun", power: 170, ticks: 18 }),
+  u("ghost_knight_greatsword", "ghost", "warrior", 3, 880, 88, 26, M + 6, 90, 10, 30, { kind: "cleave", power: 210, radius: 60 }),
+  u("ghost_knight_rider", "ghost", "assassin", 4, 1200, 108, 22, M + 8, 90, 20, 30, { kind: "leap", power: 270 }),
 
-  { id: "jelly_spirit_leaf", name: "잎사귀 정령", family: "jelly", tier: 1, hp: 400, atk: 36, interval: 28, range: 130, mana: 70, shot: "orb", skill: { kind: "heal", power: 220 } },
-  { id: "jelly_spirit_warrior", name: "젤리 전사", family: "jelly", tier: 1, hp: 570, atk: 48, interval: 24, range: melee, mana: 70, skill: { kind: "shield", percent: 25 } },
-  { id: "jelly_spirit_priestess", name: "젤리 사제", family: "jelly", tier: 2, hp: 480, atk: 44, interval: 30, range: 140, mana: 70, shot: "orb", skill: { kind: "heal", power: 300 } },
-  { id: "jelly_spirit_crystal_golem", name: "수정 골렘", family: "jelly", tier: 3, hp: 1540, atk: 76, interval: 32, range: melee + 4, mana: 90, skill: { kind: "shield", percent: 40 } },
+  // Jelly spirits: menders and casters.
+  u("jelly_spirit_leaf", "jelly", "mystic", 1, 420, 36, 28, 130, 70, 20, 10, { kind: "heal", power: 220 }, "orb"),
+  u("jelly_spirit_warrior", "jelly", "guardian", 1, 600, 46, 24, M, 70, 10, 30, { kind: "shield", percent: 28 }),
+  u("jelly_spirit_ice_plant", "jelly", "ranger", 2, 460, 58, 26, 150, 80, 10, 15, { kind: "stun", power: 150, ticks: 20 }, "orb"),
+  u("jelly_spirit_priestess", "jelly", "mystic", 2, 500, 44, 30, 140, 70, 20, 15, { kind: "heal", power: 300 }, "orb"),
+  u("jelly_spirit_wolf_warrior", "jelly", "assassin", 3, 760, 84, 20, M, 80, 10, 25, { kind: "leap", power: 240 }),
+  u("jelly_spirit_crystal_golem", "jelly", "guardian", 4, 1550, 80, 32, M + 4, 90, 40, 50, { kind: "shield", percent: 45 }),
+
+  // Scarecrows: tricksters of the frozen fields.
+  u("scarecrow_doll", "scarecrow", "ranger", 1, 420, 52, 26, 150, 80, 0, 10, { kind: "volley", power: 80, shots: 3 }, "orb"),
+  u("scarecrow_duelist", "scarecrow", "assassin", 2, 520, 64, 18, M, 80, 10, 20, { kind: "leap", power: 210 }),
+  u("scarecrow_ice_swordsman", "scarecrow", "warrior", 2, 640, 66, 24, M, 80, 0, 25, { kind: "stun", power: 160, ticks: 16 }),
+  u("scarecrow_ice_warrior", "scarecrow", "guardian", 3, 960, 70, 28, M, 90, 30, 45, { kind: "shield", percent: 35 }),
+  u("scarecrow_yeti", "scarecrow", "warrior", 3, 1000, 84, 30, M + 6, 100, 20, 35, { kind: "cleave", power: 220, radius: 66 }),
+  u("scarecrow_dark_witch", "scarecrow", "mage", 4, 820, 96, 28, 150, 90, 30, 25, { kind: "volley", power: 140, shots: 5 }, "orb"),
+
+  // Heroes of Nine Chronicles: one of a kind.
+  u("valkyrie", "hero", "warrior", 5, 1500, 140, 20, M + 8, 90, 20, 40, { kind: "cleave", power: 300, radius: 80 }),
+  u("white_lion_knight", "hero", "guardian", 5, 2000, 110, 26, M + 6, 100, 40, 60, { kind: "rally", percent: 45, ticks: 120 }),
+  u("sea_god_ran", "hero", "mage", 5, 1100, 120, 26, 160, 100, 40, 30, { kind: "volley", power: 180, shots: 6 }, "orb"),
+  u("hela_phantom", "hero", "assassin", 5, 1300, 150, 18, M + 6, 80, 20, 35, { kind: "leap", power: 360 }),
+  u("verdandi", "hero", "mystic", 5, 1150, 90, 26, 150, 80, 30, 30, { kind: "heal", power: 420 }, "orb"),
+  u("wing_knight", "hero", "ranger", 5, 1200, 130, 22, 170, 90, 20, 30, { kind: "stun", power: 260, ticks: 30 }, "arrow"),
 ];
 
-const BY_ID = new Map(UNITS.map((u) => [u.id, u]));
+const BY_ID = new Map(UNITS.map((d) => [d.id, d]));
 
 export function unitDef(id: string): UnitDef | undefined {
   return BY_ID.get(id);
@@ -80,15 +140,11 @@ export function unitDef(id: string): UnitDef | undefined {
 
 export const STAR_POWER = [0, 1, 1.8, 3.2];
 
-export function skillText(skill: Skill): string {
-  switch (skill.kind) {
-    case "strike": return `대상에게 공격력 ${skill.power}% 강타`;
-    case "cleave": return `대상 주변 적 모두에게 공격력 ${skill.power}% 피해`;
-    case "volley": return `무작위 적에게 공격력 ${skill.power}% 투사체 ${skill.shots}발`;
-    case "heal": return `체력이 가장 낮은 아군을 공격력 ${skill.power}% 회복`;
-    case "shield": return `최대 체력 ${skill.percent}% 보호막`;
-    case "leap": return `가장 먼 적에게 도약해 공격력 ${skill.power}% 피해`;
-    case "stun": return `공격력 ${skill.power}% 피해 + ${(skill.ticks / 20).toFixed(1)}초 기절`;
-    case "rally": return `아군 전체 공격력 +${skill.percent}% (${(skill.ticks / 20).toFixed(1)}초)`;
-  }
+// Copies of each unit in the shared pool, by cost.
+export const POOL_COPIES: Record<Cost, number> = { 1: 18, 2: 15, 3: 12, 4: 9, 5: 6 };
+
+// What a unit sells for: its cost per copy it took, a little less once upgraded.
+export function sellValue(cost: Cost, star: number): number {
+  const copies = star >= 3 ? 9 : star === 2 ? 3 : 1;
+  return Math.max(1, cost * copies - (star > 1 && cost > 1 ? 1 : 0));
 }

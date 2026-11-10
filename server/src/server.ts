@@ -1,7 +1,9 @@
-import { GameService, type Row, type Store } from "../../src/game/rules/service";
+import { act, advance, forfeit, join, leave, newMatch, player, type Action, type MatchState } from "../../src/game/rules/match";
+import { AccountService, type Row, type Store } from "../../src/game/rules/service";
 
-// The Verse8 game server. Every rule lives in src/game/rules/service.ts; this only backs its storage
-// with Verse8's and takes the account from $sender, never from an argument.
+// The Verse8 game server. Rules live in src/game/rules (match.ts for a match, service.ts for accounts);
+// this file only wires them to Verse8: global stores for accounts, room state for a match, the room
+// tick for its clock. The account always comes from $sender or the hook, never from an argument.
 
 const store: Store = {
   getUser: (account) => $global.getUserState(account),
@@ -26,26 +28,146 @@ const store: Store = {
   lock: (key, fn) => $lock(key, fn),
 };
 
-const service = new GameService(store, () => Date.now(), () => Math.floor(Math.random() * 4294967296));
+const accounts = new AccountService(store, () => Date.now());
+
+// A lobby takes new players for this long after it opens (a little less than its own countdown).
+const LOBBY_OPEN_MS = 12_000;
+
+function randomSeed(): number {
+  return Math.floor(Math.random() * 4294967296);
+}
+
+// The match is kept as one JSON string in room state, so an update replaces it whole.
+async function loadMatch(roomId: string): Promise<MatchState | null> {
+  const state = (await $room.getRoomState()) as { roomId?: string; match?: string };
+  if (state.roomId && state.roomId !== roomId) return null;
+  return typeof state.match === "string" ? (JSON.parse(state.match) as MatchState) : null;
+}
+
+async function saveMatch(m: MatchState): Promise<void> {
+  await $room.updateRoomState({ match: JSON.stringify(m) }, { returnState: false } as never);
+}
+
+function roomLock<T>(roomId: string, fn: () => Promise<T>): Promise<T> {
+  return $lock(`room:${roomId}`, fn);
+}
+
+async function settleIfOver(m: MatchState): Promise<void> {
+  if (m.phase !== "over" || m.settled) return;
+  await accounts.settle(m);
+  m.settled = true;
+}
 
 export class Server {
+  static $roomTickIdleMs = 1000;
+
+  // ---------------------------------------------------------- accounts
+
   profile() {
-    return service.profile($sender.account);
+    return accounts.profile($sender.account);
   }
 
-  startRun() {
-    return service.startRun($sender.account);
-  }
-
-  commitRound(runId: unknown, round: unknown, actions: unknown) {
-    return service.commitRound($sender.account, runId, round, actions);
-  }
-
-  abandon() {
-    return service.abandon($sender.account);
+  setName(name: unknown) {
+    return accounts.setName($sender.account, name);
   }
 
   ladder() {
-    return service.ladder($sender.account);
+    return accounts.ladder($sender.account);
+  }
+
+  result(matchId: unknown) {
+    return accounts.lastResult($sender.account, String(matchId));
+  }
+
+  // ---------------------------------------------------------- matchmaking
+
+  // Answers the room to join: the open lobby while it is young and not full, else a new one.
+  async findMatch() {
+    const now = Date.now();
+    return $lock("matchmaking", async () => {
+      const g = (await $global.getGlobalState()) as { lobby?: { roomId: string; openUntil: number } };
+      const open = g.lobby;
+      if (open && open.openUntil > now) {
+        const inside = await $global.countRoomUsers(open.roomId).catch(() => 0);
+        if (inside < 4) return { roomId: open.roomId };
+      }
+      const roomId = `m${now.toString(36)}${randomSeed().toString(36)}`;
+      await $global.updateGlobalState({ lobby: { roomId, openUntil: now + LOBBY_OPEN_MS } });
+      return { roomId };
+    });
+  }
+
+  // Called once the client has joined the room: takes a seat in its lobby (or finds the seat it had).
+  async arrive() {
+    const roomId = $sender.roomId;
+    const account = $sender.account;
+    if (!roomId) throw new Error("notInMatch");
+    const name = await accounts.name(account);
+    return roomLock(roomId, async () => {
+      const now = Date.now();
+      const m = (await loadMatch(roomId)) ?? newMatch(roomId, randomSeed(), now);
+      if (!join(m, account, name)) return { ok: false as const, reason: "full" };
+      const me = player(m, account);
+      if (me) me.gone = false;
+      advance(m, now);
+      await saveMatch(m);
+      return { ok: true as const, match: m };
+    });
+  }
+
+  async act(action: unknown) {
+    const roomId = $sender.roomId;
+    const account = $sender.account;
+    if (!roomId) throw new Error("notInMatch");
+    return roomLock(roomId, async () => {
+      const m = await loadMatch(roomId);
+      if (!m) throw new Error("notInMatch");
+      act(m, account, action as Action);
+      advance(m, Date.now());
+      await settleIfOver(m);
+      await saveMatch(m);
+      return m;
+    });
+  }
+
+  async quit() {
+    const roomId = $sender.roomId;
+    const account = $sender.account;
+    if (!roomId) return null;
+    return roomLock(roomId, async () => {
+      const m = await loadMatch(roomId);
+      if (!m) return null;
+      forfeit(m, account);
+      await settleIfOver(m);
+      await saveMatch(m);
+      return m;
+    });
+  }
+
+  // Server time, so clients can count down to phase ends.
+  clock() {
+    return Date.now();
+  }
+
+  // ---------------------------------------------------------- room lifecycle
+
+  async onRoomLeave(roomId: string, account: string) {
+    await roomLock(roomId, async () => {
+      const m = await loadMatch(roomId);
+      if (!m) return;
+      leave(m, account);
+      await saveMatch(m);
+    });
+  }
+
+  async $roomTick(_delta: number, roomId: string) {
+    await roomLock(roomId, async () => {
+      const m = await loadMatch(roomId);
+      if (!m) return;
+      const changed = advance(m, Date.now());
+      const wasSettled = m.settled;
+      await settleIfOver(m);
+      if (changed || m.settled !== wasSettled) await saveMatch(m);
+    });
   }
 }

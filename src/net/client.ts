@@ -1,0 +1,287 @@
+import { act, advance, forfeit, join, newMatch, RuleError, type Action, type MatchState } from "../game/rules/match";
+import { MemoryStore } from "../game/rules/memoryStore";
+import { AccountService, type LadderRow, type MatchResult, type Profile } from "../game/rules/service";
+
+// What the screens ask of the server, in two flavours with one shape: the real Verse8 server (a room
+// per match, accounts in global state), and offline practice where the same rules run in this
+// browser against three bots.
+
+export interface AccountsApi {
+  readonly offline: boolean;
+  profile(): Promise<Profile>;
+  setName(name: string): Promise<Profile>;
+  ladder(): Promise<LadderRow[]>;
+  result(matchId: string): Promise<MatchResult | null>;
+}
+
+export interface MatchClient {
+  readonly me: string;
+  readonly offline: boolean;
+  // Server time now, for phase countdowns.
+  now(): number;
+  subscribe(fn: (m: MatchState) => void): () => void;
+  // Applies at once on this screen; the server's answer then replaces it. Rejects with an error code.
+  act(action: Action): Promise<void>;
+  quit(): Promise<void>;
+  close(): void;
+}
+
+const CALL_TIMEOUT_MS = 15_000;
+
+function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("server")), CALL_TIMEOUT_MS);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+// The code inside a server error ("Error: noGold" or a plain message).
+export function errorCode(e: unknown): string {
+  if (e instanceof RuleError) return e.code;
+  const text = String((e as Error)?.message ?? e);
+  const match = /([a-zA-Z]+)\s*$/.exec(text);
+  return match ? match[1] : text;
+}
+
+export interface RemoteServer {
+  remoteFunction(name: string, args?: unknown[], options?: { needResponse?: boolean }): Promise<unknown>;
+  subscribeRoomState(roomId: string, cb: (state: unknown) => void): () => void;
+}
+
+// ---------------------------------------------------------------- online
+
+export class OnlineAccounts implements AccountsApi {
+  readonly offline = false;
+  constructor(private readonly server: RemoteServer) {}
+  private call<T>(name: string, args: unknown[] = []): Promise<T> {
+    return withTimeout(this.server.remoteFunction(name, args) as Promise<T>);
+  }
+  profile() {
+    return this.call<Profile>("profile");
+  }
+  setName(name: string) {
+    return this.call<Profile>("setName", [name]);
+  }
+  ladder() {
+    return this.call<LadderRow[]>("ladder");
+  }
+  result(matchId: string) {
+    return this.call<MatchResult | null>("result", [matchId]);
+  }
+}
+
+export class OnlineMatch implements MatchClient {
+  readonly offline = false;
+  private listeners = new Set<(m: MatchState) => void>();
+  private latest: MatchState | null = null;
+  private offset = 0;
+  private unsubscribe: (() => void) | null = null;
+  private serverVersion = 0;
+
+  private constructor(
+    private readonly server: RemoteServer,
+    private readonly leaveRoom: () => void,
+    readonly me: string,
+  ) {}
+
+  // Finds a lobby, joins its room and takes a seat. Throws "full" if the seat was taken meanwhile.
+  static async connect(server: RemoteServer, joinRoom: (roomId: string) => Promise<void>, leaveRoom: () => void, me: string): Promise<OnlineMatch> {
+    const call = <T,>(name: string, args: unknown[] = []) => withTimeout(server.remoteFunction(name, args) as Promise<T>);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { roomId } = await call<{ roomId: string }>("findMatch");
+      await joinRoom(roomId);
+      const answer = await call<{ ok: boolean; match?: MatchState }>("arrive");
+      if (!answer.ok || !answer.match) {
+        leaveRoom();
+        continue;
+      }
+      const client = new OnlineMatch(server, leaveRoom, me);
+      const sent = Date.now();
+      const serverNow = await call<number>("clock").catch(() => Date.now());
+      client.offset = serverNow - (sent + Date.now()) / 2;
+      client.receive(answer.match);
+      client.unsubscribe = server.subscribeRoomState(roomId, (state) => {
+        const raw = (state as { match?: unknown })?.match;
+        if (typeof raw === "string") client.receive(JSON.parse(raw) as MatchState);
+      });
+      return client;
+    }
+    throw new Error("full");
+  }
+
+  private receive(m: MatchState): void {
+    this.serverVersion++;
+    this.latest = m;
+    for (const fn of this.listeners) fn(m);
+  }
+
+  now(): number {
+    return Date.now() + this.offset;
+  }
+
+  subscribe(fn: (m: MatchState) => void): () => void {
+    this.listeners.add(fn);
+    if (this.latest) fn(this.latest);
+    return () => this.listeners.delete(fn);
+  }
+
+  async act(action: Action): Promise<void> {
+    const base = this.latest;
+    if (base) {
+      // Shown at once from the same rules; the server's copy follows and wins.
+      const copy = JSON.parse(JSON.stringify(base)) as MatchState;
+      act(copy, this.me, action);
+      const version = this.serverVersion;
+      this.latest = copy;
+      for (const fn of this.listeners) fn(copy);
+      try {
+        const m = await withTimeout(this.server.remoteFunction("act", [action]) as Promise<MatchState>);
+        if (this.serverVersion === version) this.receive(m);
+      } catch (e) {
+        // Put back what the server has.
+        this.receive(base);
+        throw new Error(errorCode(e));
+      }
+      return;
+    }
+    await withTimeout(this.server.remoteFunction("act", [action]));
+  }
+
+  async quit(): Promise<void> {
+    await withTimeout(this.server.remoteFunction("quit")).catch(() => undefined);
+    this.close();
+  }
+
+  close(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.listeners.clear();
+    this.leaveRoom();
+  }
+}
+
+// ---------------------------------------------------------------- offline
+
+const SAVE_KEY = "abc-offline-accounts";
+const ME = "offline-player";
+
+class SavedStore extends MemoryStore {
+  constructor() {
+    super();
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) this.users = (JSON.parse(raw) as { users: MemoryStore["users"] }).users;
+    } catch {
+      // A blocked or spoiled save just starts over.
+    }
+  }
+  override async setUser(account: string, patch: Record<string, unknown>): Promise<void> {
+    await super.setUser(account, patch);
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ users: this.users }));
+    } catch {
+      // Practice progress is not worth failing over.
+    }
+  }
+}
+
+const offlineStore = new SavedStore();
+const offlineAccounts = new AccountService(offlineStore, () => Date.now());
+
+export class OfflineAccounts implements AccountsApi {
+  readonly offline = true;
+  profile() {
+    return offlineAccounts.profile(ME);
+  }
+  setName(name: string) {
+    return offlineAccounts.setName(ME, name);
+  }
+  ladder() {
+    return offlineAccounts.ladder(ME);
+  }
+  result(_matchId: string) {
+    return Promise.resolve(null);
+  }
+}
+
+// Practice: the match runs here, against three bots, on the same clock rules as the server.
+export class LocalMatch implements MatchClient {
+  readonly offline = true;
+  readonly me = ME;
+  private readonly m: MatchState;
+  private listeners = new Set<(m: MatchState) => void>();
+  private timer: number;
+
+  constructor(name: string) {
+    const seed = Math.floor(Math.random() * 4294967296);
+    this.m = newMatch(`local-${Date.now().toString(36)}`, seed, Date.now());
+    join(this.m, ME, name);
+    // No one else is coming: start right away.
+    this.m.endsAt = Date.now();
+    this.timer = window.setInterval(() => this.tick(), 250);
+    this.tick();
+  }
+
+  private lastEmit = 0;
+
+  private emit(): void {
+    this.lastEmit = Date.now();
+    const copy = JSON.parse(JSON.stringify(this.m)) as MatchState;
+    for (const fn of this.listeners) fn(copy);
+  }
+
+  private paused = false;
+  private lastTick = Date.now();
+
+  // Holds the clock (the tutorial talks over the first shop).
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+  }
+
+  private tick(): void {
+    const now = Date.now();
+    if (this.paused && this.m.phase !== "lobby") {
+      this.m.endsAt += now - this.lastTick;
+      // The countdown on screen reads endsAt: keep showing it standing still.
+      if (now - this.lastEmit > 900) this.emit();
+    }
+    this.lastTick = now;
+    if (!this.paused && advance(this.m, now)) this.emit();
+  }
+
+  now(): number {
+    return Date.now();
+  }
+
+  subscribe(fn: (m: MatchState) => void): () => void {
+    this.listeners.add(fn);
+    fn(JSON.parse(JSON.stringify(this.m)) as MatchState);
+    return () => this.listeners.delete(fn);
+  }
+
+  async act(action: Action): Promise<void> {
+    act(this.m, ME, action);
+    advance(this.m, Date.now());
+    this.emit();
+  }
+
+  async quit(): Promise<void> {
+    forfeit(this.m, ME);
+    this.emit();
+    this.close();
+  }
+
+  close(): void {
+    window.clearInterval(this.timer);
+    this.listeners.clear();
+  }
+}

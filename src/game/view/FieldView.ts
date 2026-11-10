@@ -1,5 +1,6 @@
 import { sfx } from "../audio/sfx";
-import { Battle, BOARD_SLOTS, OVERTIME_TICK, TICKS_PER_SECOND, type BattleEvent, type Fighter, type Piece, type Team } from "../rules/battle";
+import { t, type TextKey } from "../i18n";
+import { Battle, BOARD_COLS, BOARD_SLOTS, OVERTIME_TICK, TICKS_PER_SECOND, type BattleEvent, type Fighter, type Piece, type Team } from "../rules/battle";
 import { FX, SPRITES, assetUrl, backgroundUrl, image, unitUrl, type BackgroundName, type SpriteMeta } from "./assets";
 
 // Draws the 480x270 field. Everything per frame stays here, off React: React only hears about whole
@@ -10,10 +11,20 @@ export const VIEW_H = 270;
 
 // Where the board stands while shopping: a plain grid on the left half, wider than the battle line so no
 // unit hides another. Slots 0-2 are the front column, 3-5 the back one.
-const SHOP_COL_X = [178, 70];
-const SHOP_ROW_Y = [140, 194, 248];
+// Columns from the front (right) back, rows top to bottom, in field pixels (the stage is twice that).
+const SHOP_COL_X = [332, 272, 212, 152];
+const SHOP_ROW_Y = [104, 148, 192];
+export const SEAT_W = 60;
+export const SEAT_H = 44;
 export function shopSeat(slot: number): { x: number; y: number } {
-  return { x: SHOP_COL_X[slot >= 3 ? 1 : 0], y: SHOP_ROW_Y[slot % 3] };
+  return { x: SHOP_COL_X[slot % BOARD_COLS], y: SHOP_ROW_Y[Math.floor(slot / BOARD_COLS)] };
+}
+
+// Item pips: components as plain squares, finished items framed in gold.
+const ITEM_COLOR: Record<string, string> = { sword: "#e05a4a", bow: "#e0b64a", rod: "#6a8cff", tear: "#4ad0e0", vest: "#9aa4b4", belt: "#d07a3a" };
+export function itemColor(id: string): string {
+  const first = id.split("+")[0];
+  return ITEM_COLOR[first] ?? "#ffffff";
 }
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
@@ -120,6 +131,16 @@ export class FieldView {
   private washedFor: BackgroundName | null = null;
   private motes: Mote[] = [];
   private motesFor: BackgroundName | null = null;
+  // Which side of the fight is the viewer's own team (green), and when the fight may start moving.
+  private mySide: 0 | 1 = 0;
+  private holdUntil = 0;
+  // Per fighter: damage dealt and kills, for the post-fight board. Reset per fight.
+  private dealt: number[] = [];
+  private kills: number[] = [];
+  // Caster-style call-outs: first blood, multi-kills, a side wiped out.
+  private callout: { key: TextKey; mine: boolean; until: number } | null = null;
+  private firstBlood = false;
+  private streak: { side: 0 | 1; count: number; at: number } | null = null;
   speed = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -159,7 +180,7 @@ export class FieldView {
       this.washed.clear();
       this.washedFor = this.background;
     }
-    const key = `${id}|${side}`;
+    const key = `${id}|${side === this.mySide ? 0 : 1}`;
     let sheet = this.washed.get(key);
     if (!sheet) {
       sheet = document.createElement("canvas");
@@ -177,7 +198,7 @@ export class FieldView {
       const alpha = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : src[(y * w + x) * 4 + 3]);
       const dark = (p: number) => src[p] + src[p + 1] + src[p + 2] < 110;
       const [lr, lg, lb] = mood.light;
-      const [gr, gg, gb] = side === 0 ? TEAM_GLOW[0] : TEAM_GLOW[1];
+      const [gr, gg, gb] = side === this.mySide ? TEAM_GLOW[0] : TEAM_GLOW[1];
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const p = (y * w + x) * 4;
@@ -254,6 +275,7 @@ export class FieldView {
     this.background = "hall";
     this.dim = 0.35;
     this.scene = scene;
+    this.mySide = 0;
     this.battle = null;
     // Built once per change of the board, not per frame.
     const items: SceneItem[] = [];
@@ -266,11 +288,23 @@ export class FieldView {
     this.sceneItems = items;
   }
 
-  playBattle(background: BackgroundName, mine: Team, theirs: Team, seed: number, onFinished: () => void): void {
+  // Plays the fight between `left` and `right` exactly as the server computed it. The two teams stand
+  // still for `holdMs` first, so the viewer can size up the other side; `skipMs` jumps into a fight
+  // that is already under way (a page reload mid-battle).
+  playBattle(background: BackgroundName, left: Team, right: Team, seed: number, onFinished: () => void, mySide: 0 | 1 = 0, holdMs = 0, skipMs = 0): void {
     this.background = background;
     this.dim = 0;
     this.scene = null;
-    this.battle = new Battle(mine, theirs, seed);
+    this.mySide = mySide;
+    this.holdUntil = performance.now() + Math.max(0, holdMs - skipMs);
+    this.battle = new Battle(left, right, seed);
+    this.dealt = this.battle.fighters.map(() => 0);
+    this.kills = this.battle.fighters.map(() => 0);
+    this.callout = null;
+    this.firstBlood = false;
+    this.streak = null;
+    const skipTicks = Math.max(0, Math.floor((skipMs - holdMs) / TICK_MS));
+    for (let i = 0; i < skipTicks && !this.battle.over; i++) this.battle.step();
     this.accumulator = 0;
     this.overPause = 0;
     this.onFinished = onFinished;
@@ -306,6 +340,7 @@ export class FieldView {
 
   private advance(dt: number, now: number): void {
     const battle = this.battle as Battle;
+    if (now < this.holdUntil) return;
     this.accumulator += dt * this.speed;
     while (this.accumulator >= TICK_MS) {
       this.accumulator -= TICK_MS;
@@ -381,6 +416,7 @@ export class FieldView {
         break;
       }
       case "hit": {
+        if (e.by >= 0) this.dealt[e.by] += e.n;
         const v = this.visuals[e.u];
         const y = v.f.y - v.bodyH / 2;
         this.addFx(e.magic ? "magicHit" : "hit", v.f.x, y, now);
@@ -425,6 +461,7 @@ export class FieldView {
       case "die": {
         const v = this.visuals[e.u];
         v.diedAt = now;
+        this.onKill(e.u, e.by, now);
         this.play(v, "Die", 620, now);
         this.addFx("death", v.f.x, v.f.y - 20, now);
         sfx.play("die");
@@ -488,6 +525,7 @@ export class FieldView {
       const frame = Math.floor(((now + item.k * 137) / 1000 / Math.max(0.3, anim.duration)) * anim.count) % anim.count;
       this.drawFrame(img, meta, anim.start + frame, item.x, item.y, true);
       this.drawStars(item.x, item.y - meta.top - 8, item.piece.star);
+      this.drawItems(item.x, item.y + 5, item.piece.items);
     }
   }
 
@@ -506,6 +544,75 @@ export class FieldView {
     } else {
       ctx.drawImage(img, sx, sy, meta.w, meta.h, px - meta.ax, py - meta.ay, meta.w, meta.h);
     }
+  }
+
+  private onKill(victim: number, by: number, now: number): void {
+    const battle = this.battle as Battle;
+    const killer = by >= 0 ? battle.fighters[by] : null;
+    const victimSide = battle.fighters[victim].side;
+    const side: 0 | 1 = killer ? killer.side : victimSide === 0 ? 1 : 0;
+    if (killer) this.kills[by]++;
+    const say = (key: TextKey) => {
+      this.callout = { key, mine: side === this.mySide, until: now + 1400 };
+    };
+    if (!battle.fighters.some((f) => f.alive && f.side === victimSide)) {
+      say("ace");
+      return;
+    }
+    if (!this.firstBlood) {
+      this.firstBlood = true;
+      say("firstBlood");
+    }
+    this.streak = this.streak && this.streak.side === side && now - this.streak.at < 2500 ? { side, count: this.streak.count + 1, at: now } : { side, count: 1, at: now };
+    if (this.streak.count === 2) say("doubleKill");
+    else if (this.streak.count === 3) say("tripleKill");
+    else if (this.streak.count >= 4) say("rampage");
+  }
+
+  private drawCallout(now: number): void {
+    const c = this.callout;
+    if (!c || now > c.until) return;
+    const { ctx } = this;
+    const age = 1 - (c.until - now) / 1400;
+    ctx.save();
+    ctx.globalAlpha = age > 0.8 ? (1 - age) / 0.2 : 1;
+    ctx.font = `${age < 0.08 ? 26 : 22}px "Black Han Sans", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const text = t(c.key);
+    ctx.fillStyle = "#120c08";
+    for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [0, 3]]) ctx.fillText(text, VIEW_W / 2 + dx, 70 + dy);
+    ctx.fillStyle = c.mine ? "#ffe08a" : "#ff8a77";
+    ctx.fillText(text, VIEW_W / 2, 70);
+    ctx.restore();
+  }
+
+  // Damage and kills per fighter of the fight on screen so far.
+  battleStats(): { id: string; side: 0 | 1; star: number; damage: number; kills: number }[] {
+    if (!this.battle) return [];
+    return this.battle.fighters.map((f, i) => ({ id: f.def.id, side: f.side, star: f.star, damage: this.dealt[i] ?? 0, kills: this.kills[i] ?? 0 }));
+  }
+
+  // The fight on screen has played to its end.
+  get finished(): boolean {
+    return Boolean(this.battle?.over);
+  }
+
+  get viewerSide(): 0 | 1 {
+    return this.mySide;
+  }
+
+  private drawItems(x: number, y: number, items: string[] | undefined): void {
+    if (!items || items.length === 0) return;
+    const { ctx } = this;
+    const left = Math.round(x - (items.length * 5 - 1) / 2);
+    items.forEach((it, i) => {
+      const finished = it.includes("+");
+      ctx.fillStyle = finished ? "#ffd84a" : "#120c0a";
+      ctx.fillRect(left + i * 5 - 1, y - 1, 6, 6);
+      ctx.fillStyle = itemColor(it);
+      ctx.fillRect(left + i * 5, y, 4, 4);
+    });
   }
 
   private drawStars(x: number, y: number, star: number): void {
@@ -548,6 +655,7 @@ export class FieldView {
     this.drawShots(battle, now);
     this.drawFx(now);
     this.drawNumbers(now);
+    this.drawCallout(now);
     if (battle.tick >= OVERTIME_TICK && !battle.over) {
       ctx.fillStyle = `rgba(180,30,20,${0.1 + 0.05 * Math.sin(now * 0.008)})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -563,7 +671,7 @@ export class FieldView {
     ctx.fillStyle = "#120c0a";
     ctx.fillRect(left - 1, top - 1, width + 2, 7);
     const hp = Math.ceil((f.hp / f.maxHp) * width);
-    ctx.fillStyle = f.side === 0 ? "#5fd35a" : "#e8483a";
+    ctx.fillStyle = f.side === this.mySide ? "#5fd35a" : "#e8483a";
     ctx.fillRect(left, top, hp, 3);
     if (f.shield > 0) {
       ctx.fillStyle = "#cfeeff";
@@ -572,6 +680,7 @@ export class FieldView {
     ctx.fillStyle = "#4aa8ff";
     ctx.fillRect(left, top + 4, Math.ceil((f.mana / f.def.mana) * width), 1);
     this.drawStars(x, top - 7, f.star);
+    this.drawItems(x, top + 7, f.items);
     if (f.stunned > 0) {
       ctx.fillStyle = "#ffe36b";
       for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(x + Math.cos(now * 0.01 + i * 2.1) * 10), top - 3 + Math.round(Math.sin(now * 0.01 + i * 2.1) * 2), 2, 2);

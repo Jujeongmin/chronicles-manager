@@ -1,0 +1,338 @@
+// Every word the player reads, in Korean and English. Rules code returns codes (error codes, ids);
+// screens turn them into text here. The chosen language is a per-viewer setting in localStorage.
+
+export type Lang = "ko" | "en";
+
+const LANG_KEY = "abc-lang";
+
+function initialLang(): Lang {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved === "ko" || saved === "en") return saved;
+  } catch {
+    // Blocked storage: fall through to the browser language.
+  }
+  return typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("ko") ? "ko" : "en";
+}
+
+let lang: Lang = initialLang();
+const listeners = new Set<() => void>();
+
+export function getLang(): Lang {
+  return lang;
+}
+
+export function setLang(next: Lang): void {
+  lang = next;
+  try {
+    localStorage.setItem(LANG_KEY, next);
+  } catch {
+    // Not worth failing over.
+  }
+  for (const l of listeners) l();
+}
+
+export function onLangChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+type Pair = [ko: string, en: string];
+
+const UNIT_NAMES: Record<string, Pair> = {
+  boar_club: ["곤봉 멧돼지", "Club Boar"],
+  boar_spiked_club: ["가시곤봉 멧돼지", "Spiked Boar"],
+  boar_hammer: ["망치 멧돼지", "Hammer Boar"],
+  boar_gauntlet: ["건틀릿 멧돼지", "Gauntlet Boar"],
+  boar_undead_mage: ["망자 멧돼지 술사", "Undead Boar Mage"],
+  boar_demon_mace: ["마귀철퇴 멧돼지", "Demon Mace Boar"],
+  boar_chief: ["멧돼지 족장", "Boar Chief"],
+  fox_warrior_sword: ["여우 검사", "Fox Swordsman"],
+  fox_warrior_daggers: ["쌍단검 여우", "Dagger Fox"],
+  fox_warrior_lantern: ["등불 여우", "Lantern Fox"],
+  fox_warrior_twinblade: ["쌍검 여우", "Twinblade Fox"],
+  fox_warrior_hookaxe: ["갈고리도끼 여우", "Hookaxe Fox"],
+  fox_warrior_chief: ["여우 족장", "Fox Chief"],
+  lizard_warrior_shield: ["방패 도마뱀", "Shield Lizard"],
+  lizard_warrior_spear: ["창 도마뱀", "Spear Lizard"],
+  lizard_warrior_scimitar: ["언월도 도마뱀", "Scimitar Lizard"],
+  lizard_warrior_flame_scythe: ["화염낫 도마뱀", "Flame Scythe Lizard"],
+  lizard_warrior_horned: ["뿔 도마뱀", "Horned Lizard"],
+  lizard_warrior_inferno: ["업화 도마뱀", "Inferno Lizard"],
+  ogre_club: ["곤봉 오우거", "Club Ogre"],
+  ogre_archer: ["궁수 오우거", "Ogre Archer"],
+  ogre_bomber: ["폭탄 오우거", "Ogre Bomber"],
+  ogre_greatsword: ["대검 오우거", "Greatsword Ogre"],
+  ogre_witch: ["오우거 마녀", "Ogre Witch"],
+  ogre_chief: ["오우거 대족장", "Ogre Chieftain"],
+  ghost_knight_sword: ["유령 검사", "Ghost Swordsman"],
+  ghost_knight_dagger: ["유령 단검수", "Ghost Dagger"],
+  ghost_knight_wisp: ["유령 도깨비불", "Ghost Wisp"],
+  ghost_knight_lancer: ["유령 창기병", "Ghost Lancer"],
+  ghost_knight_greatsword: ["유령 대검사", "Ghost Greatsword"],
+  ghost_knight_rider: ["유령 마상기사", "Ghost Rider"],
+  jelly_spirit_leaf: ["잎사귀 정령", "Leaf Spirit"],
+  jelly_spirit_warrior: ["젤리 전사", "Jelly Warrior"],
+  jelly_spirit_ice_plant: ["얼음꽃 정령", "Ice Bloom"],
+  jelly_spirit_priestess: ["젤리 사제", "Jelly Priestess"],
+  jelly_spirit_wolf_warrior: ["늑대 정령 전사", "Wolf Spirit"],
+  jelly_spirit_crystal_golem: ["수정 골렘", "Crystal Golem"],
+  scarecrow_doll: ["허수아비 인형", "Scarecrow Doll"],
+  scarecrow_duelist: ["허수아비 결투가", "Scarecrow Duelist"],
+  scarecrow_ice_swordsman: ["서리 허수아비 검사", "Frost Swordsman"],
+  scarecrow_ice_warrior: ["서리 허수아비 전사", "Frost Warrior"],
+  scarecrow_yeti: ["허수아비 설인", "Scarecrow Yeti"],
+  scarecrow_dark_witch: ["어둠 허수아비 마녀", "Dark Witch"],
+  valkyrie: ["발키리", "Valkyrie"],
+  white_lion_knight: ["백사자 기사", "White Lion Knight"],
+  sea_god_ran: ["바다의 신 란", "Ran, Sea Goddess"],
+  hela_phantom: ["헬라 팬텀", "Hela Phantom"],
+  verdandi: ["베르단디", "Verdandi"],
+  wing_knight: ["날개 기사", "Wing Knight"],
+};
+
+export function unitName(id: string): string {
+  const pair = UNIT_NAMES[id];
+  return pair ? pair[lang === "ko" ? 0 : 1] : id;
+}
+
+const TEXT = {
+  // Title
+  start: ["대전 찾기", "Find Match"],
+  practice: ["연습 (봇 3명)", "Practice vs 3 bots"],
+  ranking: ["랭킹", "Ranking"],
+  howTo: ["게임 방법", "How to Play"],
+  tutorial: ["튜토리얼", "Tutorial"],
+  settings: ["설정", "Settings"],
+  soundOn: ["소리 켬", "Sound on"],
+  soundOff: ["소리 끔", "Sound off"],
+  tagline: ["몬스터를 뽑고 합쳐, 4인 실시간 오토배틀에서 최후의 1인이 되어라", "Draft and merge monsters. Be the last one standing in a 4-player live auto battle."],
+  rankPoints: ["랭크 점수", "Rank"],
+  bestPlace: ["최고 순위", "Best"],
+  connecting: ["서버 연결 중…", "Connecting…"],
+  offlineNote: ["오프라인 연습: 랭킹에 반영되지 않습니다", "Offline practice: not ranked"],
+  // Lobby
+  searching: ["상대를 찾는 중…", "Looking for players…"],
+  lobbyFill: ["잠시 후 빈자리는 봇이 채웁니다", "Empty seats will be filled by bots"],
+  cancel: ["취소", "Cancel"],
+  players: ["참가자", "Players"],
+  bot: ["봇", "Bot"],
+  // Shop
+  round: ["라운드", "Round"],
+  gold: ["골드", "Gold"],
+  level: ["레벨", "Level"],
+  buyXp: ["경험치 구매", "Buy XP"],
+  reroll: ["새로고침", "Reroll"],
+  lock: ["잠금", "Lock"],
+  locked: ["잠김", "Locked"],
+  sell: ["판매", "Sell"],
+  dropToSell: ["여기에 놓으면 판매", "Drop here to sell"],
+  bench: ["대기석", "Bench"],
+  front: ["전열", "Front"],
+  back: ["후열", "Back"],
+  ready: ["준비 완료", "Ready"],
+  waiting: ["다른 플레이어 대기 중", "Waiting for others"],
+  units: ["출전", "Units"],
+  items: ["아이템", "Items"],
+  itemHint: ["아이템을 유닛에 끌어다 놓으세요", "Drag an item onto a unit"],
+  traits: ["시너지", "Traits"],
+  shopHint: ["카드를 칸으로 끌거나 눌러서 고용 · 유닛을 끌어 이동 · 같은 유닛 3개면 합성", "Drag or tap a card to hire · drag units to move · three of a kind merge"],
+  hp: ["체력", "HP"],
+  attack: ["공격", "ATK"],
+  armor: ["방어", "Armor"],
+  manaWord: ["마나", "Mana"],
+  melee: ["근접", "Melee"],
+  ranged: ["원거리", "Ranged"],
+  cost: ["비용", "Cost"],
+  // Battle
+  vs: ["VS", "VS"],
+  pve: ["몬스터 습격", "Monster Raid"],
+  victory: ["승리", "Victory"],
+  defeat: ["패배", "Defeat"],
+  damageTaken: ["피해", "Damage"],
+  speed: ["배속", "Speed"],
+  scout: ["정찰", "Scout"],
+  firstBlood: ["퍼스트 블러드!", "First Blood!"],
+  doubleKill: ["더블 킬!", "Double Kill!"],
+  tripleKill: ["트리플 킬!", "Triple Kill!"],
+  rampage: ["학살!", "Rampage!"],
+  ace: ["전멸!", "Ace!"],
+  mvp: ["MVP", "MVP"],
+  damageDealt: ["피해량", "Damage"],
+  pickTitle: ["시작 유닛 드래프트", "Opening Draft"],
+  pickHint: ["함께 원정을 시작할 유닛 하나를 고르세요", "Pick one unit to start your run with"],
+  top3: ["명예의 전당", "Hall of Fame"],
+  backToMine: ["내 보드", "My board"],
+  // End
+  place: ["순위", "Place"],
+  eliminated: ["탈락", "Eliminated"],
+  champion: ["최후의 1인", "Champion"],
+  rankChange: ["랭크 점수", "Rank"],
+  backToTitle: ["돌아가기", "Back"],
+  // Common
+  close: ["닫기", "Close"],
+  next: ["다음", "Next"],
+  skip: ["건너뛰기", "Skip"],
+  done: ["완료", "Done"],
+  nickname: ["닉네임", "Nickname"],
+  nicknameHint: ["2~12자, 한글·영문·숫자", "2-12 letters or digits"],
+  save: ["저장", "Save"],
+  language: ["언어", "Language"],
+  quit: ["나가기", "Leave"],
+  quitConfirm: ["나가면 이번 대전은 탈락 처리됩니다", "Leaving counts as being eliminated"],
+  keepPlaying: ["계속하기", "Keep playing"],
+  seasonRanking: ["시즌 랭킹", "Season Ranking"],
+  noRecords: ["아직 기록이 없습니다", "No records yet"],
+  loading: ["불러오는 중…", "Loading…"],
+  failed: ["불러오지 못했습니다", "Could not load"],
+} satisfies Record<string, Pair>;
+
+export type TextKey = keyof typeof TEXT;
+
+export function t(key: TextKey): string {
+  return TEXT[key][lang === "ko" ? 0 : 1];
+}
+
+// Rule errors arrive as codes (from the client rules or the server) and are put into words here.
+const ERRORS: Record<string, Pair> = {
+  noGold: ["골드가 부족합니다", "Not enough gold"],
+  emptySlot: ["빈 칸입니다", "That slot is empty"],
+  noRoom: ["빈자리가 없습니다", "No free seat"],
+  boardFull: ["출전 인원이 가득 찼습니다 (레벨을 올리세요)", "Board is full (level up for more)"],
+  badPlace: ["잘못된 위치입니다", "Invalid position"],
+  noUnit: ["유닛이 없습니다", "No unit there"],
+  maxLevel: ["최대 레벨입니다", "Already at max level"],
+  noItem: ["아이템이 없습니다", "No such item"],
+  itemFull: ["아이템은 3개까지 장착합니다", "A unit holds at most 3 items"],
+  notShopPhase: ["지금은 정비 시간이 아닙니다", "Not the shopping phase"],
+  notInMatch: ["진행 중인 대전이 아닙니다", "You are not in a match"],
+  badAction: ["알 수 없는 행동입니다", "Unknown action"],
+  badName: ["닉네임은 2~12자 한글·영문·숫자만 됩니다", "Use 2-12 letters or digits"],
+  nameTaken: ["이미 쓰는 닉네임입니다", "That name is taken"],
+  nameBlocked: ["쓸 수 없는 닉네임입니다", "That name is not allowed"],
+  needUnits: ["출전시킬 유닛을 배치하세요", "Place at least one unit"],
+  server: ["서버 응답이 없습니다", "The server did not answer"],
+};
+
+export function errorText(code: string): string {
+  const pair = ERRORS[code];
+  return pair ? pair[lang === "ko" ? 0 : 1] : code;
+}
+
+const TRAIT_NAMES: Record<string, Pair> = {
+  boar: ["멧돼지", "Boar"],
+  fox: ["여우", "Fox"],
+  lizard: ["도마뱀", "Lizard"],
+  ogre: ["오우거", "Ogre"],
+  ghost: ["유령기사", "Ghost"],
+  jelly: ["젤리정령", "Jelly"],
+  scarecrow: ["허수아비", "Scarecrow"],
+  hero: ["영웅", "Hero"],
+  warrior: ["전사", "Warrior"],
+  guardian: ["수호자", "Guardian"],
+  ranger: ["궁수", "Ranger"],
+  mage: ["마법사", "Mage"],
+  assassin: ["암살자", "Assassin"],
+  mystic: ["치유사", "Mystic"],
+};
+
+// Season tiers by rank points.
+const TIERS: [number, string, string, string][] = [
+  [1400, "마스터", "Master", "#ff7ad9"],
+  [1250, "다이아몬드", "Diamond", "#7ae0ff"],
+  [1150, "플래티넘", "Platinum", "#6affc0"],
+  [1050, "골드", "Gold", "#ffd84a"],
+  [950, "실버", "Silver", "#d0d8e0"],
+  [0, "브론즈", "Bronze", "#d08a4a"],
+];
+
+export function tierOf(rating: number): { name: string; color: string } {
+  const tier = TIERS.find(([min]) => rating >= min) ?? TIERS[TIERS.length - 1];
+  return { name: tier[lang === "ko" ? 1 : 2], color: tier[3] };
+}
+
+export function traitName(trait: string): string {
+  const pair = TRAIT_NAMES[trait];
+  return pair ? pair[lang === "ko" ? 0 : 1] : trait;
+}
+
+// Trait effects by step, matched with TRAIT_STEPS and the numbers in battle.ts.
+const TRAIT_EFFECTS: Record<string, Pair> = {
+  boar: ["멧돼지 최대 체력 +15% / +30% / +50%", "Boars +15% / 30% / 50% max HP"],
+  fox: ["여우 치명타 확률 +15% / +30% / +50%", "Foxes +15% / 30% / 50% crit chance"],
+  lizard: ["도마뱀 공격 속도 +15% / +35% / +60%", "Lizards +15% / 35% / 60% attack speed"],
+  ogre: ["오우거 공격력 +15% / +30% / +50%", "Ogres +15% / 30% / 50% attack damage"],
+  ghost: ["유령기사 흡혈 12% / 25% / 40%", "Ghosts heal 12% / 25% / 40% of damage dealt"],
+  jelly: ["젤리정령 마나 획득 +30% / +60% / +100%", "Jellies gain 30% / 60% / 100% more mana"],
+  scarecrow: ["허수아비 전투 시작 시 보호막 (최대 체력 15% / 30% / 50%)", "Scarecrows start with a 15% / 30% / 50% max HP shield"],
+  hero: ["영웅마다 아군 전체 공격력 +5% / +10% / +15%", "Each hero gives all allies +5% / 10% / 15% damage"],
+  warrior: ["전사 공격 시 추가 피해 +10% / +25% / +45%", "Warriors deal 10% / 25% / 45% more damage"],
+  guardian: ["아군 전체 방어 +20 / +50", "All allies +20 / 50 armor"],
+  ranger: ["궁수 공격 속도 +25% / +60%", "Rangers +25% / 60% attack speed"],
+  mage: ["마법사 스킬 위력 +25% / +55% / +90%", "Mages +25% / 55% / 90% skill power"],
+  assassin: ["암살자 전투 시작 시 적 후열로 도약, 치명타 피해 +30% / +70%", "Assassins leap to the enemy back line; +30% / 70% crit damage"],
+  mystic: ["아군 전체 초당 최대 체력 1% / 2.5% 회복", "All allies regenerate 1% / 2.5% max HP per second"],
+};
+
+export function traitEffect(trait: string): string {
+  const pair = TRAIT_EFFECTS[trait];
+  return pair ? pair[lang === "ko" ? 0 : 1] : "";
+}
+
+export function skillText(skill: { kind: string; power?: number; radius?: number; shots?: number; percent?: number; ticks?: number }): string {
+  const ko = lang === "ko";
+  const p = skill.power ?? 0;
+  switch (skill.kind) {
+    case "strike": return ko ? `대상에게 공격력 ${p}% 강타` : `Strikes the target for ${p}% damage`;
+    case "cleave": return ko ? `대상 주변 적 모두에게 공격력 ${p}% 피해` : `Hits all enemies around the target for ${p}%`;
+    case "volley": return ko ? `무작위 적에게 공격력 ${p}% 투사체 ${skill.shots}발` : `Fires ${skill.shots} bolts at random enemies for ${p}% each`;
+    case "heal": return ko ? `체력이 가장 낮은 아군을 공격력 ${p}% 회복` : `Heals the weakest ally for ${p}% of attack`;
+    case "shield": return ko ? `최대 체력 ${skill.percent}% 보호막` : `Shields self for ${skill.percent}% max HP`;
+    case "leap": return ko ? `가장 먼 적에게 도약해 공격력 ${p}% 피해` : `Leaps to the farthest enemy for ${p}%`;
+    case "stun": return ko ? `공격력 ${p}% 피해 + ${((skill.ticks ?? 0) / 20).toFixed(1)}초 기절` : `${p}% damage and stuns for ${((skill.ticks ?? 0) / 20).toFixed(1)}s`;
+    case "rally": return ko ? `아군 전체 공격력 +${skill.percent}% (${((skill.ticks ?? 0) / 20).toFixed(1)}초)` : `All allies +${skill.percent}% attack for ${((skill.ticks ?? 0) / 20).toFixed(1)}s`;
+    default: return "";
+  }
+}
+
+const ITEM_NAMES: Record<string, Pair> = {
+  sword: ["철검", "Iron Sword"],
+  bow: ["사냥 활", "Hunting Bow"],
+  rod: ["룬 지팡이", "Rune Rod"],
+  tear: ["여신의 눈물", "Goddess Tear"],
+  vest: ["사슬 갑옷", "Chain Vest"],
+  belt: ["거인의 허리띠", "Giant's Belt"],
+};
+
+export function itemName(id: string): string {
+  const pair = ITEM_NAMES[id] ?? COMBINED_NAMES[id];
+  return pair ? pair[lang === "ko" ? 0 : 1] : id;
+}
+
+const COMBINED_NAMES: Record<string, Pair> = {
+  "sword+sword": ["오딘의 대검", "Odin's Greatsword"],
+  "bow+sword": ["광전사의 도끼", "Berserker Axe"],
+  "rod+sword": ["피의 룬검", "Blood Runeblade"],
+  "sword+tear": ["쇼진의 창", "Spear of Focus"],
+  "sword+vest": ["발할라의 가호", "Valhalla's Grace"],
+  "belt+sword": ["거인 학살자", "Giant Slayer"],
+  "bow+bow": ["폭풍 활", "Storm Bow"],
+  "bow+rod": ["번개 홀", "Thunder Scepter"],
+  "bow+tear": ["룬 화살통", "Rune Quiver"],
+  "bow+vest": ["가시 갑옷", "Thorn Mail"],
+  "belt+bow": ["트롤 피", "Troll Blood"],
+  "rod+rod": ["세계수 지팡이", "Yggdrasil Staff"],
+  "rod+tear": ["대마법사의 모자", "Archmage Hat"],
+  "rod+vest": ["서리 보주", "Frost Orb"],
+  "belt+rod": ["모르건의 불꽃", "Morgen's Flame"],
+  "tear+tear": ["마나의 샘", "Mana Spring"],
+  "tear+vest": ["수호 부적", "Ward Charm"],
+  "belt+tear": ["구원의 성배", "Grail of Mending"],
+  "vest+vest": ["드워프 판금", "Dwarven Plate"],
+  "belt+vest": ["요툰의 심장", "Jotun Heart"],
+  "belt+belt": ["거인의 맹세", "Giant's Oath"],
+};
+
+export function itemEffectText(lines: Pair[]): string {
+  return lines.map((l) => l[lang === "ko" ? 0 : 1]).join(" · ");
+}

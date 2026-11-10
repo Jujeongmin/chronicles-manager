@@ -1,0 +1,517 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { sfx } from "../game/audio/sfx";
+import { errorText, itemName, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
+import { BOARD_SLOTS, traits, type Piece, type Team } from "../game/rules/battle";
+import { isComponent } from "../game/rules/items";
+import {
+  BATTLE_HOLD_MS, BENCH_SLOTS, MAX_LEVEL, PVE_ROUNDS, REROLL_COST, XP_COST, alive, battleLength, boardCap, boardCount, player, xpToNext,
+  type Action, type Fight, type MatchState, type Place,
+} from "../game/rules/match";
+import { TRAIT_STEPS, sellValue, unitDef, type Cost } from "../game/rules/units";
+import type { BackgroundName } from "../game/view/assets";
+import { SEAT_H, SEAT_W, itemColor, shopSeat, type FieldView } from "../game/view/FieldView";
+import type { MatchClient } from "../net/client";
+import { errorCode } from "../net/client";
+import { FitName } from "./FitName";
+import { ItemInfo, UnitInfo } from "./Info";
+import { Portrait } from "./Portrait";
+
+interface Props {
+  client: MatchClient;
+  match: MatchState;
+  view: FieldView;
+  onToast(message: string): void;
+  onQuit(): void;
+}
+
+export function realmForRound(round: number): BackgroundName {
+  if (round <= 8) return "midgard";
+  if (round <= 16) return "niflheim";
+  return "muspelheim";
+}
+
+type DragFrom = Place | { zone: "shop"; i: number } | { zone: "item"; i: number };
+
+interface Drag {
+  from: DragFrom;
+  id: string;
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  active: boolean;
+}
+
+type Focus = { kind: "unit"; piece: Piece } | { kind: "card"; id: string } | { kind: "item"; id: string } | null;
+
+
+
+function samePlace(a: DragFrom | null, b: Place): boolean {
+  return Boolean(a && a.zone === b.zone && a.i === b.i);
+}
+
+function myFight(m: MatchState, me: string): { fight: Fight; side: 0 | 1 } | null {
+  for (const f of m.fights) {
+    if (f.a === me) return { fight: f, side: 0 };
+    if (f.b === me && !f.ghost) return { fight: f, side: 1 };
+  }
+  return m.fights[0] ? { fight: m.fights[0], side: 0 } : null;
+}
+
+export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
+  const me = player(match, client.me);
+  const [now, setNow] = useState(client.now());
+  const [scout, setScout] = useState<string | null>(null);
+  const [selected, setSelected] = useState<DragFrom | null>(null);
+  const [focus, setFocus] = useState<Focus>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [confirmQuit, setConfirmQuit] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const dragRef = useRef<Drag | null>(null);
+  const swallowClick = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const matchRef = useRef(match);
+  matchRef.current = match;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(client.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [client]);
+
+  const send = (action: Action) => {
+    client.act(action).catch((e: unknown) => {
+      onToast(errorText(errorCode(e)));
+      sfx.play("error");
+    });
+  };
+
+  // What the field shows: in the shop, my board (or a scouted one); in battle, my fight.
+  const scoutedBoard = scout ? player(match, scout)?.board : null;
+  const shownBoard: Team | null = match.phase === "shop" ? (scoutedBoard ?? me?.board ?? null) : null;
+  const boardKey = shownBoard ? JSON.stringify(shownBoard) : "";
+  useEffect(() => {
+    if (match.phase === "shop" && shownBoard) view.showBoard({ board: shownBoard });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [match.phase, boardKey, view]);
+
+  const battleKey = match.phase === "battle" ? `${match.id}:${match.round}` : "";
+  useEffect(() => {
+    if (!battleKey) return;
+    const m = matchRef.current;
+    const mine = myFight(m, client.me);
+    if (!mine) return;
+    const startedAt = m.endsAt - battleLength(m.fights);
+    const skip = Math.max(0, client.now() - startedAt);
+    view.speed = 1;
+    setSpeed(1);
+    view.playBattle(realmForRound(m.round), mine.fight.left, mine.fight.right, mine.fight.seed, () => undefined, mine.side, BATTLE_HOLD_MS, skip);
+    setScout(null);
+    setSelected(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [battleKey, view, client]);
+
+  // ---------------------------------------------------------------- drag and drop
+
+  const stagePoint = (e: { clientX: number; clientY: number }) => {
+    const stage = rootRef.current?.closest(".stage")?.getBoundingClientRect();
+    if (!stage) return { x: 0, y: 0 };
+    const k = stage.width / 960;
+    return { x: (e.clientX - stage.left) / k, y: (e.clientY - stage.top) / k };
+  };
+
+  const startDrag = (from: DragFrom, id: string, e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (match.phase !== "shop" || scout) return;
+    const p = stagePoint(e);
+    dragRef.current = { from, id, x: p.x, y: p.y, sx: p.x, sy: p.y, active: false };
+  };
+
+  const drop = (d: Drag, zone: string | undefined, i: number) => {
+    if (zone === "sell") {
+      if (d.from.zone === "board" || d.from.zone === "bench") send({ t: "sell", from: d.from });
+      return;
+    }
+    if (zone !== "board" && zone !== "bench") return;
+    const to: Place = { zone, i };
+    if (d.from.zone === "shop") send({ t: "buy", slot: d.from.i, to });
+    else if (d.from.zone === "item") send({ t: "equip", item: d.from.i, to });
+    else if (!samePlace(d.from, to)) send({ t: "move", from: d.from, to });
+    sfx.play("click");
+  };
+
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const p = stagePoint(e);
+      d.x = p.x;
+      d.y = p.y;
+      if (!d.active && Math.hypot(p.x - d.sx, p.y - d.sy) > 8) d.active = true;
+      if (d.active) setDrag({ ...d });
+    };
+    const up = (e: PointerEvent) => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      if (!d || !d.active) return;
+      setDrag(null);
+      swallowClick.current = true;
+      window.setTimeout(() => {
+        swallowClick.current = false;
+      }, 0);
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-zone]");
+      if (el) drop(d, el.dataset.zone, Number(el.dataset.i ?? 0));
+    };
+    const cancel = () => {
+      dragRef.current = null;
+      setDrag(null);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+    // Bound once; reads the latest match through refs and the send closure is stable enough.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---------------------------------------------------------------- taps
+
+  const pieceAt = (place: Place): Piece | null => (me ? (place.zone === "board" ? me.board : me.bench)[place.i] ?? null : null);
+
+  const onSeat = (place: Place) => {
+    if (swallowClick.current || !me || scout) return;
+    const piece = pieceAt(place);
+    if (selected) {
+      if (selected.zone === "item") send({ t: "equip", item: selected.i, to: place });
+      else if (selected.zone === "shop") send({ t: "buy", slot: selected.i, to: place });
+      else if (!samePlace(selected, place)) send({ t: "move", from: selected, to: place });
+      setSelected(null);
+      return;
+    }
+    if (piece) {
+      setSelected(place);
+      setFocus({ kind: "unit", piece });
+      sfx.play("click");
+    }
+  };
+
+  const onCard = (i: number) => {
+    if (swallowClick.current || !me) return;
+    const id = me.shop[i];
+    if (!id) return;
+    if (selected?.zone === "shop" && selected.i === i) {
+      send({ t: "buy", slot: i });
+      setSelected(null);
+      sfx.play("buy");
+      return;
+    }
+    // A mouse buys on the first click; a touch reads the card first.
+    if (lastPointer.current === "mouse") {
+      send({ t: "buy", slot: i });
+      sfx.play("buy");
+      return;
+    }
+    setSelected({ zone: "shop", i });
+    setFocus({ kind: "card", id });
+  };
+
+  const onItem = (i: number) => {
+    if (swallowClick.current || !me) return;
+    const id = me.items[i];
+    if (!id) return;
+    setSelected(selected?.zone === "item" && selected.i === i ? null : { zone: "item", i });
+    setFocus({ kind: "item", id });
+  };
+
+  const lastPointer = useRef("mouse");
+
+  const sellSelected = () => {
+    if (selected && (selected.zone === "board" || selected.zone === "bench")) {
+      send({ t: "sell", from: selected });
+      setSelected(null);
+      setFocus(null);
+      sfx.play("reroll");
+    }
+  };
+
+  // ---------------------------------------------------------------- derived
+
+  const team = useMemo(() => (me ? traits(me.board) : []), [me]);
+  const left = Math.max(0, Math.ceil((match.endsAt - now) / 1000));
+  const phaseTotal = match.phase === "shop" ? (match.round === 1 ? 20 : 30) : 30;
+  const pve = PVE_ROUNDS.includes(match.round);
+  const mine = match.phase === "battle" ? myFight(match, client.me) : null;
+  const foeName = mine ? (mine.fight.b === "pve" ? t("pve") : player(match, mine.side === 0 ? mine.fight.b : mine.fight.a)?.name ?? "") : "";
+  const ranking = [...match.players].sort((a, b) => (a.place || 0) - (b.place || 0) || b.hp - a.hp);
+  const dragPlace = drag && (drag.from.zone === "board" || drag.from.zone === "bench") ? drag.from : null;
+  const carrying = Boolean(drag) || Boolean(selected);
+  const seatClass = (place: Place, extra = "") =>
+    `seat${extra}${samePlace(selected, place) || samePlace(dragPlace, place) ? " picked" : carrying ? " target" : ""}`;
+  const down = (place: Place) => (e: React.PointerEvent) => {
+    lastPointer.current = e.pointerType;
+    const piece = pieceAt(place);
+    if (piece) startDrag(place, piece.id, e);
+  };
+  const shopPhase = match.phase === "shop";
+  const out = !me || me.place > 0;
+
+  return (
+    <div className="game" ref={rootRef}>
+      <header className="topbar" data-tut="top">
+        <div className="round">{t("round")} {match.round}{pve && <span className="pve-tag">{t("pve")}</span>}</div>
+        <div className="timer" data-tut="timer">
+          <i style={{ width: `${Math.min(100, (left / phaseTotal) * 100)}%` }} className={left <= 5 ? "low" : ""} />
+          <span>{left}s</span>
+        </div>
+        {me && (
+          <>
+            <div className="hp-chip">♥ <b>{me.hp}</b></div>
+            <div className="purse">{t("gold")} <b>{me.gold}</b></div>
+            <div className="lv" data-tut="level">
+              {t("level")} <b>{me.level}</b>
+              {me.level < MAX_LEVEL && <span className="xp"><i style={{ width: `${(me.xp / xpToNext(me.level)) * 100}%` }} /></span>}
+            </div>
+          </>
+        )}
+        {shopPhase && me && !out && (
+          <button className={`btn small${me.ready ? " on" : ""}`} data-tut="ready" onClick={() => send({ t: "ready" })} disabled={me.ready}>
+            {me.ready ? t("waiting") : t("ready")}
+          </button>
+        )}
+        <button className="btn tiny" onClick={() => setConfirmQuit(true)}>{t("quit")}</button>
+      </header>
+
+      <aside className="players" data-tut="players">
+        {ranking.map((p) => {
+          const fallen = p.place > 0;
+          const isMe = p.id === client.me;
+          return (
+            <button key={p.id} className={`pl${isMe ? " me" : ""}${scout === p.id ? " on" : ""}${fallen ? " out" : ""}`} disabled={match.phase !== "shop" || fallen} onClick={() => setScout(isMe || scout === p.id ? null : p.id)}>
+              <FitName className="pl-name" text={p.name} width={96} max={13} />
+              <span className="pl-lv">Lv{p.level}</span>
+              <span className="pl-hp"><i style={{ width: `${Math.max(0, p.hp)}%` }} /></span>
+              <span className="pl-num">{fallen ? `#${p.place}` : p.hp}</span>
+            </button>
+          );
+        })}
+        {shopPhase && <div className="pl-hint">{scout ? t("scout") : ""}</div>}
+      </aside>
+
+      {shopPhase && (
+        <aside className="traits" data-tut="traits">
+          <div className="label">{t("traits")}</div>
+          {team.slice(0, 8).map((s) => {
+            const steps = TRAIT_STEPS[s.trait];
+            const next = steps.find((n) => n > s.count);
+            return (
+              <div key={s.trait} className={`trait lv${Math.min(3, s.level)}`} title={traitEffect(s.trait)}>
+                <span>{traitName(s.trait)}</span>
+                <b>{next ? `${s.count}/${next}` : s.count}</b>
+              </div>
+            );
+          })}
+          {team.length === 0 && <div className="hint">{t("traits")}: 2·4·6</div>}
+        </aside>
+      )}
+
+      {shopPhase && scout && (
+        <div className="scout-bar">
+          {t("scout")}: <b>{player(match, scout)?.name}</b>
+          <button className="btn tiny" onClick={() => setScout(null)}>{t("backToMine")}</button>
+        </div>
+      )}
+
+      {shopPhase && me && !scout && !out && (
+        <div className="wall" data-tut="board">
+          {Array.from({ length: BOARD_SLOTS }, (_, i) => {
+            const { x, y } = shopSeat(i);
+            const place: Place = { zone: "board", i };
+            return <button key={i} aria-label={`board ${i + 1}`} className={seatClass(place)} data-zone="board" data-i={i} style={{ left: x * 2 - SEAT_W, top: y * 2 - SEAT_H * 2 + 8, width: SEAT_W * 2, height: SEAT_H * 2 }} onPointerDown={down(place)} onClick={() => onSeat(place)} onMouseEnter={() => { const q = pieceAt(place); if (q) setFocus({ kind: "unit", piece: q }); }} />;
+          })}
+          <div className="cap">{t("units")} {boardCount(me.board)}/{boardCap(me)}</div>
+        </div>
+      )}
+
+      {shopPhase && focus && !scout && (
+        <div className="focus">
+          {focus.kind === "unit" && <UnitInfo id={focus.piece.id} star={focus.piece.star} items={focus.piece.items ?? []} />}
+          {focus.kind === "card" && <UnitInfo id={focus.id} star={1} items={[]} />}
+          {focus.kind === "item" && <ItemInfo id={focus.id} />}
+        </div>
+      )}
+
+      {shopPhase && me && !out && (
+        <section className={`bottom${dragPlace ? " sell-zone" : ""}`}>
+          <div className="items" data-tut="items">
+            <div className="label">{t("items")}</div>
+            <div className="item-grid">
+              {Array.from({ length: 10 }, (_, i) => {
+                const id = me.items[i];
+                return (
+                  <button
+                    key={i}
+                    className={`item${id ? (isComponent(id) ? "" : " done") : " empty"}${selected?.zone === "item" && selected.i === i ? " picked" : ""}`}
+                    disabled={!id}
+                    title={id ? itemName(id) : ""}
+                    style={id ? { background: itemColor(id) } : undefined}
+                    onPointerDown={(e) => { lastPointer.current = e.pointerType; if (id) startDrag({ zone: "item", i }, id, e); }}
+                    onClick={() => onItem(i)}
+                    onMouseEnter={() => { if (id) setFocus({ kind: "item", id }); }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="bench" data-tut="bench">
+            {me.bench.slice(0, BENCH_SLOTS).map((piece, i) => {
+              const place: Place = { zone: "bench", i };
+              return (
+                <button key={i} aria-label={`bench ${i + 1}`} className={seatClass(place, " bench-seat")} data-zone="bench" data-i={i} onPointerDown={down(place)} onClick={() => onSeat(place)} onMouseEnter={() => { if (piece) setFocus({ kind: "unit", piece }); }}>
+                  {piece && <Portrait id={piece.id} width={70} height={58} scale={1} />}
+                  {piece && piece.star > 1 && <span className={`stars s${piece.star}`}>{"★".repeat(piece.star)}</span>}
+                  {piece && (piece.items?.length ?? 0) > 0 && (
+                    <span className="pips">{piece.items?.map((it, k) => <i key={k} style={{ background: itemColor(it) }} />)}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="shop-row" data-tut="shop" data-zone={dragPlace ? "sell" : undefined}>
+            {dragPlace && <div className="sell-hint">{t("dropToSell")}</div>}
+            {me.shop.map((id, i) => {
+              const def = id ? unitDef(id) : undefined;
+              return (
+                <button
+                  key={i}
+                  className={`card c${def?.cost ?? 0}${selected?.zone === "shop" && selected.i === i ? " picked" : ""}`}
+                  disabled={!def}
+                  onPointerDown={(e) => { lastPointer.current = e.pointerType; if (id) startDrag({ zone: "shop", i }, id, e); }}
+                  onMouseEnter={() => { if (id) setFocus({ kind: "card", id }); }}
+                  onClick={() => onCard(i)}
+                >
+                  {def && id && (
+                    <>
+                      <Portrait id={id} width={50} height={60} scale={1} />
+                      <span className="card-text">
+                        <FitName className="card-name" text={unitName(id)} width={60} max={13} min={9} />
+                        <span className="card-traits">{traitName(def.origin)}<br />{traitName(def.cls)}</span>
+                        <span className="price">{def.cost}G</span>
+                      </span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="shop-buttons">
+            <button className="btn small" onClick={() => send({ t: "xp" })} disabled={me.gold < XP_COST || me.level >= MAX_LEVEL} data-tut="xp">{t("buyXp")} {XP_COST}G</button>
+            <button className="btn small" onClick={() => { send({ t: "reroll" }); sfx.play("reroll"); }} disabled={me.gold < REROLL_COST}>{t("reroll")} {REROLL_COST}G</button>
+            <button className={`btn small${me.locked ? " on" : ""}`} onClick={() => send({ t: "lock" })}>{me.locked ? t("locked") : t("lock")}</button>
+            {selected && (selected.zone === "board" || selected.zone === "bench") && pieceAt(selected) && (
+              <button className="btn small danger" onClick={sellSelected}>
+                {t("sell")} +{sellValue((unitDef(pieceAt(selected)!.id)?.cost ?? 1) as Cost, pieceAt(selected)!.star)}G
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {match.phase === "battle" && mine && (
+        <>
+          <div className="versus">
+            <span className="me">{player(match, mine.side === 0 ? mine.fight.a : mine.fight.b)?.name}</span>
+            <em>{t("vs")}</em>
+            <span className="them">{foeName}{mine.fight.ghost && mine.side === 0 ? " (copy)" : ""}</span>
+          </div>
+          <div className="battle-tools">
+            <button className="btn tiny" onClick={() => { const next = speed === 1 ? 2 : 1; view.speed = next; setSpeed(next); }}>{speed}x</button>
+          </div>
+          {view.finished && (
+            <div className={`verdict ${mine.fight.winner === mine.side ? "won" : "lost"}`}>
+              {mine.fight.winner === mine.side ? t("victory") : t("defeat")}
+              {mine.fight.winner !== mine.side && mine.fight.damage > 0 && <small>-{mine.fight.damage} ♥</small>}
+              {mine.fight.drops.length > 0 && mine.side === 0 && (
+                <span className="drops">{mine.fight.drops.map((d, k) => <i key={k} title={itemName(d)} style={{ background: itemColor(d) }} />)}</span>
+              )}
+            </div>
+          )}
+          {view.finished && <DamageBoard view={view} />}
+        </>
+      )}
+
+      {out && match.phase !== "over" && <div className="out-banner">{t("eliminated")} #{me?.place}</div>}
+
+      {shopPhase && me && me.offer.length > 0 && (
+        <div className="modal draft">
+          <div className="panel wide">
+            <h2>{t("pickTitle")}</h2>
+            <p className="sub">{t("pickHint")}</p>
+            <div className="draft-row">
+              {me.offer.map((id, i) => {
+                const def = unitDef(id);
+                if (!def) return null;
+                return (
+                  <button key={i} className={`draft-card c${def.cost}`} onClick={() => { send({ t: "pick", i }); sfx.play("buy"); }}>
+                    <Portrait id={id} width={150} height={120} scale={2} />
+                    <b>{unitName(id)}</b>
+                    <span className="draft-tags">{def.cost}G · {traitName(def.origin)} · {traitName(def.cls)}</span>
+                    <span className="draft-skill">{skillText(def.skill)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {drag && (
+        <div className="drag-ghost" style={{ left: drag.x - 40, top: drag.y - 48 }}>
+          {drag.from.zone === "item" ? <i className="item-ghost" style={{ background: itemColor(drag.id) }} /> : <Portrait id={drag.id} width={80} height={80} scale={1.5} />}
+        </div>
+      )}
+
+      {confirmQuit && (
+        <div className="modal">
+          <div className="panel small-panel">
+            <h2>{t("quit")}</h2>
+            <p>{t("quitConfirm")}</p>
+            <div className="row">
+              <button className="btn" onClick={() => setConfirmQuit(false)}>{t("keepPlaying")}</button>
+              <button className="btn danger" onClick={onQuit}>{t("quit")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function aliveCount(m: MatchState): number {
+  return alive(m).length;
+}
+
+// After a fight: my side's units by damage dealt, the top one as MVP.
+function DamageBoard({ view }: { view: FieldView }) {
+  const mine = view.battleStats().filter((s) => s.side === view.viewerSide).sort((a, b) => b.damage - a.damage).slice(0, 4);
+  const top = mine[0]?.damage ?? 0;
+  if (mine.length === 0 || top === 0) return null;
+  return (
+    <div className="dmg-board">
+      <div className="label">{t("damageDealt")}</div>
+      {mine.map((s, i) => (
+        <div key={i} className="dmg-row">
+          {i === 0 && <span className="mvp">{t("mvp")}</span>}
+          <FitName className="dmg-name" text={unitName(s.id)} width={96} max={13} min={9} />
+          <span className="dmg-bar"><i style={{ width: `${(s.damage / top) * 100}%` }} /></span>
+          <b>{s.damage}</b>
+        </div>
+      ))}
+    </div>
+  );
+}

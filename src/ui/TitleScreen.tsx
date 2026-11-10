@@ -1,24 +1,31 @@
 import { useState } from "react";
 import { sfx } from "../game/audio/sfx";
-import type { Profile } from "../game/rules/service";
+import { t, tierOf } from "../game/i18n";
+import type { LadderRow, Profile } from "../game/rules/service";
 import { TITLE_ART, assetUrl } from "../game/view/assets";
 
 interface Props {
   profile: Profile | null;
+  top: LadderRow[];
   connecting: boolean;
-  offline: boolean;
+  online: boolean;
   busy: boolean;
-  onStart(): void;
+  onFind(): void;
+  onPractice(): void;
   onLadder(): void;
   onHelp(): void;
-  onOffline(): void;
+  onSettings(): void;
 }
 
-export function TitleScreen({ profile, connecting, offline, busy, onStart, onLadder, onHelp, onOffline }: Props) {
+export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onLadder, onHelp, onSettings }: Props) {
   const [muted, setMuted] = useState(sfx.muted);
   const toggleMute = () => {
     sfx.setMuted(!muted);
     setMuted(!muted);
+  };
+  const click = (fn: () => void) => () => {
+    sfx.play("click");
+    fn();
   };
   return (
     <div className="title">
@@ -30,27 +37,48 @@ export function TitleScreen({ profile, connecting, offline, busy, onStart, onLad
           <div className="logo">크로니클</div>
           <div className="logo-sub">AUTO BATTLE CHRONICLES</div>
         </div>
-        <div className="tagline">몬스터를 뽑고, 합치고, 자동 전투로 랭킹을 올려라</div>
+        <div className="tagline">{t("tagline")}</div>
         <div className="menu">
-          <button className="btn gold big" disabled={connecting || busy || !profile} onClick={() => { sfx.play("click"); onStart(); }}>
-            {connecting ? "서버 연결 중…" : profile?.run ? `이어하기 · ${profile.run.round}라운드` : "출정"}
+          <button className="btn gold big" disabled={!online || connecting || busy || !profile} onClick={click(onFind)}>
+            {connecting ? t("connecting") : t("start")}
           </button>
-          <button className="btn" onClick={() => { sfx.play("click"); onLadder(); }} disabled={connecting}>랭킹</button>
-          <button className="btn" onClick={() => { sfx.play("click"); onHelp(); }}>게임 방법</button>
-          {connecting && <button className="btn small" onClick={onOffline}>오프라인 연습</button>}
+          <button className="btn" disabled={busy || !profile} onClick={click(onPractice)}>{t("practice")}</button>
+          <div className="menu-row">
+            <button className="btn" onClick={click(onLadder)}>{t("ranking")}</button>
+            <button className="btn" onClick={click(onHelp)}>{t("howTo")}</button>
+          </div>
         </div>
         <div className="profile">
           {profile && (
             <>
               <div className="who">{profile.name}</div>
-              <div className="rate">랭크 점수 <b>{profile.rating}</b> · 최고 {profile.best}승</div>
+              <div className="rate">
+                <span className="tier" style={{ color: tierOf(profile.rating).color }}>{tierOf(profile.rating).name}</span> · {t("rankPoints")} <b>{profile.rating}</b>
+                {profile.bestPlace > 0 && <> · {t("bestPlace")} #{profile.bestPlace}</>}
+              </div>
             </>
           )}
-          {offline && <div className="tag">오프라인 연습: 랭킹에 반영되지 않습니다</div>}
+          {!online && !connecting && <div className="tag">{t("offlineNote")}</div>}
         </div>
       </div>
-      <button className="btn small corner-right" onClick={toggleMute}>{muted ? "소리 끔" : "소리 켬"}</button>
-      <div className="credit">Art: Nine Chronicles assets · Fonts: Neo둥근모, Black Han Sans</div>
+      <div className="corner-right">
+        <button className="btn small" onClick={click(onSettings)}>{t("settings")}</button>
+        <button className="btn small" onClick={toggleMute}>{muted ? t("soundOff") : t("soundOn")}</button>
+      </div>
+      <div className="hall">
+        <div className="hall-title">{t("top3")}</div>
+        {[0, 1, 2].map((i) => {
+          const row = top[i];
+          return (
+            <div key={i} className={`hall-row r${i + 1}`}>
+              <b>{i + 1}</b>
+              <span className="hall-name">{row ? row.name : "—"}</span>
+              {row && <span className="tier" style={{ color: tierOf(row.rating).color }}>{row.rating}</span>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="credit">Art: Nine Chronicles · Fonts: Neo둥근모, Black Han Sans</div>
     </div>
   );
 }

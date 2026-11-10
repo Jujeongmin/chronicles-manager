@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { LOSSES_TO_FINISH, UNIT_COST, WINS_TO_FINISH } from "../game/rules/run";
-import type { LadderRow } from "../game/rules/service";
-import { FAMILIES } from "../game/rules/units";
-import type { GameApi } from "../net/api";
+import { errorText, getLang, setLang, t, traitEffect, traitName, type Lang } from "../game/i18n";
+import { alive, rankDelta, type MatchState } from "../game/rules/match";
+import type { LadderRow, MatchResult, Profile } from "../game/rules/service";
+import { CLASSES, ORIGINS, UNITS, TRAIT_STEPS } from "../game/rules/units";
+import type { AccountsApi } from "../net/client";
+import { errorCode } from "../net/client";
+import { FitName } from "./FitName";
 
-export function LadderPanel({ api, onClose }: { api: GameApi; onClose(): void }) {
+export function LadderPanel({ api, onClose }: { api: AccountsApi; onClose(): void }) {
   const [rows, setRows] = useState<LadderRow[] | null>(null);
   const [failed, setFailed] = useState(false);
-
   useEffect(() => {
     let live = true;
     api.ladder().then(
@@ -22,49 +24,156 @@ export function LadderPanel({ api, onClose }: { api: GameApi; onClose(): void })
       live = false;
     };
   }, [api]);
-
   return (
     <div className="modal">
       <div className="panel wide">
-        <h2>시즌 랭킹</h2>
-        {api.offline && <p className="sub">오프라인 연습 기록입니다.</p>}
+        <h2>{t("seasonRanking")}</h2>
+        {api.offline && <p className="sub">{t("offlineNote")}</p>}
         <div className="ladder">
-          {failed && <p>불러오지 못했습니다.</p>}
-          {rows === null && !failed && <p>불러오는 중…</p>}
-          {rows?.length === 0 && <p>아직 기록이 없습니다. 첫 번째 전사가 되세요.</p>}
+          {failed && <p>{t("failed")}</p>}
+          {rows === null && !failed && <p>{t("loading")}</p>}
+          {rows?.length === 0 && <p>{t("noRecords")}</p>}
           {rows?.map((r, i) => (
             <div key={i} className={`ladder-row${r.mine ? " mine" : ""}`}>
               <span className="pos">{i + 1}</span>
               <span className="name">{r.name}</span>
-              <span>최고 {r.best}승</span>
+              <span>{r.bestPlace > 0 ? `${t("bestPlace")} #${r.bestPlace}` : ""}</span>
               <b>{r.rating}</b>
             </div>
           ))}
         </div>
-        <div className="row"><button className="btn" onClick={onClose}>닫기</button></div>
+        <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>
       </div>
     </div>
   );
 }
 
-export function HelpPanel({ onClose }: { onClose(): void }) {
+export function HelpPanel({ onClose, onTutorial }: { onClose(): void; onTutorial(): void }) {
+  const ko = getLang() === "ko";
+  const lines = ko
+    ? [
+        "4명이 같은 방에서 동시에 진행합니다. 빈자리는 봇이 채웁니다.",
+        "정비 시간(30초)에 카드를 사서 유닛을 보드에 놓습니다. 출전 인원은 레벨만큼입니다.",
+        "같은 유닛 3개 → 2성, 2성 3개 → 3성. 골드 10마다 이자 1(최대 5), 연승·연패 보너스도 있습니다.",
+        "전투는 자동입니다. 지면 남은 적 유닛 수만큼 체력을 잃고, 체력이 0이 되면 탈락합니다.",
+        "몬스터 습격 라운드에서 아이템 재료를 얻습니다. 재료 2개를 한 유닛에 주면 완성 아이템이 됩니다.",
+        "최후의 1인까지 남으면 승리! 순위에 따라 랭크 점수가 오르내립니다.",
+      ]
+    : [
+        "Four players play live in one room; bots fill empty seats.",
+        "In each 30s shopping phase, buy cards and place units. You field as many units as your level.",
+        "Three of a kind become ★2, three ★2 become ★3. 1 interest per 10 gold (max 5), plus streak bonuses.",
+        "Fights are automatic. Lose and you lose HP for each enemy left standing; at 0 HP you are out.",
+        "Monster rounds drop item parts. Two parts on one unit make a finished item.",
+        "Be the last one standing! Your place moves your rank points.",
+      ];
   return (
     <div className="modal">
       <div className="panel wide">
-        <h2>게임 방법</h2>
-        <ul className="help">
-          <li>매 라운드 골드 10을 받아 유닛을 {UNIT_COST}골드에 고용합니다.</li>
-          <li>같은 유닛 3개를 모으면 자동으로 합성되어 별이 오릅니다.</li>
-          <li>전투는 자동입니다. 근접은 앞줄, 원거리는 뒷줄이 유리합니다.</li>
-          <li>상대는 같은 라운드를 치른 다른 플레이어의 덱입니다.</li>
-          <li>{WINS_TO_FINISH}승을 하거나 {LOSSES_TO_FINISH}패를 하면 원정이 끝나고 승수만큼 랭크 점수가 오르내립니다.</li>
-        </ul>
+        <h2>{t("howTo")}</h2>
+        <ul className="help">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
         <div className="fam-grid">
-          {Object.values(FAMILIES).map((f) => (
-            <div key={f.name}><b>{f.name}</b> {f.two} / {f.four}</div>
+          {[...ORIGINS, ...CLASSES].map((tr) => (
+            <div key={tr}><b>{traitName(tr)}</b> ({TRAIT_STEPS[tr].join("/")}) {traitEffect(tr)}</div>
           ))}
         </div>
-        <div className="row"><button className="btn" onClick={onClose}>닫기</button></div>
+        <p className="sub">{UNITS.length} {ko ? "종의 유닛" : "units"}</p>
+        <div className="row">
+          <button className="btn" onClick={onTutorial}>{t("tutorial")}</button>
+          <button className="btn" onClick={onClose}>{t("close")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function SettingsPanel({ api, profile, onSaved, onClose }: { api: AccountsApi; profile: Profile | null; onSaved(p: Profile): void; onClose(): void }) {
+  const [name, setName] = useState(profile?.name ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [lang, setLangState] = useState<Lang>(getLang());
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      onSaved(await api.setName(name));
+    } catch (e) {
+      setError(errorText(errorCode(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pick = (l: Lang) => {
+    setLang(l);
+    setLangState(l);
+  };
+  return (
+    <div className="modal">
+      <div className="panel">
+        <h2>{t("settings")}</h2>
+        <div className="field-row">
+          <label>{t("nickname")}</label>
+          <input className="text" value={name} maxLength={12} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void save(); }} />
+          <button className="btn small" disabled={busy || name === profile?.name} onClick={() => void save()}>{t("save")}</button>
+        </div>
+        <div className="sub">{error || t("nicknameHint")}</div>
+        <div className="field-row">
+          <label>{t("language")}</label>
+          <button className={`btn small${lang === "ko" ? " on" : ""}`} onClick={() => pick("ko")}>한국어</button>
+          <button className={`btn small${lang === "en" ? " on" : ""}`} onClick={() => pick("en")}>English</button>
+        </div>
+        <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>
+      </div>
+    </div>
+  );
+}
+
+export function LobbyScreen({ match, me, now, onCancel }: { match: MatchState; me: string; now: number; onCancel(): void }) {
+  const left = Math.max(0, Math.ceil((match.endsAt - now) / 1000));
+  const seats = Array.from({ length: 4 }, (_, i) => match.players[i] ?? null);
+  return (
+    <div className="modal lobby">
+      <div className="panel">
+        <h2>{t("searching")}</h2>
+        <div className="seats">
+          {seats.map((p, i) => (
+            <div key={i} className={`seat-card${p ? " filled" : ""}${p?.id === me ? " me" : ""}`}>
+              {p ? <FitName text={p.name} width={150} max={15} /> : <span className="dots">· · ·</span>}
+            </div>
+          ))}
+        </div>
+        <div className="sub">{t("lobbyFill")} · {left}s</div>
+        <div className="row"><button className="btn" onClick={onCancel}>{t("cancel")}</button></div>
+      </div>
+    </div>
+  );
+}
+
+export function EndScreen({ match, me, result, onBack, onLadder }: { match: MatchState; me: string; result: MatchResult | null; onBack(): void; onLadder(): void }) {
+  const mine = match.players.find((p) => p.id === me);
+  const place = mine?.place || alive(match).length || 1;
+  const order = [...match.players].sort((a, b) => a.place - b.place);
+  const delta = result?.delta ?? rankDelta(place);
+  return (
+    <div className="modal">
+      <div className="panel">
+        <h2>{place === 1 ? t("champion") : `${t("place")} #${place}`}</h2>
+        <div className="final">
+          {order.map((p) => (
+            <div key={p.id} className={`final-row${p.id === me ? " mine" : ""}`}>
+              <b>#{p.place}</b>
+              <span>{p.name}</span>
+              <em>Lv{p.level}</em>
+            </div>
+          ))}
+        </div>
+        {!match.id.startsWith("local-") && (
+          <div className={`delta ${delta >= 0 ? "up" : "down"}`}>{t("rankChange")} {delta >= 0 ? "+" : ""}{delta}{result ? ` (${result.rating})` : ""}</div>
+        )}
+        <div className="row">
+          <button className="btn" onClick={onLadder}>{t("ranking")}</button>
+          <button className="btn gold" onClick={onBack}>{t("backToTitle")}</button>
+        </div>
       </div>
     </div>
   );
