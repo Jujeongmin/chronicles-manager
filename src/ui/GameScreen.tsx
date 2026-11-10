@@ -47,7 +47,6 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
   const [now, setNow] = useState(client.now());
   const [focus, setFocus] = useState<Focus>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
-  const [speed, setSpeed] = useState(1);
   const [banner, setBanner] = useState<{ id: number; text: string; sub?: string } | null>(null);
   const counter = useRef(0);
   const matchRef = useRef(match);
@@ -102,13 +101,13 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     if (myTurn) sfx.play("merge");
   }, [myTurn, match.pickTurn]);
 
-  // The field: the hall during the draft, my team's line-up while planning, the fight in battle.
-  const lineup = match.phase === "plan" ? JSON.stringify(teamBoard(match, myTeam)) : "";
+  // The field: the hall during the draft, the coming set's battlefield (empty) while planning, the
+  // fight in battle. Champions first appear in their battle places, so nobody jumps when it starts.
   useEffect(() => {
     if (match.phase === "ban" || match.phase === "pick") view.showBackdrop("hall", 0.62);
-    if (match.phase === "plan") view.showBoard({ board: teamBoard(matchRef.current, myTeam) });
+    if (match.phase === "plan") view.showBackdrop(realmForRound(match.round), 0.45);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [match.phase, lineup, view]);
+  }, [match.phase, match.round, view]);
 
   const battleKey = match.phase === "battle" ? `${match.id}:${match.round}` : "";
   useEffect(() => {
@@ -118,8 +117,8 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     if (!fight) return;
     const startedAt = m.endsAt - battleLength(fight.ticks);
     const skip = Math.max(0, client.now() - startedAt);
+    // Everyone watches the fight at the server's pace: no speed-up, or one player's replay would end early.
     view.speed = 1;
-    setSpeed(1);
     view.playBattle(realmForRound(m.round), fight.left, fight.right, fight.seed, () => undefined, myTeam, BATTLE_HOLD_MS, skip);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [battleKey, view, client]);
@@ -181,9 +180,6 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
             <span className="me">{t("ourTeam")} <TacticTags players={teamOf(match, myTeam)} /></span>
             <em>{t("vs")}</em>
             <span className="them"><TacticTags players={teamOf(match, myTeam === 0 ? 1 : 0)} /> {t("theirTeam")}</span>
-          </div>
-          <div className="battle-tools">
-            <button className="btn tiny" onClick={() => { const next = speed === 1 ? 2 : 1; view.speed = next; setSpeed(next); }}>{speed}x</button>
           </div>
           <BattleTraits match={match} team={myTeam} hidden={view.finished} />
           {view.finished && (

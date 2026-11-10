@@ -177,15 +177,27 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
       totals.set(key, row);
     }
   }
-  const mvp = [...totals.values()].sort((a, b) => b.damage - a.damage)[0];
+  // The MVP comes from the winning team.
+  const mvp = [...totals.values()].filter((r) => match.winner === null || r.side === match.winner).sort((a, b) => b.damage - a.damage)[0];
   const mvpCoach = mvp ? match.players.find((p) => p.team === mvp.side && p.champs.includes(mvp.id)) : undefined;
   const column = (team: 0 | 1) => (
     <div className={`end-team ${team === myTeam ? "us" : "them"}${match.winner === team ? " won" : ""}`}>
       <div className="end-team-title">{team === myTeam ? t("ourTeam") : t("theirTeam")} <b>{match.score[team]}</b></div>
       {match.players.filter((p) => p.team === team).map((p) => (
         <div key={p.id} className={`end-coach${p.id === me ? " mine" : ""}`}>
-          <span className="end-name">{p.name}{p.surrendered && <em className="end-out">{t("surrenderedWord")}</em>}</span>
-          <span className="end-champs">{p.champs.map((id) => <Portrait key={id} id={id} width={44} height={40} scale={1} />)}</span>
+          <span className="end-name">
+            {p.name}
+            {p.id === me && <em className="me-tag">{t("you")}</em>}
+            {p.surrendered && <em className="end-out">{t("surrenderedWord")}</em>}
+          </span>
+          <span className="end-champs">
+            {p.champs.map((id) => (
+              <span key={id} className="end-champ">
+                <Portrait id={id} width={48} height={44} scale={1} bust />
+                <span>{unitName(id)}</span>
+              </span>
+            ))}
+          </span>
         </div>
       ))}
     </div>
@@ -194,7 +206,11 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
     <div className="modal">
       <div className="panel end-panel">
         <h2 className={won ? "end-win" : "end-lose"}>{mine?.surrendered ? t("surrenderedWord") : won ? t("matchWon") : t("matchLost")}</h2>
-        <div className="end-score">{match.score[myTeam]} : {match.score[myTeam === 0 ? 1 : 0]}</div>
+        <div className="end-score">
+          <span className="end-side us">{t("ourTeam")}</span>
+          <b>{match.score[myTeam]} : {match.score[myTeam === 0 ? 1 : 0]}</b>
+          <span className="end-side them">{t("theirTeam")}</span>
+        </div>
         <div className="end-sets">
           {match.fights.map((f, i) => (
             <span key={i} className={f.winner === myTeam ? "won" : "lost"}>{i + 1}{t("setWord")} {f.winner === myTeam ? t("victory") : t("defeat")}</span>
@@ -203,7 +219,7 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
         {mvp && (
           <div className={`end-mvp ${mvp.side === myTeam ? "us" : "them"}`}>
             <span className="mvp">{t("mvp")}</span>
-            <Portrait id={mvp.id} width={56} height={50} scale={1} />
+            <Portrait id={mvp.id} width={64} height={56} scale={1} bust />
             <span className="end-mvp-text">
               <b>{unitName(mvp.id)}</b>
               <span>{mvpCoach?.name} · {t("damageDealt")} {mvp.damage} · {mvp.kills}K</span>
@@ -215,7 +231,9 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
           {column(myTeam === 0 ? 1 : 0)}
         </div>
         {!match.id.startsWith("local-") && (
-          <div className={`delta ${delta >= 0 ? "up" : "down"}`}>{t("rankChange")} {delta >= 0 ? "+" : ""}{delta}{result ? ` (${result.rating})` : ""}</div>
+          <div className={`end-delta ${delta >= 0 ? "up" : "down"}`}>
+            {t("rankChange")} <b>{delta >= 0 ? "+" : ""}{delta}</b>{result && <span> → {result.rating}</span>}
+          </div>
         )}
         <div className="row">
           <button className="btn" onClick={onLadder}>{t("ranking")}</button>
