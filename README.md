@@ -1,32 +1,40 @@
-# Auto Battle Chronicles | 오토배틀 크로니클
+# Chronicle Manager | 크로니클 매니저
 
-나인크로니클 에셋으로 만든 2D 도트 오토배틀러. 몬스터를 뽑아 합성하고, 다른 플레이어가 저장한 덱과 싸워 랭킹을 올린다.
+나인크로니클 에셋을 도트로 다시 구운 2대2 감독 대전. 감독 4명(빈자리는 봇)이 두 팀으로 나뉘어 각자 챔피언 2명을
+밴·픽하고, 세트마다 보급 아이템과 작전을 정한 뒤 4대4 자동 전투로 3판 2선승을 겨룬다. 시즌 랭킹이 있다.
 
 ## 규칙
 
-- 매 라운드 골드 10. 유닛 3골드, 새로고침 1골드, 판매 1골드.
-- 같은 유닛 3개면 자동 합성(최대 3성).
-- 10승 또는 3패로 원정 종료. 승수에 따라 랭크 점수 증감.
-- 6종족 × 4유닛, 같은 종족 2·4마리 시너지.
+- 대기실: 감독 4명이 모이거나 20초가 지나면 시작. 1·2번 자리가 블루, 3·4번이 레드. 빈자리는 봇.
+- 밴: 감독마다 1명(15초). 픽: 블루1 → 레드1 → 레드2 → 블루2를 두 바퀴, 한 차례 12초(시간이 지나면 자동 선택).
+- 챔피언 20명(역할 = 직업: 수호자·전사·암살자 4, 궁수·마법사 3, 치유사 2). 비용별 보정(`CHAMP_BOOST`)과
+  챔피언별 보정(`CHAMP_TUNE`)으로 시뮬레이션 승률 45~54%.
+- 세트 준비(15초): 보급 아이템 3개 중 1개 장착(챔피언당 최대 3개), 작전 선택
+  (균형 / 돌격 > 집중 > 수비 > 돌격). 모두 준비하면 바로 전투.
+- 시너지는 팀 4명 기준(종족·직업). 먼저 2세트를 이긴 팀 승리. 랭크 점수 승리 +30, 패배 −20.
+- 새로고침해도 20초 안에 돌아오면 자리 유지(그동안 봇이 지휘). 넘기거나 항복하면 그 감독은 패배.
 
 ## 구조
 
 | 경로 | 내용 |
 | --- | --- |
-| `src/game/rules/` | 전투, 상점, 매칭, 랭킹. 클라이언트와 서버 공용 |
-| `src/game/view/FieldView.ts` | 480×270 캔버스 렌더러 |
-| `src/ui/` | React 화면 |
-| `src/net/api.ts` | Verse8 서버 또는 오프라인 연습 |
-| `server/src/server.ts` | Verse8 저장소 연결 |
+| `src/game/rules/match.ts` | 경기 규칙(밴픽, 세트, 봇, 재접속). 서버와 클라이언트 공용 |
+| `src/game/rules/battle.ts` | 결정적 자동 전투(시드), 시너지, 작전 |
+| `src/game/rules/service.ts` | 계정, 닉네임, 시즌 랭킹, 정산 |
+| `src/net/client.ts` | 온라인 경기(방 구독 + peek 폴백) / 오프라인 연습 |
+| `src/game/view/FieldView.ts` | 480×270 캔버스 전투 재생 |
+| `src/game/view/Duel.ts` | 로딩 화면 연출 전투 |
+| `src/ui/` | React 화면(타이틀, 밴픽, 세트 준비, 결과, 튜토리얼, 게임 방법) |
+| `server/src/server.ts` | Verse8 서버: 매칭, 행동, 방 틱, 재접속, 정산 |
 | `scripts/bake-units.mjs` | Spine → 도트 스프라이트 변환 |
-| `scripts/bake-fx.mjs` | 이펙트 도트 변환 |
 
-서버는 클라이언트 결과를 믿지 않는다. 라운드의 행동 목록을 규칙으로 다시 실행하고, 전투도 서버에서 계산해 점수를 정한다.
+서버가 모든 행동을 규칙으로 검사하고 전투 결과를 정한다. 클라이언트는 같은 시드로 전투를 다시 그리기만 한다.
 
 ## 명령
 
 ```bash
-npm run dev
+npx vite --mode offline --port 5188   # 오프라인 연습 (.env.offline.local 필요)
+npx vite --port 5189                  # Verse8 미리보기 서버, ?account=이름 으로 계정 지정
 npx vitest run
 npm --prefix server test
 npx vite build
@@ -34,6 +42,6 @@ npx vite build
 
 ## 크레딧
 
-- 캐릭터·이펙트: Nine Chronicles 에셋 라이브러리
-- 배경: PixelLab 생성
-- 글꼴: Galmuri (SIL OFL, `src/assets/fonts/ofl.md`)
+- 캐릭터·이펙트·아이템 아이콘: Nine Chronicles 에셋 라이브러리
+- 배경: PixelLab 생성, 키 아트·썸네일: Codex 생성
+- 글꼴: Neo둥근모, Black Han Sans (SIL OFL)

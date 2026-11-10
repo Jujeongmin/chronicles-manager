@@ -66,7 +66,7 @@ export function LoadingScreen({ progress, ready, leaving, onStart }: { progress:
   }, []);
 
   return (
-    <div className={`loading${leaving ? " leaving" : ""}${ready ? " can-start" : ""}`} onPointerDown={ready ? onStart : undefined}>
+    <div className={`loading${leaving ? " leaving" : ""}${ready ? " can-start" : ""}`} onPointerDown={ready ? onStart : undefined} onClick={ready ? onStart : undefined}>
       <div className={`cine${artReady ? " on" : ""}${duelOn ? " duel" : ""}`}>
         <img src={assetUrl(LOADING_ART)} alt="" draggable={false} onLoad={() => setArtReady(true)} />
         <div className="cine-flash" />
