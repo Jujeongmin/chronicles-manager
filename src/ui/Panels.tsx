@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { errorText, getLang, setLang, t, type Lang } from "../game/i18n";
-import { alive, rankDelta, type MatchState } from "../game/rules/match";
+import { errorText, getLang, setLang, t, tierOf, type Lang } from "../game/i18n";
+import { LOBBY_MS, alive, rankDelta, type MatchState } from "../game/rules/match";
 import type { LadderRow, MatchResult, Profile } from "../game/rules/service";
 import type { AccountsApi } from "../net/client";
 import { errorCode } from "../net/client";
 import { FitName } from "./FitName";
+import { Portrait } from "./Portrait";
 
 export function LadderPanel({ api, profile, onEditName, onClose }: { api: AccountsApi; profile: Profile | null; onEditName(): void; onClose(): void }) {
   const [rows, setRows] = useState<LadderRow[] | null>(null);
@@ -23,27 +24,42 @@ export function LadderPanel({ api, profile, onEditName, onClose }: { api: Accoun
       live = false;
     };
   }, [api]);
+  const myIndex = rows ? rows.findIndex((r) => r.mine) : -1;
   return (
     <div className="modal">
-      <div className="panel wide">
+      <div className="panel wide ladder-panel">
         <h2>{t("seasonRanking")}</h2>
         {api.offline && <p className="sub">{t("offlineNote")}</p>}
+        {rows && rows.length > 0 && (
+          <div className="ladder-cols">
+            <span>{t("rankCol")}</span>
+            <span>{t("nameCol")}</span>
+            <span>{t("bestPlace")}</span>
+            <span>{t("rankPoints")}</span>
+          </div>
+        )}
         <div className="ladder">
-          {failed && <p>{t("failed")}</p>}
-          {rows === null && !failed && <p>{t("loading")}</p>}
-          {rows?.length === 0 && <p>{t("noRecords")}</p>}
+          {failed && <p className="ladder-empty">{t("failed")}</p>}
+          {rows === null && !failed && <p className="ladder-empty">{t("loading")}</p>}
+          {rows?.length === 0 && <p className="ladder-empty">{t("noRecords")}</p>}
           {rows?.map((r, i) => (
-            <div key={i} className={`ladder-row${r.mine ? " mine" : ""}`}>
-              <span className="pos">{i + 1}</span>
-              <span className="name">{r.name}</span>
-              <span>{r.bestPlace > 0 ? `${t("bestPlace")} #${r.bestPlace}` : ""}</span>
-              <b>{r.rating}</b>
+            <div key={i} className={`ladder-row${i < 3 ? ` top r${i + 1}` : ""}${r.mine ? " mine" : ""}`}>
+              <span className="pos">{i < 3 ? <i className="medal">{i + 1}</i> : i + 1}</span>
+              <span className="name">{r.name}{r.mine && <em className="me-tag">{t("you")}</em>}</span>
+              <span className="best">{r.bestPlace > 0 ? `#${r.bestPlace}` : "—"}</span>
+              <b className="tier" style={{ color: tierOf(r.rating).color }}>{r.rating}</b>
             </div>
           ))}
+          {rows && rows.length > 0 && rows.length < 5 && <p className="ladder-few">{t("fewRecords")}</p>}
         </div>
         {profile && (
           <div className="ladder-me">
-            <span>{t("nickname")}: <b>{profile.name}</b></span>
+            <span className="ladder-me-who">
+              <em>{t("myRank")}</em>
+              <b>{myIndex >= 0 ? `#${myIndex + 1}` : t("notRanked")}</b>
+              <span className="tier" style={{ color: tierOf(profile.rating).color }}>{tierOf(profile.rating).name} {profile.rating}</span>
+              <span className="dim">{profile.name}</span>
+            </span>
             <button className="btn small" onClick={onEditName}>{t("editName")}</button>
           </div>
         )}
@@ -95,22 +111,49 @@ export function SettingsPanel({ api, profile, onSaved, onClose }: { api: Account
   );
 }
 
+// Banner art per seat: the four heroes, so a filled seat reads as a champion stepping in.
+const SEAT_ART = ["valkyrie", "white_lion_knight", "sea_god_ran", "verdandi"];
+
 export function LobbyScreen({ match, me, now, onCancel }: { match: MatchState; me: string; now: number; onCancel(): void }) {
   const left = Math.max(0, Math.ceil((match.endsAt - now) / 1000));
+  const total = LOBBY_MS / 1000;
   const seats = Array.from({ length: 4 }, (_, i) => match.players[i] ?? null);
+  const filled = seats.filter(Boolean).length;
   return (
     <div className="modal lobby">
-      <div className="panel">
-        <h2>{t("searching")}</h2>
+      <div className="panel lobby-panel">
+        <div className="lobby-head">
+          <span className="px-spinner" aria-hidden="true"><i /><i /><i /><i /></span>
+          <h2>{t("searching")}</h2>
+          <span className="lobby-count">{filled}/4</span>
+        </div>
         <div className="seats">
           {seats.map((p, i) => (
             <div key={i} className={`seat-card${p ? " filled" : ""}${p?.id === me ? " me" : ""}`}>
-              {p ? <FitName text={p.name} width={150} max={15} /> : <span className="dots">· · ·</span>}
+              <span className="seat-no">{i + 1}</span>
+              {p ? (
+                <>
+                  <span className="seat-art"><Portrait id={SEAT_ART[i]} width={96} height={84} scale={1} /></span>
+                  <FitName className="seat-name" text={p.name} width={132} max={15} min={11} />
+                  <span className="seat-state">{p.id === me ? `${t("you")} · ${t("joined")}` : t("joined")}</span>
+                </>
+              ) : (
+                <>
+                  <span className="seat-art empty"><b>?</b></span>
+                  <span className="seat-name dim">{t("emptySeat")}</span>
+                  <span className="seat-state wait"><i /><i /><i /></span>
+                </>
+              )}
             </div>
           ))}
         </div>
-        <div className="sub">{t("lobbyFill")} · {left}s</div>
-        <div className="row"><button className="btn" onClick={onCancel}>{t("cancel")}</button></div>
+        <div className="lobby-timer">
+          <div className="lobby-bar"><i style={{ width: `${Math.min(100, (left / total) * 100)}%` }} /></div>
+          <div className="lobby-note">
+            {filled >= 4 || left === 0 ? t("startingNow") : <><b>{left}</b>{t("botsIn")}</>}
+          </div>
+        </div>
+        <div className="row"><button className="btn lobby-cancel" onClick={onCancel}>{t("cancel")}</button></div>
       </div>
     </div>
   );

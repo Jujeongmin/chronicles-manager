@@ -143,6 +143,39 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match]);
 
+  // Players whose HP just dropped flash in the list for a moment.
+  const lastHp = useRef(new Map<string, number>());
+  const [hitIds, setHitIds] = useState<string[]>([]);
+  useEffect(() => {
+    const hit: string[] = [];
+    for (const p of match.players) {
+      const before = lastHp.current.get(p.id);
+      if (before !== undefined && p.hp < before) hit.push(p.id);
+      lastHp.current.set(p.id, p.hp);
+    }
+    if (hit.length === 0) return;
+    setHitIds(hit);
+    const timer = window.setTimeout(() => setHitIds([]), 700);
+    return () => window.clearTimeout(timer);
+  }, [match]);
+
+  // A bought card's slot flashes; a picked draft card pops before the pick is sent.
+  const [boughtSlot, setBoughtSlot] = useState(-1);
+  const flashBuy = (i: number) => {
+    setBoughtSlot(i);
+    window.setTimeout(() => setBoughtSlot((s) => (s === i ? -1 : s)), 380);
+  };
+  const [chosen, setChosen] = useState<number | null>(null);
+  const pickDraft = (i: number) => {
+    if (chosen !== null) return;
+    setChosen(i);
+    sfx.play("buy");
+    window.setTimeout(() => {
+      send({ t: "pick", i });
+      setChosen(null);
+    }, 280);
+  };
+
   // The last five seconds of a shop tick.
   const leftNow = Math.max(0, Math.ceil((match.endsAt - now) / 1000));
   useEffect(() => {
@@ -273,16 +306,19 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     if (swallowClick.current || !me) return;
     const id = me.shop[i];
     if (!id) return;
+    const def = unitDef(id);
     if (selected?.zone === "shop" && selected.i === i) {
       send({ t: "buy", slot: i });
       setSelected(null);
       sfx.play("buy");
+      if (def && me.gold >= def.cost) flashBuy(i);
       return;
     }
     // A mouse buys on the first click; a touch reads the card first.
     if (lastPointer.current === "mouse") {
       send({ t: "buy", slot: i });
       sfx.play("buy");
+      if (def && me.gold >= def.cost) flashBuy(i);
       return;
     }
     setSelected({ zone: "shop", i });
@@ -333,10 +369,17 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
   return (
     <div className="game" ref={rootRef}>
       <header className="topbar" data-tut="top">
-        <div className="round">{t("round")} {match.round}{pve && <span className="pve-tag">{t("pve")}</span>}</div>
-        <div className={`timer${shopPhase && left <= 5 ? " urgent" : ""}`} data-tut="timer">
+        <div className="round-block">
+          <span className="round">{t("round")} <b>{match.round}</b></span>
+          <span className={`phase-chip ${shopPhase ? "prep" : pve ? "raid" : "fight"}`}>
+            <Icon name={shopPhase ? "hourglass" : pve ? "skull" : "sword"} size={12} />
+            {shopPhase ? t("phaseShop") : pve ? t("pve") : t("phaseBattle")}
+          </span>
+          {shopPhase && pve && <span className="phase-chip raid next"><Icon name="skull" size={12} />{t("pve")}</span>}
+        </div>
+        <div className={`timer${shopPhase && left <= 5 ? " urgent" : ""}${shopPhase ? "" : " battle"}`} data-tut="timer">
           <i style={{ width: `${Math.min(100, (left / phaseTotal) * 100)}%` }} className={left <= 5 ? "low" : ""} />
-          <span>{left}s</span>
+          <span>{left}<small>s</small></span>
         </div>
         {me && (
           <>
@@ -375,19 +418,24 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
       </header>
 
       <aside className="players" data-tut="players">
-        {ranking.map((p) => {
+        {ranking.map((p, rank) => {
           const fallen = p.place > 0;
           const isMe = p.id === client.me;
+          const hp = Math.max(0, p.hp);
           return (
-            <button key={p.id} className={`pl${isMe ? " me" : ""}${scout === p.id ? " on" : ""}${fallen ? " out" : ""}`} disabled={match.phase !== "shop" || fallen} onClick={() => setScout(isMe || scout === p.id ? null : p.id)}>
-              <FitName className="pl-name" text={p.name} width={96} max={13} />
-              <span className="pl-lv">
-                {p.streak >= 2 && <em className="streak w">{p.streak}{t("winStreak")}</em>}
-                {p.streak <= -2 && <em className="streak l">{-p.streak}{t("loseStreak")}</em>}
-                Lv{p.level}
+            <button key={p.id} className={`pl${isMe ? " me" : ""}${scout === p.id ? " on" : ""}${fallen ? " out" : ""}${hitIds.includes(p.id) ? " hit" : ""}`} disabled={match.phase !== "shop" || fallen} onClick={() => setScout(isMe || scout === p.id ? null : p.id)}>
+              <span className="pl-rank">{fallen ? `#${p.place}` : rank + 1}</span>
+              <span className="pl-top">
+                <FitName className="pl-name" text={p.name} width={isMe ? 74 : 92} max={13} min={11} />
+                {isMe && <em className="pl-me">{t("you")}</em>}
+                <span className="pl-lv">Lv{p.level}</span>
               </span>
-              <span className="pl-hp"><i style={{ width: `${Math.max(0, p.hp)}%` }} /></span>
-              <span className="pl-num">{fallen ? `#${p.place}` : p.hp}</span>
+              <span className="pl-bottom">
+                <span className={`pl-hp${hp <= 30 ? " low" : ""}`}><i style={{ width: `${hp}%` }} /></span>
+                <span className="pl-num">{fallen ? t("eliminated") : hp}</span>
+              </span>
+              {!fallen && p.streak >= 2 && <em className="streak w">{p.streak}{t("winStreak")}</em>}
+              {!fallen && p.streak <= -2 && <em className="streak l">{-p.streak}{t("loseStreak")}</em>}
             </button>
           );
         })}
@@ -501,7 +549,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
               return (
                 <button
                   key={i}
-                  className={`card c${def?.cost ?? 0}${selected?.zone === "shop" && selected.i === i ? " picked" : ""}`}
+                  className={`card c${def?.cost ?? 0}${selected?.zone === "shop" && selected.i === i ? " picked" : ""}${def && def.cost > me.gold ? " poor" : ""}${boughtSlot === i ? " bought" : ""}`}
                   disabled={!def}
                   onPointerDown={(e) => { lastPointer.current = e.pointerType; if (id) startDrag({ zone: "shop", i }, id, e); }}
                   onMouseEnter={() => { if (id) setFocus({ kind: "card", id }); }}
@@ -581,11 +629,12 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
                 const def = unitDef(id);
                 if (!def) return null;
                 return (
-                  <button key={i} className={`draft-card c${def.cost}`} onClick={() => { send({ t: "pick", i }); sfx.play("buy"); }}>
-                    <Portrait id={id} width={150} height={120} scale={2} />
-                    <b>{unitName(id)}</b>
-                    <span className="draft-tags"><Price n={def.cost} /> · {traitName(def.origin)} · {traitName(def.cls)}</span>
-                    <span className="draft-skill">{skillText(def.skill)}</span>
+                  <button key={i} className={`draft-card c${def.cost}${chosen === i ? " chosen" : chosen !== null ? " faded" : ""}`} onClick={() => pickDraft(i)} disabled={chosen !== null}>
+                    <span className="draft-art"><Portrait id={id} width={168} height={124} scale={2} /></span>
+                    <span className="draft-cost"><Price n={def.cost} /></span>
+                    <b className="draft-name">{unitName(id)}</b>
+                    <span className="draft-traits"><span>{traitName(def.origin)}</span><span>{traitName(def.cls)}</span></span>
+                    <span className="draft-skill"><em>{t("skillWord")}</em>{skillText(def.skill)}</span>
                   </button>
                 );
               })}

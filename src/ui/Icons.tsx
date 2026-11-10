@@ -67,6 +67,36 @@ const ICONS = {
     "kyoooook",
     "kkkkkkkk",
   ],
+  hourglass: [
+    "kkkkkkkk",
+    ".kyyyyk.",
+    "..kyyk..",
+    "...kk...",
+    "..kwok..",
+    ".kooook.",
+    "kkkkkkkk",
+    "........",
+  ],
+  sword: [
+    "......kk",
+    ".....ksk",
+    "....ksk.",
+    "k..ksk..",
+    "kkksk...",
+    ".kyk....",
+    "kykkk...",
+    "kk......",
+  ],
+  skull: [
+    ".kkkkkk.",
+    "kssssssk",
+    "kkksskkk",
+    "kkksskkk",
+    "kssssssk",
+    ".kskssk.",
+    ".kkkkkk.",
+    "........",
+  ],
 } as const;
 
 export type IconName = keyof typeof ICONS;

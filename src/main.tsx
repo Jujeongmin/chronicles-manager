@@ -10,6 +10,7 @@ import "@fontsource/black-han-sans";
 import "@kfonts/neodgm/index.css";
 import "./index.css";
 import "./game-screen.css";
+import "./polish.css";
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
