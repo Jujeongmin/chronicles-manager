@@ -303,8 +303,8 @@ export class Duel {
     }
     const fx = (frame % meta.cols) * meta.w;
     const fy = Math.floor(frame / meta.cols) * meta.h;
-    // Sheets face left: the hero, on the left, is mirrored to face right.
-    if (hero) {
+    // The hero, on the left, faces right; the foe faces left. Mirror whichever sheet points the other way.
+    if (hero !== Boolean(meta.facesRight)) {
       ctx.save();
       ctx.translate(px, GROUND);
       ctx.scale(-1, 1);

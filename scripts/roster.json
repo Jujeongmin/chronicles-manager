@@ -42,10 +42,10 @@
   {"id":"scarecrow_ice_warrior","cat":"monster","h":50},
   {"id":"scarecrow_yeti","cat":"beast","h":54},
   {"id":"scarecrow_dark_witch","cat":"monster","h":56},
-  {"id":"valkyrie","cat":"humanoid","h":58},
-  {"id":"white_lion_knight","cat":"humanoid","h":58},
-  {"id":"sea_god_ran","cat":"humanoid","h":58},
+  {"id":"valkyrie","cat":"humanoid","h":58,"faces":"right"},
+  {"id":"white_lion_knight","cat":"humanoid","h":58,"faces":"right"},
+  {"id":"sea_god_ran","cat":"humanoid","h":58,"faces":"right"},
   {"id":"hela_phantom","cat":"humanoid","h":58},
-  {"id":"verdandi","cat":"humanoid","h":56},
-  {"id":"wing_knight","cat":"humanoid","h":58}
+  {"id":"verdandi","cat":"humanoid","h":56,"faces":"right"},
+  {"id":"wing_knight","cat":"humanoid","h":58,"skin":"10280000-0","faces":"right"}
 ]

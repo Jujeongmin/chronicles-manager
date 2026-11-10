@@ -7,6 +7,8 @@ const ITEM_IDS: string[] = [...COMPONENTS, ...COMPONENTS.flatMap((a, i) => COMPO
 
 export interface SpriteMeta {
   file: string;
+  // Most sheets face left; Nine Chronicles player-side art faces right.
+  facesRight?: boolean;
   w: number;
   h: number;
   cols: number;

@@ -548,7 +548,8 @@ export class FieldView {
     const sy = Math.floor(index / meta.cols) * meta.h;
     const px = Math.round(x);
     const py = Math.round(y);
-    if (flip) {
+    // `flip` asks for the unit to face right; a sheet drawn facing right already needs no mirror.
+    if (flip !== Boolean(meta.facesRight)) {
       ctx.save();
       ctx.translate(px, py);
       ctx.scale(-1, 1);

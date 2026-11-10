@@ -27,10 +27,10 @@ const ANIMS = { Idle: 6, Run: 8, Attack: 8, Casting: 8, Hit: 3, Die: 8 };
 const SAMPLE_FPS = 12;
 // Part of every sheet's file name. The deployed server keeps serving a file under its old name, so a
 // re-bake that changes the pictures must raise this.
-const ART_VERSION = "v3";
+const ART_VERSION = "v4";
 
 // Runs inside the page: answers each frame as base64 RGBA at the low resolution.
-async function bakeInPage({ base, cat, id, height, supersample, anims, fps }) {
+async function bakeInPage({ base, cat, id, skin, height, supersample, anims, fps }) {
   const MASS_PER_HEIGHT = 0.72;
   const spine = window.spine;
   const canvas = document.createElement("canvas");
@@ -52,6 +52,11 @@ async function bakeInPage({ base, cat, id, height, supersample, anims, fps }) {
   const reader = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas));
   const data = reader.readSkeletonData(skeletonJson);
   const skeleton = new spine.Skeleton(data);
+  // Some rigs keep the body in a named skin; the default skin alone is only wings and legs.
+  if (skin) {
+    skeleton.setSkinByName(skin);
+    skeleton.setSlotsToSetupPose();
+  }
 
   // Every rig carries its own soft ground shadow ("shadow", "shadow_02"); the game draws its own instead.
   const shadowSlots = skeleton.slots.filter((s) => /^shadow/i.test(s.data.name));
@@ -286,6 +291,8 @@ async function finish(unit, baked) {
   });
   return {
     file: `${unit.id}_${ART_VERSION}.png`,
+    // Sheets face left unless the roster says otherwise (Nine Chronicles player-side art faces right).
+    ...(unit.faces === "right" ? { facesRight: true } : {}),
     w, h, cols: COLS,
     // Where the feet are inside a frame.
     ax: Math.floor(cell / 2) - minX, ay: cell - origin - minY,
@@ -316,7 +323,7 @@ try {
       try {
         await page.goto("about:blank");
         await page.addScriptTag({ content: readFileSync(SPINE_JS, "utf8") });
-        baked = await page.evaluate(bakeInPage, { base: BASE, cat: unit.cat, id: unit.id, height: unit.h, supersample: SUPERSAMPLE, anims: ANIMS, fps: SAMPLE_FPS });
+        baked = await page.evaluate(bakeInPage, { base: BASE, cat: unit.cat, id: unit.id, skin: unit.skin ?? null, height: unit.h, supersample: SUPERSAMPLE, anims: ANIMS, fps: SAMPLE_FPS });
       } catch (e) {
         if (attempt >= 3) throw e;
         console.warn(unit.id, "retrying:", e.message);
