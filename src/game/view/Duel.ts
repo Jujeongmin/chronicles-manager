@@ -38,6 +38,8 @@ interface Beat {
   x1: number;
   // Plays once across the beat instead of looping at its own speed.
   once?: boolean;
+  // Holds the animation's last frame (a body that stays down).
+  still?: boolean;
   ease?: "in" | "out";
 }
 
@@ -63,7 +65,7 @@ const FOE: Beat[] = [
   { from: 3.9, to: 5.15, anim: "Idle", x0: 214, x1: 214 },
   { from: 5.15, to: 5.5, anim: "Hit", x0: 214, x1: 226, once: true, ease: "out" },
   { from: 5.5, to: 6.4, anim: "Die", x0: 226, x1: 238, once: true, ease: "out" },
-  { from: 6.4, to: 8, anim: "Die", x0: 238, x1: 238, once: true },
+  { from: 6.4, to: 8, anim: "Die", x0: 238, x1: 238, still: true },
 ];
 
 // Bursts: an effect sheet played once at a spot (scene time, centre, scale).
@@ -124,7 +126,8 @@ function pose(beats: Beat[], t: number, meta: SpriteMeta): { x: number; frame: n
   let anim = meta.anims[beat.anim];
   if (!anim || anim.count <= 1) anim = meta.anims.Idle;
   let i: number;
-  if (beat.once) i = Math.min(anim.count - 1, Math.floor(k * anim.count));
+  if (beat.still) i = anim.count - 1;
+  else if (beat.once) i = Math.min(anim.count - 1, Math.floor(k * anim.count));
   else i = Math.floor(((t - beat.from) / Math.max(0.3, anim.duration)) * anim.count) % anim.count;
   return { x, frame: anim.start + i };
 }
