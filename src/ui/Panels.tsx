@@ -7,7 +7,7 @@ import type { AccountsApi } from "../net/client";
 import { errorCode } from "../net/client";
 import { FitName } from "./FitName";
 
-export function LadderPanel({ api, onClose }: { api: AccountsApi; onClose(): void }) {
+export function LadderPanel({ api, profile, onEditName, onClose }: { api: AccountsApi; profile: Profile | null; onEditName(): void; onClose(): void }) {
   const [rows, setRows] = useState<LadderRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -42,6 +42,12 @@ export function LadderPanel({ api, onClose }: { api: AccountsApi; onClose(): voi
             </div>
           ))}
         </div>
+        {profile && (
+          <div className="ladder-me">
+            <span>{t("nickname")}: <b>{profile.name}</b></span>
+            <button className="btn small" onClick={onEditName}>{t("editName")}</button>
+          </div>
+        )}
         <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>
       </div>
     </div>
@@ -122,6 +128,7 @@ export function SettingsPanel({ api, profile, onSaved, onClose }: { api: Account
           <button className={`btn small${lang === "ko" ? " on" : ""}`} onClick={() => pick("ko")}>한국어</button>
           <button className={`btn small${lang === "en" ? " on" : ""}`} onClick={() => pick("en")}>English</button>
         </div>
+        <div className="credits">{t("credits")}: Art · Nine Chronicles / Fonts · Neo둥근모, Black Han Sans</div>
         <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>
       </div>
     </div>

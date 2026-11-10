@@ -272,6 +272,7 @@ button {
 
 .btn:active:not(:disabled) {
   transform: translateY(2px);
+  filter: brightness(1.15);
   box-shadow: inset 0 2px 0 var(--wood-lo), 0 0 0 2px var(--ink);
 }
 
@@ -360,9 +361,46 @@ button {
 
 .tagline {
   margin-top: 14px;
-  font-size: 14px;
+  max-width: 340px;
+  font-size: 15px;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
   color: var(--paper);
-  text-shadow: 1px 1px 0 var(--ink), -1px 0 var(--ink);
+  text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink);
+}
+
+.live-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -2px 0 4px;
+  font-size: 13px;
+  color: var(--ice);
+  text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink);
+}
+
+.live-note i {
+  width: 6px;
+  height: 6px;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--ink);
+  animation: live-dot 1.2s steps(2) infinite;
+}
+
+@keyframes live-dot {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.btn.find:not(:disabled) {
+  animation: find-glow 1.8s ease-in-out infinite;
+}
+
+@keyframes find-glow {
+  50% {
+    box-shadow: inset 0 -4px 0 var(--gold-lo), inset 0 2px 0 var(--gold-hi), 0 0 0 2px var(--ink), 0 0 0 4px rgba(255, 224, 138, 0.55), 0 0 18px rgba(255, 190, 80, 0.45);
+  }
 }
 
 .menu {
@@ -388,7 +426,23 @@ button {
 }
 
 .who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 16px;
+  color: var(--gold-hi);
+}
+
+.who .btn {
+  text-shadow: none;
+}
+
+.rate {
+  margin-top: 4px;
+  font-size: 14px;
+}
+
+.tag.warn {
   color: var(--gold-hi);
 }
 
@@ -406,16 +460,99 @@ button {
   position: absolute;
   right: 16px;
   top: 14px;
+  display: flex;
+  gap: 10px;
 }
 
-.credit {
-  position: absolute;
-  right: 14px;
-  bottom: 10px;
-  font-size: 13px;
-  color: var(--muted);
-  text-shadow: 1px 1px 0 var(--ink);
+.lang-toggle {
+  display: flex;
+  gap: 2px;
 }
+
+.lang-toggle .btn.on {
+  background: var(--gold);
+  color: #2a1604;
+}
+
+.credits {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ladder-me {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.ladder-me b {
+  color: var(--gold-hi);
+  font-weight: normal;
+}
+
+/* Phones: the 960x540 stage is shown at two thirds or less, so the title's text and buttons grow
+   to stay readable and easy to tap. */
+.stage.compact .title-col {
+  top: 22px;
+  bottom: 12px;
+  width: 400px;
+}
+
+.stage.compact .tagline {
+  margin-top: 8px;
+  font-size: 18px;
+  max-width: 400px;
+}
+
+.stage.compact .live-note {
+  font-size: 16px;
+}
+
+.stage.compact .menu {
+  margin-top: 12px;
+  width: 300px;
+  gap: 8px;
+}
+
+.stage.compact .menu .btn {
+  min-height: 46px;
+  font-size: 18px;
+}
+
+.stage.compact .menu .btn.big {
+  min-height: 56px;
+  font-size: 24px;
+}
+
+.stage.compact .title-logo .logo {
+  font-size: 48px;
+  line-height: 52px;
+}
+
+.stage.compact .title-logo .logo-sub {
+  font-size: 15px;
+}
+
+.stage.compact .corner-right .btn {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.stage.compact .who,
+.stage.compact .rate,
+.stage.compact .tag {
+  font-size: 17px;
+}
+
+.stage.compact .who .btn {
+  min-height: 36px;
+  font-size: 15px;
+}
+
 
 /* Battle */
 .battle {

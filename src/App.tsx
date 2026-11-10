@@ -258,7 +258,7 @@ export function App() {
   }, [screen]);
 
   return (
-    <div className="stage" ref={rootRef} style={{ transform: `scale(${scale})` }}>
+    <div className={`stage${scale < 0.8 ? " compact" : ""}`} ref={rootRef} style={{ transform: `scale(${scale})` }}>
       <canvas ref={canvasRef} className="field" width={VIEW_W} height={VIEW_H} />
       {ready && screen === "title" && (
         <TitleScreen
@@ -288,7 +288,7 @@ export function App() {
           }}
         />
       )}
-      {panel === "ladder" && <LadderPanel api={api} onClose={() => setPanel(null)} />}
+      {panel === "ladder" && <LadderPanel api={api} profile={profile} onEditName={() => setPanel("settings")} onClose={() => setPanel(null)} />}
       {panel === "help" && (
         <HelpPanel
           onClose={() => setPanel(null)}

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { music } from "../game/audio/music";
 import { sfx } from "../game/audio/sfx";
-import { t, tierOf } from "../game/i18n";
+import { getLang, onLangChange, setLang, t, tierOf, type Lang } from "../game/i18n";
 import type { LadderRow, Profile } from "../game/rules/service";
 import { TITLE_ART, assetUrl } from "../game/view/assets";
 
@@ -20,6 +20,12 @@ interface Props {
 
 export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onLadder, onHelp, onSettings }: Props) {
   const [muted, setMuted] = useState(sfx.muted);
+  const [lang, setLangState] = useState<Lang>(getLang());
+  useEffect(() => onLangChange(() => setLangState(getLang())), []);
+  const pickLang = (l: Lang) => {
+    sfx.play("click");
+    setLang(l);
+  };
   const toggleMute = () => {
     sfx.setMuted(!muted);
     music.setMuted(!muted);
@@ -41,9 +47,10 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
         </div>
         <div className="tagline">{t("tagline")}</div>
         <div className="menu">
-          <button className="btn gold big" disabled={!online || connecting || busy || !profile} onClick={click(onFind)}>
+          <button className="btn gold big find" disabled={!online || connecting || busy || !profile} onClick={click(onFind)}>
             {connecting ? t("connecting") : t("start")}
           </button>
+          <div className="live-note"><i />{t("liveNote")}</div>
           <button className="btn" disabled={busy || !profile} onClick={click(onPractice)}>{t("practice")}</button>
           <div className="menu-row">
             <button className="btn" onClick={click(onLadder)}>{t("ranking")}</button>
@@ -53,7 +60,11 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
         <div className="profile">
           {profile && (
             <>
-              <div className="who">{profile.name}</div>
+              <div className="who">
+                <span>{profile.name}</span>
+                <button className="btn tiny" onClick={click(onSettings)}>{t("editName")}</button>
+              </div>
+              {!profile.named && <div className="tag warn">{t("pickName")}</div>}
               <div className="rate">
                 <span className="tier" style={{ color: tierOf(profile.rating).color }}>{tierOf(profile.rating).name}</span> · {t("rankPoints")} <b>{profile.rating}</b>
                 {profile.bestPlace > 0 && <> · {t("bestPlace")} #{profile.bestPlace}</>}
@@ -64,6 +75,10 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
         </div>
       </div>
       <div className="corner-right">
+        <div className="lang-toggle" role="group" aria-label="Language">
+          <button className={`btn small${lang === "ko" ? " on" : ""}`} onClick={() => pickLang("ko")}>한국어</button>
+          <button className={`btn small${lang === "en" ? " on" : ""}`} onClick={() => pickLang("en")}>EN</button>
+        </div>
         <button className="btn small" onClick={click(onSettings)}>{t("settings")}</button>
         <button className="btn small" onClick={toggleMute}>{muted ? t("soundOff") : t("soundOn")}</button>
       </div>
@@ -80,7 +95,6 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
           );
         })}
       </div>
-      <div className="credit">Art: Nine Chronicles · Fonts: Neo둥근모, Black Han Sans</div>
     </div>
   );
 }
