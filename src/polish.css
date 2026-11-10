@@ -1034,3 +1034,274 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- bench vs shop */
+/* The bench is your own shelf (dark wood, recessed slots); the shop is the merchant's counter
+   (red-brown cloth in a gold frame). Each row carries a tab naming it. */
+.bottom {
+  top: 400px;
+}
+
+.bench {
+  padding: 2px;
+  background: #22170e;
+  box-shadow: inset 0 0 0 2px #3a2819, inset 0 -4px 0 rgba(0, 0, 0, 0.4);
+  left: 152px;
+  top: 0;
+}
+
+.seat.bench-seat {
+  background: rgba(8, 5, 3, 0.85);
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.6), inset 0 0 0 1px #2a1c13;
+}
+
+.shop-row {
+  left: 152px;
+  top: 70px;
+  padding: 2px;
+  background: #3a1c16;
+  box-shadow: inset 0 0 0 2px var(--gold-lo), inset 0 2px 0 rgba(255, 216, 74, 0.25), 0 0 0 2px var(--ink);
+}
+
+.row-tag {
+  position: absolute;
+  left: 6px;
+  top: -9px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 14px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.bench-tag {
+  color: var(--paper);
+  background: #3a2819;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.bench-tag b {
+  font-weight: normal;
+  color: var(--gold-hi);
+}
+
+.shop-tag {
+  color: #2a1604;
+  background: var(--gold);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.stage.compact .row-tag {
+  height: 16px;
+  font-size: 13px;
+  line-height: 16px;
+  top: -11px;
+}
+
+/* ---------------------------------------------------------------- damage board */
+.dmg-row {
+  grid-template-columns: 30px 92px 1fr 40px;
+  gap: 6px;
+}
+
+.dmg-row .mvp,
+.dmg-rank {
+  position: static;
+  justify-self: center;
+  text-align: center;
+}
+
+.dmg-rank {
+  font-size: 12px;
+  color: var(--text-lo);
+}
+
+.dmg-row.top .dmg-name {
+  color: var(--gold-hi);
+}
+
+.dmg-board {
+  width: 268px;
+}
+
+/* ---------------------------------------------------------------- info box */
+/* Docked in the empty strip left of the board (over the synergy list), so it never covers units. */
+.focus {
+  left: 6px;
+  top: 52px;
+  width: 192px;
+}
+
+.focus .info {
+  padding: 8px 9px;
+  font-size: 13px;
+  line-height: 18px;
+  background: rgba(16, 10, 6, 0.97);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold-lo);
+}
+
+.focus .info-head {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-bottom: 4px;
+}
+
+.focus .info-head b {
+  width: 100%;
+  font-size: 15px;
+}
+
+.focus .info-line {
+  color: var(--text);
+}
+
+.focus .info-skill {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #3a2819;
+}
+
+.focus .members {
+  gap: 1px 8px;
+  font-size: 12px;
+}
+
+.stage.compact .focus {
+  width: 196px;
+}
+
+.stage.compact .focus .info {
+  font-size: 14px;
+  line-height: 19px;
+}
+
+/* ---------------------------------------------------------------- shop: owned copies and star-ups */
+.card.owned {
+  box-shadow: inset 0 0 0 2px #7cc8ea, 0 0 0 2px var(--ink);
+}
+
+.card.upgrade {
+  box-shadow: inset 0 0 0 2px var(--gold-hi), 0 0 0 2px var(--gold);
+  animation: upgrade-glow 1.1s steps(2) infinite;
+}
+
+@keyframes upgrade-glow {
+  50% { box-shadow: inset 0 0 0 2px #fff6c8, 0 0 0 2px var(--gold-hi), 0 0 10px rgba(255, 216, 74, 0.6); }
+}
+
+.card-own,
+.card-up {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  z-index: 1;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.card-own {
+  color: #10202a;
+  background: var(--ice);
+}
+
+.card-up {
+  color: #2a1604;
+  background: var(--gold-hi);
+  letter-spacing: -1px;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.card-up.s3 {
+  background: #ff9c3f;
+}
+
+/* ---------------------------------------------------------------- loot reveal */
+.loot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.loot-title {
+  padding: 2px 14px;
+  font-family: var(--font-title);
+  font-size: 18px;
+  color: #2a1604;
+  background: var(--gold);
+  box-shadow: 0 0 0 2px var(--ink), inset 0 -3px 0 var(--gold-lo);
+  animation: loot-in 0.3s steps(3) both;
+}
+
+.loot-row {
+  display: flex;
+  gap: 14px;
+}
+
+.loot-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  animation: loot-in 0.35s steps(4) both;
+}
+
+.loot-slot {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(255, 216, 74, 0.35) 0%, rgba(255, 216, 74, 0) 70%), #1c120a;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--gold-lo);
+}
+
+.loot-item.done .loot-slot {
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--gold-hi);
+}
+
+.loot-slot i {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+
+.loot-name {
+  padding: 1px 6px;
+  font-size: 13px;
+  color: var(--gold-hi);
+  background: rgba(10, 6, 4, 0.85);
+  text-shadow: 1px 1px 0 var(--ink);
+  white-space: nowrap;
+}
+
+@keyframes loot-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.6); }
+  60% { opacity: 1; transform: translateY(-4px) scale(1.12); }
+  100% { opacity: 1; transform: none; }
+}
+
+.stage.compact .loot-name {
+  font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card.upgrade,
+  .loot-title,
+  .loot-item {
+    animation: none;
+  }
+}

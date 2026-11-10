@@ -560,27 +560,9 @@ export class FieldView {
     }
   }
 
-  private onKill(victim: number, by: number, now: number): void {
-    const battle = this.battle as Battle;
-    const killer = by >= 0 ? battle.fighters[by] : null;
-    const victimSide = battle.fighters[victim].side;
-    const side: 0 | 1 = killer ? killer.side : victimSide === 0 ? 1 : 0;
-    if (killer) this.kills[by]++;
-    const say = (key: TextKey) => {
-      this.callout = { key, mine: side === this.mySide, until: now + 1400 };
-    };
-    if (!battle.fighters.some((f) => f.alive && f.side === victimSide)) {
-      say("ace");
-      return;
-    }
-    if (!this.firstBlood) {
-      this.firstBlood = true;
-      say("firstBlood");
-    }
-    this.streak = this.streak && this.streak.side === side && now - this.streak.at < 2500 ? { side, count: this.streak.count + 1, at: now } : { side, count: 1, at: now };
-    if (this.streak.count === 2) say("doubleKill");
-    else if (this.streak.count === 3) say("tripleKill");
-    else if (this.streak.count >= 4) say("rampage");
+  // Kills are only counted (for the damage board); no announcer text over the fight.
+  private onKill(_victim: number, by: number, _now: number): void {
+    if (by >= 0) this.kills[by]++;
   }
 
   private drawCallout(now: number): void {

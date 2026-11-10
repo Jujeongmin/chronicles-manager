@@ -384,6 +384,24 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     return Boolean(d && (d.origin === lookTrait || d.cls === lookTrait));
   };
   const owned = new Set(team.map((s) => s.trait));
+  // What buying a shop card would do with the copies already owned (board and bench): three of a kind
+  // at one star merge into the next, so a card that completes a set shows the star it would make.
+  const copies = new Map<string, number[]>();
+  if (me) {
+    for (const q of [...me.board, ...me.bench]) {
+      if (!q) continue;
+      const c = copies.get(q.id) ?? [0, 0, 0, 0];
+      c[q.star]++;
+      copies.set(q.id, c);
+    }
+  }
+  const upgradeOf = (id: string): { have: number; star: number } => {
+    const c = copies.get(id);
+    if (!c) return { have: 0, star: 0 };
+    const have = c[1] + c[2] * 3 + c[3] * 9;
+    if (c[1] < 2) return { have, star: 0 };
+    return { have, star: c[2] >= 2 ? 3 : 2 };
+  };
   const seatClass = (place: Place, extra = "") =>
     `seat${extra}${samePlace(selected, place) || samePlace(dragPlace, place) ? " picked" : carrying ? " target" : ""}${hasTrait(pieceAt(place)?.id) ? " syn" : ""}`;
   const down = (place: Place) => (e: React.PointerEvent) => {
@@ -499,7 +517,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
         </aside>
       )}
 
-      {match.phase === "battle" && team.some((s) => s.level > 0) && (
+      {match.phase === "battle" && !view.finished && team.some((s) => s.level > 0) && (
         <aside className="traits battle-traits">
           {team.filter((s) => s.level > 0).slice(0, 6).map((s) => (
             <div key={s.trait} className={`trait lv${Math.min(3, s.level)}`}>
@@ -574,6 +592,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
           </div>
 
           <div className="bench" data-tut="bench">
+            <span className="row-tag bench-tag">{t("bench")} <b>{me.bench.filter(Boolean).length}/{BENCH_SLOTS}</b></span>
             {me.bench.slice(0, BENCH_SLOTS).map((piece, i) => {
               const place: Place = { zone: "bench", i };
               return (
@@ -589,13 +608,14 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
           </div>
 
           <div className="shop-row" data-tut="shop" data-zone={dragPlace ? "sell" : undefined}>
+            <span className="row-tag shop-tag"><Icon name="coin" size={10} />{t("shopWord")}</span>
             {dragPlace && <div className="sell-hint">{t("dropToSell")}</div>}
             {me.shop.map((id, i) => {
               const def = id ? unitDef(id) : undefined;
               return (
                 <button
                   key={i}
-                  className={`card c${def?.cost ?? 0}${selected?.zone === "shop" && selected.i === i ? " picked" : ""}${def && def.cost > me.gold ? " poor" : ""}${boughtSlot === i ? " bought" : ""}${hasTrait(id) ? " syn" : ""}`}
+                  className={`card c${def?.cost ?? 0}${selected?.zone === "shop" && selected.i === i ? " picked" : ""}${def && def.cost > me.gold ? " poor" : ""}${boughtSlot === i ? " bought" : ""}${hasTrait(id) ? " syn" : ""}${id && upgradeOf(id).star > 0 ? " upgrade" : id && upgradeOf(id).have > 0 ? " owned" : ""}`}
                   disabled={!def}
                   onPointerDown={(e) => { lastPointer.current = e.pointerType; if (id) startDrag({ zone: "shop", i }, id, e); }}
                   onMouseEnter={() => { if (id) setFocus({ kind: "card", id }); }}
@@ -604,6 +624,11 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
                   {def && id && (
                     <>
                       <span className="card-art"><Portrait id={id} width={60} height={48} scale={1} /></span>
+                      {upgradeOf(id).star > 0 ? (
+                        <span className={`card-up s${upgradeOf(id).star}`}>{"★".repeat(upgradeOf(id).star)}</span>
+                      ) : upgradeOf(id).have > 0 ? (
+                        <span className="card-own">{t("ownedWord")}</span>
+                      ) : null}
                       <span className="price"><Icon name="coin" size={10} />{def.cost}</span>
                       <span className="card-traits"><span className={owned.has(def.origin) ? "own" : ""}>{traitName(def.origin)}</span><br /><span className={owned.has(def.cls) ? "own" : ""}>{traitName(def.cls)}</span></span>
                       <FitName className="card-name" text={unitName(id)} width={104} max={13} min={11} />
@@ -647,9 +672,19 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
             <div className={`verdict ${mine.fight.winner === mine.side ? "won" : "lost"}`}>
               {mine.fight.winner === mine.side ? t("victory") : t("defeat")}
               {mine.fight.winner !== mine.side && mine.fight.damage > 0 && <small>-{mine.fight.damage} ♥</small>}
-              {mine.fight.drops.length > 0 && mine.side === 0 && (
-                <span className="drops">{mine.fight.drops.map((d, k) => <i key={k} title={itemName(d)} style={itemIcon(d)} />)}</span>
-              )}
+            </div>
+          )}
+          {view.finished && mine.fight.drops.length > 0 && mine.side === 0 && (
+            <div className="loot">
+              <div className="loot-title">{t("lootWord")}</div>
+              <div className="loot-row">
+                {mine.fight.drops.map((d, k) => (
+                  <div key={k} className={`loot-item${isComponent(d) ? "" : " done"}`} style={{ animationDelay: `${0.15 + k * 0.22}s` }}>
+                    <span className="loot-slot"><i style={itemIcon(d)} /></span>
+                    <span className="loot-name">{itemName(d)}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
           {view.finished && <DamageBoard view={view} />}
@@ -724,9 +759,9 @@ function DamageBoard({ view }: { view: FieldView }) {
     <div className="dmg-board">
       <div className="label">{t("damageDealt")}</div>
       {mine.map((s, i) => (
-        <div key={i} className="dmg-row">
-          {i === 0 && <span className="mvp">{t("mvp")}</span>}
-          <FitName className="dmg-name" text={unitName(s.id)} width={96} max={13} min={9} />
+        <div key={i} className={`dmg-row${i === 0 ? " top" : ""}`}>
+          {i === 0 ? <span className="mvp">{t("mvp")}</span> : <span className="dmg-rank">{i + 1}</span>}
+          <FitName className="dmg-name" text={unitName(s.id)} width={92} max={13} min={10} />
           <span className="dmg-bar"><i style={{ width: `${(s.damage / top) * 100}%` }} /></span>
           <b>{s.damage}</b>
         </div>
