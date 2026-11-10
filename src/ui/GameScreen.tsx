@@ -235,14 +235,14 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
           const id = p.champs[i];
           return (
             <span key={i} className={`coach-slot${id ? " filled" : ""}${turn && i === p.champs.length ? " live" : ""}`}>
-              {id ? <Portrait id={id} width={50} height={46} scale={1} /> : <b>?</b>}
+              {id ? <Portrait id={id} width={50} height={46} scale={1} bust /> : <b>?</b>}
             </span>
           );
         })}
       </div>
       <div className="coach-ban">
         <span>{t("phaseBan")}</span>
-        {p.ban ? <span className="coach-ban-slot"><Portrait id={p.ban} width={22} height={20} scale={1} /></span> : <span className="coach-ban-slot empty" />}
+        {p.ban ? <span className="coach-ban-slot"><Portrait id={p.ban} width={22} height={20} scale={1} bust /></span> : <span className="coach-ban-slot empty" />}
       </div>
       {turn && <div className="coach-turn">{t("pickingNow")}</div>}
       {p.gone && !p.surrendered && !p.bot && <div className="coach-away">{t("awayFor")} {rejoinLeft(p, Date.now())}s</div>}
@@ -444,7 +444,7 @@ function TeamRow({ p, onFocus }: { p: PlayerState; onFocus(f: Focus): void }) {
       <FitName className="team-coach" text={p.name} width={70} max={12} min={10} />
       {p.champs.map((id, i) => (
         <span key={id} className="team-champ" onMouseEnter={() => onFocus({ kind: "unit", id, items: p.gear[i] ?? [] })}>
-          <Portrait id={id} width={40} height={36} scale={1} />
+          <Portrait id={id} width={40} height={36} scale={1} bust />
           <span className="team-gear">{(p.gear[i] ?? []).map((g, k) => <i key={k} style={itemIcon(g)} />)}</span>
         </span>
       ))}

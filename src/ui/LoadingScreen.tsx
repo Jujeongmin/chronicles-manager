@@ -6,12 +6,12 @@ import { DUEL_H, DUEL_W, Duel, PAIRINGS, pairingUrls } from "../game/view/Duel";
 
 // [Korean, English]. Kept here: only the loading screen shows them.
 const TIPS: [string, string][] = [
-  ["같은 유닛 3개를 모으면 별이 오릅니다", "Three copies of a unit merge into a star"],
-  ["근접 유닛은 오른쪽 전열, 원거리 유닛은 뒤쪽에 두세요", "Melee units go in the right (front) column, ranged ones behind"],
-  ["종족·직업이 2·4·6마리 모이면 시너지가 켜집니다", "2, 4 or 6 units of one origin or class switch on a synergy"],
-  ["골드 10마다 이자 1골드, 최대 5골드", "Every 10 gold earns 1 interest, up to 5"],
-  ["몬스터 라운드에서 재료를 얻고, 재료 2개로 아이템을 만듭니다", "Monster rounds drop parts; two parts make an item"],
-  ["마지막까지 살아남은 1명이 승리합니다", "The last player standing wins"],
+  ["감독 2명이 한 팀, 각자 챔피언 2명을 고릅니다", "Two coaches a team, two champions each"],
+  ["팀원과 같은 종족·직업을 고르면 시너지가 켜집니다", "Share an origin or class with your teammate to switch on a synergy"],
+  ["돌격은 집중에, 수비는 돌격에, 집중은 수비에 강합니다", "Assault beats Hunt, Guard beats Assault, Hunt beats Guard"],
+  ["앞줄이 없는 팀은 금방 무너집니다. 추천 표시를 참고하세요", "A team without a front line falls fast: follow the tips"],
+  ["새로고침해도 20초 안에 돌아오면 자리가 그대로입니다", "Refreshed? Come back within 20 seconds and your seat is still yours"],
+  ["3판 2선승, 먼저 두 세트를 이긴 팀이 승리합니다", "Best of three: the first team to win two sets wins"],
 ];
 
 const TAP: [string, string] = ["화면을 터치하세요", "Tap to start"];

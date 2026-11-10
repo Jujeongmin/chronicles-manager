@@ -7,7 +7,8 @@ const MARGIN = 8;
 // The standing body (its measured idle box, not the sheet's widest swing) is centred in the box with
 // MARGIN around it, drawn at `scale` when that fits, else at the largest half step that does, never
 // below 1:1 (smaller would smear the pixels).
-export function Portrait({ id, width, height, scale }: { id: string; width: number; height: number; scale: number }) {
+// `bust`: for a box too small for the whole body, the head and shoulders at 1:1 instead (top-aligned).
+export function Portrait({ id, width, height, scale, bust }: { id: string; width: number; height: number; scale: number; bust?: boolean }) {
   const meta = SPRITES[id];
   if (!meta) return <div style={{ width, height }} />;
   const box = meta.idle ?? { left: meta.ax, right: meta.w - meta.ax, top: meta.top, bottom: 0 };
@@ -17,7 +18,8 @@ export function Portrait({ id, width, height, scale }: { id: string; width: numb
   const k = Math.max(1, Math.floor(fit * 2) / 2);
   // Body box centred; the feet anchor follows from it.
   const footX = Math.round(width / 2 - ((box.right - box.left) / 2) * k);
-  const footY = Math.round(height / 2 + ((box.top - box.bottom) / 2) * k);
+  const tooTall = bodyH * k > height - 4;
+  const footY = bust && tooTall ? Math.round(3 + box.top * k) : Math.round(height / 2 + ((box.top - box.bottom) / 2) * k);
   return (
     <div className="portrait" style={{ width, height }}>
       <div

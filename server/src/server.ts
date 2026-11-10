@@ -51,6 +51,24 @@ async function saveMatch(m: MatchState): Promise<void> {
   await $room.updateRoomState({ match: JSON.stringify(m) }, { returnState: false } as never);
 }
 
+// A copy of a running match, one row per room, for when the room empties (everyone refreshed).
+const SAVED = "savedMatches";
+
+async function keepCopy(m: MatchState): Promise<void> {
+  const rows = await store.findBy(SAVED, "roomId", m.id, 1);
+  const row = { roomId: m.id, match: JSON.stringify(m), at: Date.now() };
+  if (rows[0]) await store.update(SAVED, rows[0].__id, row);
+  else await store.add(SAVED, row);
+}
+
+async function savedCopy(roomId: string): Promise<MatchState | null> {
+  const rows = await store.findBy(SAVED, "roomId", roomId, 1).catch(() => []);
+  const raw = rows[0]?.match;
+  if (typeof raw !== "string") return null;
+  const m = JSON.parse(raw) as MatchState;
+  return m.phase === "over" ? null : m;
+}
+
 function roomLock<T>(roomId: string, fn: () => Promise<T>): Promise<T> {
   return $lock(`room:${roomId}`, fn);
 }
@@ -108,10 +126,17 @@ export class Server {
     const name = await accounts.name(account);
     return roomLock(roomId, async () => {
       const now = Date.now();
-      const m = (await loadMatch(roomId)) ?? newMatch(roomId, randomSeed(), now);
+      const m = (await loadMatch(roomId)) ?? (await savedCopy(roomId)) ?? newMatch(roomId, randomSeed(), now);
       if (!join(m, account, name)) return { ok: false as const, reason: "full" };
       const me = player(m, account);
-      if (me && m.phase !== "lobby" && !rejoin(m, account)) return { ok: false as const, reason: "over" };
+      // Time away is counted first, so someone back after the 20 seconds has already surrendered.
+      if (me && m.phase !== "lobby") {
+        advance(m, now);
+        if (!rejoin(m, account)) {
+          await saveMatch(m);
+          return { ok: false as const, reason: "over" };
+        }
+      }
       advance(m, now);
       await saveMatch(m);
       await store.setUser(account, { activeRoom: roomId, activeAt: now });
@@ -187,6 +212,8 @@ export class Server {
       if (!m) return;
       leave(m, account, Date.now());
       await saveMatch(m);
+      // An emptied room loses its state; keep a copy so a coach who refreshed can come back to it.
+      if (m.phase !== "lobby" && m.phase !== "over") await keepCopy(m);
     });
   }
 
