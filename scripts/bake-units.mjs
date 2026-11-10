@@ -1,0 +1,261 @@
+// Turns Nine Chronicles Spine rigs into small pixel-art sprite sheets.
+//
+//   node scripts/bake-units.mjs [id ...]
+//
+// Each animation frame is drawn large with the real Spine runtime in headless Chrome, box-filtered down,
+// thresholded to hard edges, put on one palette per unit (so colours do not flicker between frames) and
+// given a dark outline. Output: public/assets/units/<id>.png and src/game/data/sprites.json.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import puppeteer from "puppeteer-core";
+import sharp from "sharp";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const BASE = "https://jujeongmin.github.io/nine-chronicles-assets/";
+const SPINE_JS = join(ROOT, "node_modules/@esotericsoftware/spine-webgl/dist/iife/spine-webgl.js");
+const OUT_DIR = join(ROOT, "public/assets/units");
+const META = join(ROOT, "src/game/data/sprites.json");
+const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
+
+const SUPERSAMPLE = 4;
+const PALETTE = 30;
+const COLS = 8;
+const OUTLINE = [24, 18, 32];
+const ANIMS = { Idle: 6, Run: 8, Attack: 8, Casting: 8, Hit: 3, Die: 8 };
+const SAMPLE_FPS = 12;
+
+// Runs inside the page: answers each frame as base64 RGBA at the low resolution.
+async function bakeInPage({ base, cat, id, height, supersample, anims, fps }) {
+  const MASS_PER_HEIGHT = 0.72;
+  const spine = window.spine;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1024;
+  const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
+  const context = new spine.ManagedWebGLRenderingContext(gl);
+  const renderer = new spine.SceneRenderer(canvas, context, true);
+  const dir = `${base}characters/${cat}/${id}.spine/`;
+  const atlasText = await (await fetch(dir + "atlas.txt")).text();
+  const atlas = new spine.TextureAtlas(atlasText);
+  for (const page of atlas.pages) {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.src = dir + page.name;
+    await image.decode();
+    page.setTexture(new spine.GLTexture(context, image));
+  }
+  const skeletonJson = await (await fetch(dir + "skeleton.json")).json();
+  const reader = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas));
+  const data = reader.readSkeletonData(skeletonJson);
+  const skeleton = new spine.Skeleton(data);
+
+  const pose = (name, t) => {
+    const state = new spine.AnimationState(new spine.AnimationStateData(data));
+    skeleton.setToSetupPose();
+    state.setAnimation(0, name, false);
+    state.update(t);
+    state.apply(skeleton);
+    skeleton.updateWorldTransform();
+  };
+  const draw = (size, worldPerPixel, originFromBottom) => {
+    canvas.width = canvas.height = size;
+    gl.viewport(0, 0, size, size);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const span = size * worldPerPixel;
+    renderer.camera.viewportWidth = span;
+    renderer.camera.viewportHeight = span;
+    renderer.camera.zoom = 1;
+    renderer.camera.position.x = 0;
+    renderer.camera.position.y = span / 2 - originFromBottom * worldPerPixel;
+    renderer.camera.update();
+    renderer.begin();
+    renderer.drawSkeleton(skeleton, true);
+    renderer.end();
+    const out = new Uint8Array(size * size * 4);
+    gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    return out;
+  };
+
+  // First pass: how tall the character really is in its idle pose.
+  const probe = 1024;
+  const probeScale = Math.max(data.height || 0, data.width || 0, 200) * 2.4 / probe;
+  pose("Idle", 0);
+  const seen = draw(probe, probeScale, probe / 4);
+  let opaque = 0;
+  for (let p = 3; p < seen.length; p += 4) if (seen[p] > 96) opaque++;
+  // Sized by how much body there is, not by height: a crouching beast and a thin lancer come out alike.
+  const mass = Math.sqrt(Math.max(1, opaque)) * probeScale;
+
+  // The real pass: a cell three heights wide, feet a quarter of the way up.
+  const cell = Math.ceil(height * 3.6);
+  const size = cell * supersample;
+  const worldPerPixel = mass / (height * MASS_PER_HEIGHT * supersample);
+  const origin = Math.floor(cell / 4);
+  const frames = [];
+  const names = Object.keys(anims).filter((n) => data.findAnimation(n));
+  for (const name of names) {
+    const duration = data.findAnimation(name).duration;
+    const count = Math.max(1, Math.min(anims[name], Math.round(duration * fps)));
+    const last = name === "Die" || name === "Attack" || name === "Casting" ? Math.max(1, count - 1) : count;
+    for (let i = 0; i < count; i++) {
+      pose(name, (i / last) * duration);
+      const raw = draw(size, worldPerPixel, origin * supersample);
+      const low = new Uint8Array(cell * cell * 4);
+      for (let y = 0; y < cell; y++) {
+        for (let x = 0; x < cell; x++) {
+          let r = 0, g = 0, b = 0, a = 0;
+          for (let sy = 0; sy < supersample; sy++) {
+            for (let sx = 0; sx < supersample; sx++) {
+              const p = ((y * supersample + sy) * size + x * supersample + sx) * 4;
+              r += raw[p]; g += raw[p + 1]; b += raw[p + 2]; a += raw[p + 3];
+            }
+          }
+          const q = ((cell - 1 - y) * cell + x) * 4; // readPixels is bottom-up
+          const n = supersample * supersample;
+          if (a > 0) {
+            // The buffer is premultiplied: dividing by alpha gives the true colour.
+            low[q] = Math.min(255, (r * 255) / a);
+            low[q + 1] = Math.min(255, (g * 255) / a);
+            low[q + 2] = Math.min(255, (b * 255) / a);
+            low[q + 3] = a / n;
+          }
+        }
+      }
+      let bin = "";
+      for (let k = 0; k < low.length; k += 8192) bin += String.fromCharCode.apply(null, low.subarray(k, k + 8192));
+      frames.push({ anim: name, data: btoa(bin) });
+    }
+  }
+  return { cell, origin, frames, duration: Object.fromEntries(names.map((n) => [n, data.findAnimation(n).duration])) };
+}
+
+function kmeans(pixels, k) {
+  // Evenly spread seeds through the pixels sorted by brightness, so dark and light both get colours.
+  const sorted = [...pixels].sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
+  let centres = Array.from({ length: k }, (_, i) => [...sorted[Math.floor(((i + 0.5) / k) * sorted.length)]]);
+  for (let iter = 0; iter < 10; iter++) {
+    const sum = centres.map(() => [0, 0, 0, 0]);
+    for (const p of pixels) {
+      const c = nearest(centres, p);
+      sum[c][0] += p[0]; sum[c][1] += p[1]; sum[c][2] += p[2]; sum[c][3]++;
+    }
+    centres = centres.map((c, i) => (sum[i][3] ? [sum[i][0] / sum[i][3], sum[i][1] / sum[i][3], sum[i][2] / sum[i][3]] : c));
+  }
+  return centres.map((c) => c.map(Math.round));
+}
+
+function nearest(centres, p) {
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < centres.length; i++) {
+    const c = centres[i];
+    // Weighted towards green: the eye is most sensitive to it.
+    const d = 2 * (c[0] - p[0]) ** 2 + 4 * (c[1] - p[1]) ** 2 + 3 * (c[2] - p[2]) ** 2;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+function saturate([r, g, b]) {
+  const l = 0.3 * r + 0.59 * g + 0.11 * b;
+  const push = (v) => Math.max(0, Math.min(255, l + (v - l) * 1.18));
+  return [push(r), push(g), push(b)];
+}
+
+async function finish(unit, baked) {
+  const { cell, origin } = baked;
+  const frames = baked.frames.map((f) => ({ anim: f.anim, rgba: new Uint8Array(Buffer.from(f.data, "base64")) }));
+
+  const pixels = [];
+  frames.forEach((f, n) => {
+    if (n % 2) return;
+    for (let p = 0; p < f.rgba.length; p += 4) if (f.rgba[p + 3] >= 115) pixels.push(saturate([f.rgba[p], f.rgba[p + 1], f.rgba[p + 2]]));
+  });
+  const stride = Math.max(1, Math.floor(pixels.length / 20000));
+  const palette = kmeans(pixels.filter((_, i) => i % stride === 0), PALETTE);
+
+  // Palette, hard edge, outline.
+  let minX = cell, minY = cell, maxX = 0, maxY = 0;
+  for (const f of frames) {
+    const out = new Uint8Array(cell * cell * 4);
+    const solid = (x, y) => x >= 0 && y >= 0 && x < cell && y < cell && f.rgba[(y * cell + x) * 4 + 3] >= 115;
+    for (let y = 0; y < cell; y++) {
+      for (let x = 0; x < cell; x++) {
+        const p = (y * cell + x) * 4;
+        if (solid(x, y)) {
+          const c = palette[nearest(palette, saturate([f.rgba[p], f.rgba[p + 1], f.rgba[p + 2]]))];
+          out[p] = c[0]; out[p + 1] = c[1]; out[p + 2] = c[2]; out[p + 3] = 255;
+        } else if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) {
+          out[p] = OUTLINE[0]; out[p + 1] = OUTLINE[1]; out[p + 2] = OUTLINE[2]; out[p + 3] = 255;
+        }
+        if (out[p + 3]) { if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; }
+      }
+    }
+    f.out = out;
+  }
+
+  const w = maxX - minX + 1, h = maxY - minY + 1;
+  const rows = Math.ceil(frames.length / COLS);
+  const sheet = new Uint8Array(w * COLS * h * rows * 4);
+  frames.forEach((f, n) => {
+    const ox = (n % COLS) * w, oy = Math.floor(n / COLS) * h;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const from = ((y + minY) * cell + x + minX) * 4, to = ((oy + y) * (w * COLS) + ox + x) * 4;
+        sheet[to] = f.out[from]; sheet[to + 1] = f.out[from + 1]; sheet[to + 2] = f.out[from + 2]; sheet[to + 3] = f.out[from + 3];
+      }
+    }
+  });
+  await sharp(Buffer.from(sheet), { raw: { width: w * COLS, height: h * rows, channels: 4 } })
+    .png({ palette: true, colours: PALETTE + 2, compressionLevel: 9, effort: 10, dither: 0 })
+    .toFile(join(OUT_DIR, `${unit.id}.png`));
+
+  // How far the head of the first idle frame is above the feet, for health bars.
+  let firstRow = cell;
+  const idle = frames.find((f) => f.anim === "Idle");
+  for (let p = 3; p < idle.out.length; p += 4) {
+    if (idle.out[p]) {
+      firstRow = Math.floor(p / 4 / cell);
+      break;
+    }
+  }
+  const anims = {};
+  frames.forEach((f, n) => {
+    anims[f.anim] ??= { start: n, count: 0, duration: baked.duration[f.anim] };
+    anims[f.anim].count++;
+  });
+  return {
+    w, h, cols: COLS,
+    // Where the feet are inside a frame.
+    ax: Math.floor(cell / 2) - minX, ay: cell - origin - minY,
+    top: cell - origin - firstRow,
+    anims,
+  };
+}
+
+const only = process.argv.slice(2);
+const roster = JSON.parse(readFileSync(join(ROOT, "scripts/roster.json"), "utf8"));
+const units = only.length ? roster.filter((u) => only.includes(u.id)) : roster;
+mkdirSync(OUT_DIR, { recursive: true });
+mkdirSync(dirname(META), { recursive: true });
+const meta = existsSync(META) ? JSON.parse(readFileSync(META, "utf8")) : {};
+
+const browser = await puppeteer.launch({
+  executablePath: CHROME, headless: true,
+  args: ["--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader", "--disable-web-security"],
+});
+try {
+  for (const unit of units) {
+    const page = await browser.newPage();
+    page.on("pageerror", (e) => console.error("page error", unit.id, e.message));
+    await page.goto("about:blank");
+    await page.addScriptTag({ content: readFileSync(SPINE_JS, "utf8") });
+    const baked = await page.evaluate(bakeInPage, { base: BASE, cat: unit.cat, id: unit.id, height: unit.h, supersample: SUPERSAMPLE, anims: ANIMS, fps: SAMPLE_FPS });
+    meta[unit.id] = await finish(unit, baked);
+    await page.close();
+    console.log(unit.id, `${meta[unit.id].w}x${meta[unit.id].h}`, Object.entries(meta[unit.id].anims).map(([k, v]) => `${k}:${v.count}`).join(" "));
+  }
+} finally {
+  await browser.close();
+}
+writeFileSync(META, JSON.stringify(meta));

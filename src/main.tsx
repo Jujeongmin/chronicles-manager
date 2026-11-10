@@ -1,9 +1,17 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { App } from './App';
+// First, before anything reaches for storage: @agent8/gameserver touches localStorage while its
+// module is being evaluated. See storageFallback.ts.
+import "./storageFallback";
 
-createRoot(document.getElementById('root') as HTMLElement).render(
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { GameServerProvider } from "@agent8/gameserver";
+import { App } from "./App";
+import "./index.css";
+
+createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
-    <App />
+    <GameServerProvider>
+      <App />
+    </GameServerProvider>
   </StrictMode>,
 );

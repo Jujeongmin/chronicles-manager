@@ -1,0 +1,71 @@
+import fxJson from "../data/fx.json";
+import spritesJson from "../data/sprites.json";
+import { UNITS } from "../rules/units";
+
+export interface SpriteMeta {
+  w: number;
+  h: number;
+  cols: number;
+  ax: number;
+  ay: number;
+  anims: Record<string, { start: number; count: number; duration: number }>;
+}
+
+export interface FxMeta {
+  w: number;
+  h: number;
+  cols: number;
+  count: number;
+  fps: number;
+}
+
+export const SPRITES = spritesJson as Record<string, SpriteMeta>;
+export const FX = fxJson as Record<string, FxMeta>;
+
+export const BACKGROUNDS = ["midgard", "niflheim", "muspelheim", "hall", "title"] as const;
+export type BackgroundName = (typeof BACKGROUNDS)[number];
+
+export function assetUrl(path: string): string {
+  return `${import.meta.env.BASE_URL}assets/${path}`;
+}
+
+export function unitUrl(id: string): string {
+  return assetUrl(`units/${id}.png`);
+}
+
+// One decoded image per file for the whole session, shared by every fighter that shows it.
+const images = new Map<string, HTMLImageElement>();
+
+export function image(url: string): HTMLImageElement | undefined {
+  return images.get(url);
+}
+
+function load(url: string): Promise<void> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      images.set(url, img);
+      resolve();
+    };
+    img.onerror = () => {
+      console.warn("[assets] could not load", url);
+      resolve();
+    };
+    img.src = url;
+  });
+}
+
+export async function preloadAll(onProgress: (done: number, total: number) => void): Promise<void> {
+  const urls = [
+    ...UNITS.map((u) => unitUrl(u.id)),
+    ...Object.keys(FX).map((name) => assetUrl(`fx/${name}.png`)),
+    ...BACKGROUNDS.map((name) => assetUrl(`bg/${name}.png`)),
+  ];
+  let done = 0;
+  await Promise.all(
+    urls.map(async (url) => {
+      await load(url);
+      onProgress(++done, urls.length);
+    }),
+  );
+}

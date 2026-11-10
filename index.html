@@ -1,132 +1,77 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%236ee7dc%22/><text x=%2250%22 y=%2268%22 font-size=%2255%22 text-anchor=%22middle%22 font-family=%22Arial%22 font-weight=%22bold%22 fill=%22%230b0d14%22>in</text></svg>" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>3D Character Quarterview</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0806" />
+    <title>Valhalla Draft</title>
     <style>
+      /* The layout the game needs even before (or without) src/index.css: a fixed 16:9 stage. */
       html,
       body {
         margin: 0;
         padding: 0;
         height: 100%;
+        background: #000;
+        color: #efe0bd;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
         overflow: hidden;
-        font-family: Arial, sans-serif;
       }
-      canvas {
-        display: block;
-        width: 100%;
-        height: 100%;
+      #root {
+        position: relative;
+        width: min(100vw, calc(100vh * 16 / 9));
+        height: min(100vh, calc(100vw * 9 / 16));
+        overflow: hidden;
       }
-      .loading-container {
-        position: fixed;
+      /* Shown until React mounts, so the embed never shows an empty rectangle while the bundle loads. */
+      .boot {
+        position: absolute;
         inset: 0;
-        z-index: 50;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        background: black;
-        color: white;
+        gap: 10px;
+        background: #0b0806;
+        font-family: monospace;
       }
-      .loading-title {
-        font-size: 1.5rem;
-        font-weight: bold;
-        margin-bottom: 1rem;
-      }
-      .spinner {
-        width: 30px;
-        height: 30px;
-        border: 3px solid rgba(255, 255, 255, 0.3);
-        border-radius: 50%;
-        border-top-color: white;
-        animation: spin 1s ease-in-out infinite;
-      }
-      .action-buttons {
-        position: fixed;
-        bottom: 2rem;
-        right: 2rem;
-        z-index: 1001;
-      }
-      .round-btn {
-        border: none;
-        border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.3);
-        color: white;
-        font-weight: bold;
-        font-size: 0.75rem;
-        cursor: pointer;
-        transition: transform 0.1s;
-        user-select: none;
-        -webkit-user-select: none;
-      }
-      .round-btn:active {
-        transform: scale(0.9);
-      }
-      .round-btn.attack {
-        width: 80px;
-        height: 80px;
-      }
-      .round-btn.jump {
-        position: absolute;
-        left: -3rem;
-        top: -3rem;
-        width: 56px;
-        height: 56px;
-      }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      .progress-track {
-        width: 256px;
-        height: 8px;
-        background: #374151;
-        border-radius: 9999px;
-        overflow: hidden;
-      }
-      .progress-fill {
-        width: 0%;
-        height: 100%;
-        background: #3b82f6;
-        transition: width 0.3s;
-      }
-      .progress-text {
-        margin-top: 0.5rem;
-        font-size: 0.9rem;
-      }
-      #root {
-        display: contents;
+      .boot-title {
+        font-size: 22px;
+        letter-spacing: 0.14em;
       }
     </style>
+    <script>
+      // Verse8 embeds the game in an iframe and asks it how big it is (REQUEST_GAME_SIZE).
+      // Without an answer the shell cannot size the frame.
+      (function () {
+        var lastWidth = -1;
+        var lastHeight = -1;
+        function reportGameSize(force) {
+          var height = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+          var width = Math.max(document.body.scrollWidth, document.documentElement.scrollWidth);
+          if (force !== true && width === lastWidth && height === lastHeight) return;
+          lastWidth = width;
+          lastHeight = height;
+          window.parent.postMessage({ type: "GAME_SIZE_RESPONSE", height: height, width: width }, "*");
+        }
+        window.addEventListener("load", function () { reportGameSize(true); });
+        window.addEventListener("resize", function () { reportGameSize(false); });
+        window.addEventListener("message", function (event) {
+          if (event.data && event.data.type === "REQUEST_GAME_SIZE") reportGameSize(true);
+        });
+      })();
+    </script>
   </head>
   <body>
-    <div class="loading-container" id="loading">
-      <h2 class="loading-title">Loading</h2>
-      <div class="progress-track"><div class="progress-fill" id="progress"></div></div>
-      <div class="progress-text" id="progress-text">0%</div>
+    <div id="root">
+      <div class="boot">
+        <div class="boot-title">VALHALLA DRAFT</div>
+      </div>
     </div>
-    <div id="root"></div>
-    <div class="action-buttons">
-      <button type="button" id="btn-attack" class="round-btn attack">ATTACK</button>
-      <button type="button" id="btn-jump" class="round-btn jump">JUMP</button>
-    </div>
-    <script>
-      // agent8 embed harness: report the game size to a hosting iframe parent.
-      function postGameSize() {
-        window.parent.postMessage(
-          { type: 'GAME_SIZE_RESPONSE', width: document.body.scrollWidth, height: document.body.scrollHeight },
-          '*',
-        );
-      }
-      window.addEventListener('load', postGameSize);
-      window.addEventListener('resize', postGameSize);
-      window.addEventListener('message', (e) => {
-        if (e.data && e.data.type === 'REQUEST_GAME_SIZE') postGameSize();
-      });
-    </script>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

@@ -1,15 +1,20 @@
-import react from '@vitejs/plugin-react';
-import { incantoLibrary, incantoScenes } from 'incanto/vite';
-import { defineConfig } from 'vite';
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+import { cssCacheBust } from "./vite-plugins/cssCacheBust";
 
 export default defineConfig({
-  base: './',
-  // react(): the app entry is React — src/main.tsx mounts <App />, and App.tsx
-  //   owns the canvas the engine draws into.
-  // Dev-server only, and both are why the editor is useful here:
-  // - incantoScenes(): validates every *.scene.json the moment you save it,
-  //   AND serves this project's scenes, so the editor (☰ debug ▸ edit this
-  //   scene ▸ scenes) can open, create and save any scene in the project.
-  // - incantoLibrary(): the agent8 asset catalog behind the 📚 buttons.
-  plugins: [react(), incantoScenes(), incantoLibrary()],
+  // cssCacheBust: the Verse8 editor container caches .css for 4 hours; see the plugin.
+  plugins: [react(), cssCacheBust()],
+  // Verse8 serves the game from a sub-path; root-absolute URLs 404 there.
+  base: "./",
+  // Two React copies (SDK peer dep) cause "Invalid hook call"; pin one.
+  resolve: { dedupe: ["react", "react-dom"] },
+  optimizeDeps: {
+    include: ["@agent8/gameserver", "react", "react-dom", "react/jsx-runtime"],
+  },
+  server: {
+    port: Number(process.env.PORT) || 5188,
+    watch: { ignored: ["**/.git/**", "**/node_modules/**", "**/public/assets/**", "**/dist/**"] },
+  },
+  build: { outDir: "dist", reportCompressedSize: false, chunkSizeWarningLimit: 5000 },
 });
