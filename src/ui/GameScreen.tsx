@@ -324,7 +324,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
                 <span className="champ-art"><Portrait id={u.id} width={78} height={60} scale={1} /></span>
                 <span className="champ-name">{unitName(u.id)}</span>
                 <span className="champ-role"><Emblem trait={u.cls} size={11} />{traitName(u.cls)}</span>
-                <span className="champ-origin" title={traitName(u.origin)}><Emblem trait={u.origin} size={11} /></span>
+                <span className="champ-origin"><Emblem trait={u.origin} size={11} /></span>
                 {tip && <span className={`champ-tip${isBan ? " ban" : ""}`}>{t("recommend")}</span>}
                 {isBanned && <span className="champ-x">{t("bannedWord")}</span>}
                 {isTaken && <span className="champ-x taken">{t("takenWord")}</span>}
@@ -366,6 +366,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
 
 function PlanBoard({ match, me, onSend, onFocus }: { match: MatchState; me: PlayerState; onSend(a: Action): void; onFocus(f: Focus): void }) {
   const [pick, setPick] = useState<number | null>(null);
+  const [hoverTactic, setHoverTactic] = useState<Tactic | null>(null);
   useEffect(() => setPick(null), [match.round]);
   const us = teamOf(match, me.team);
   const mate = us.find((p) => p.id !== me.id);
@@ -390,7 +391,7 @@ function PlanBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Play
                 <span className="plan-art"><Portrait id={id} width={92} height={80} scale={1.5} /></span>
                 <span className="plan-name">{unitName(id)}</span>
                 <span className="plan-gear">
-                  {Array.from({ length: MAX_ITEMS }, (_, k) => <i key={k} className={gear[k] ? "has" : ""} style={gear[k] ? itemIcon(gear[k]) : undefined} title={gear[k] ? itemName(gear[k]) : ""} />)}
+                  {Array.from({ length: MAX_ITEMS }, (_, k) => <i key={k} className={gear[k] ? "has" : ""} style={gear[k] ? itemIcon(gear[k]) : undefined} onMouseEnter={(e) => { if (gear[k]) { e.stopPropagation(); onFocus({ kind: "item", id: gear[k] }); } }} />)}
                 </span>
                 {pick !== null && !full && <span className="plan-equip">{t("equipTo")}</span>}
               </button>
@@ -401,12 +402,15 @@ function PlanBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Play
           <div className="plan-sub">{t("tacticTitle")}</div>
           <div className="tactic-row">
             {TACTICS.map((tc) => (
-              <button key={tc} className={`tactic t-${tc}${me.tactic === tc ? " on" : ""}`} onClick={() => { onSend({ t: "tactic", id: tc }); sfx.play("click"); }} title={t(`tacticText_${tc}` as never)}>
+              <button key={tc} className={`tactic t-${tc}${me.tactic === tc ? " on" : ""}`} onClick={() => { onSend({ t: "tactic", id: tc }); sfx.play("click"); }} onMouseEnter={() => setHoverTactic(tc)} onMouseLeave={() => setHoverTactic(null)}>
                 <b>{t(`tactic_${tc}` as never)}</b>
               </button>
             ))}
           </div>
-          <div className="tactic-note">{t(`tacticText_${me.tactic}` as never)}</div>
+          <div className={`tactic-note${hoverTactic && hoverTactic !== me.tactic ? " preview" : ""}`}>
+            {hoverTactic && hoverTactic !== me.tactic && <b>{t(`tactic_${hoverTactic}` as never)}: </b>}
+            {t(`tacticText_${hoverTactic ?? me.tactic}` as never)}
+          </div>
         </div>
         <div className="plan-supply">
           <div className="plan-sub">{me.offer.length ? t("supply") : t("supplyDone")}</div>

@@ -1337,3 +1337,56 @@
 
 .stage.compact .end-champ > span:last-child { font-size: 13px; line-height: 15px; }
 .stage.compact .end-name { font-size: 15px; }
+
+.tactic-note.preview {
+  color: var(--gold-hi);
+}
+
+.tactic-note b {
+  font-weight: normal;
+}
+
+/* Role strip: a size the pixel font stays crisp at. */
+.champ-role {
+  gap: 3px;
+  padding: 1px 5px;
+  font-size: 12px;
+  line-height: 14px;
+}
+
+.champ-role .emblem {
+  width: 10px;
+  height: 10px;
+}
+
+.stage.compact .champ-role {
+  font-size: 13px;
+  line-height: 15px;
+}
+
+/* Versus bar: the team name, then each coach's order as a solid tag (no outline shadow on the tag text). */
+.versus .me,
+.versus .them {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tactic-tag {
+  margin: 0;
+  padding: 1px 6px;
+  font-size: 13px;
+  line-height: 16px;
+  text-shadow: none;
+  vertical-align: middle;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.stage.compact .tactic-tag {
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.stage.compact .versus {
+  font-size: 18px;
+}

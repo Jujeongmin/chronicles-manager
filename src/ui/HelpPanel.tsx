@@ -235,7 +235,7 @@ function TraitsTab({ onPick }: { onPick(trait: Trait): void }) {
                 <div className="hp-effect">{traitEffect(trait)}</div>
                 <div className="hp-members">
                   {members.map((u) => (
-                    <button key={u.id} className={`hp-member c${u.cost}`} onClick={() => onPick(trait)} title={unitName(u.id)}>
+                    <button key={u.id} className={`hp-member c${u.cost}`} onClick={() => onPick(trait)} aria-label={unitName(u.id)}>
                       <Portrait id={u.id} width={40} height={40} scale={1} />
                       <span>{u.cost}</span>
                     </button>
