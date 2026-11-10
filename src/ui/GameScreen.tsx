@@ -124,6 +124,15 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [battleKey, view, client]);
 
+  // The set's result: a fanfare or a groan once the replay has played out.
+  const finished = match.phase === "battle" && view.finished;
+  useEffect(() => {
+    if (!finished) return;
+    const f = matchRef.current.fights[matchRef.current.fights.length - 1];
+    if (f) sfx.play(f.winner === myTeam ? "win" : "lose");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished, battleKey]);
+
   const left = Math.max(0, Math.ceil((match.endsAt - now) / 1000));
   const total = phaseTotal(match);
   const fight = match.fights[match.fights.length - 1];
@@ -272,7 +281,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
   const confirm = () => {
     if (!chosen || !canAct || gone.has(chosen)) return;
     onSend(isBan ? { t: "ban", id: chosen } : { t: "pick", id: chosen });
-    sfx.play("buy");
+    sfx.play(isBan ? "cast" : "buy");
     setChosen(null);
   };
   const ourTraits = traits(us.flatMap((p) => p.champs).map((id) => ({ id, star: 1 })));

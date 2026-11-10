@@ -213,7 +213,7 @@ export class Server {
       leave(m, account, Date.now());
       await saveMatch(m);
       // An emptied room loses its state; keep a copy so a coach who refreshed can come back to it.
-      if (m.phase !== "lobby" && m.phase !== "over") await keepCopy(m);
+      if (m.phase !== "lobby" && m.phase !== "over") await keepCopy(m).catch(() => undefined);
     });
   }
 

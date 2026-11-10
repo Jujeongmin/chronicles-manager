@@ -225,7 +225,20 @@ export function App() {
       async (answer) => {
         if (!answer?.roomId) return;
         try {
-          enter(await OnlineMatch.connect(remote, joinRoom, leaveRoom, account, answer.roomId));
+          const back = await OnlineMatch.connect(remote, joinRoom, leaveRoom, account, answer.roomId);
+          // Only a match under way is worth going back to; a lobby is left again.
+          const state = await new Promise<MatchState | null>((resolve) => {
+            const off = back.subscribe((m) => {
+              off();
+              resolve(m);
+            });
+            window.setTimeout(() => resolve(null), 3000);
+          });
+          if (!state || state.phase === "lobby" || state.phase === "over") {
+            await back.quit();
+            return;
+          }
+          enter(back);
           showToast(t("resumed"));
         } catch {
           // The match is over or was given up: stay on the title.
@@ -258,6 +271,16 @@ export function App() {
     await backToTitle();
   };
 
+  // A lobby that should have started long ago (its room stopped answering): back to the title.
+  useEffect(() => {
+    if (!client || !match || match.phase !== "lobby" || client.offline) return;
+    if (now > match.endsAt + 12_000) {
+      showToast(errorText("server"));
+      void quit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now]);
+
   const me = client ? client.me : "";
   const screen = !client || !match ? "title" : match.phase === "lobby" ? "lobby" : match.phase === "over" ? "end" : "game";
 
@@ -266,7 +289,7 @@ export function App() {
   const track: Track =
     screen === "title" ? "bgm_title"
     : screen === "end" ? (meIn?.place === 1 ? "bgm_pvp_win" : "bgm_pvp_lose")
-    : screen === "game" && match?.phase === "battle" ? (match.round <= 8 ? "bgm_stage_green" : match.round <= 16 ? "bgm_jotunheim_01" : "bgm_muspelheim_01")
+    : screen === "game" && match?.phase === "battle" ? (match.round <= 1 ? "bgm_stage_green" : match.round === 2 ? "bgm_jotunheim_01" : "bgm_muspelheim_01")
     : "bgm_shop";
   useEffect(() => {
     music.play(track);
