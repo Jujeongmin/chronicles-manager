@@ -77,8 +77,13 @@ export function image(url: string): HTMLImageElement | undefined {
   return images.get(url);
 }
 
+// One request per file, however many callers ask for it (the loading cinematic asks first).
+const loading = new Map<string, Promise<void>>();
+
 function load(url: string): Promise<void> {
-  return new Promise((resolve) => {
+  let pending = loading.get(url);
+  if (pending) return pending;
+  pending = new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       images.set(url, img);
@@ -90,6 +95,12 @@ function load(url: string): Promise<void> {
     };
     img.src = url;
   });
+  loading.set(url, pending);
+  return pending;
+}
+
+export function preload(urls: string[]): Promise<void> {
+  return Promise.all(urls.map(load)).then(() => undefined);
 }
 
 export async function preloadAll(onProgress: (done: number, total: number) => void): Promise<void> {

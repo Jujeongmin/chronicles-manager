@@ -5,7 +5,8 @@ import { sfx } from "./game/audio/sfx";
 import { errorText, onLangChange } from "./game/i18n";
 import { player, type MatchState } from "./game/rules/match";
 import type { LadderRow, MatchResult, Profile } from "./game/rules/service";
-import { preloadAll } from "./game/view/assets";
+import { preload, preloadAll } from "./game/view/assets";
+import { PAIRINGS, pairingUrls } from "./game/view/Duel";
 import { FieldView, VIEW_H, VIEW_W } from "./game/view/FieldView";
 import { LocalMatch, OfflineAccounts, OnlineAccounts, OnlineMatch, errorCode, type AccountsApi, type MatchClient, type RemoteServer } from "./net/client";
 import { GameScreen } from "./ui/GameScreen";
@@ -15,7 +16,7 @@ import { TitleScreen } from "./ui/TitleScreen";
 import { Tutorial } from "./ui/Tutorial";
 
 const STAGE_W = 960;
-const MIN_LOADING_MS = 2400;
+const MIN_LOADING_MS = 1200;
 const VERSE_AVAILABLE = Boolean(import.meta.env.VITE_AGENT8_VERSE);
 const FORCE_OFFLINE = new URLSearchParams(window.location.search).has("offline");
 const TUTORIAL_KEY = "abc-tutorial-done";
@@ -44,6 +45,7 @@ export function App() {
   const [scale, setScale] = useState(1);
   const [loaded, setLoaded] = useState(0);
   const [ready, setReady] = useState(false);
+  const [started, setStarted] = useState(false);
   const [loadingGone, setLoadingGone] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [top, setTop] = useState<LadderRow[]>([]);
@@ -77,16 +79,15 @@ export function App() {
     let live = true;
     const shown = new Promise((resolve) => window.setTimeout(resolve, MIN_LOADING_MS));
     void Promise.all([
-      preloadAll((done, total) => {
-        if (live) setLoaded(Math.floor((done / total) * 100));
-      }),
+      // The loading cinematic's first duel goes first, so it starts before the rest crowds the network.
+      preload(pairingUrls(PAIRINGS[0])).then(() =>
+        preloadAll((done, total) => {
+          if (live) setLoaded(Math.floor((done / total) * 100));
+        }),
+      ),
       shown,
     ]).then(() => {
-      if (!live) return;
-      setReady(true);
-      window.setTimeout(() => {
-        if (live) setLoadingGone(true);
-      }, 500);
+      if (live) setReady(true);
     });
     return () => {
       live = false;
@@ -310,7 +311,19 @@ export function App() {
           onClose={() => setPanel(null)}
         />
       )}
-      {!loadingGone && <LoadingScreen progress={loaded} leaving={ready} />}
+      {!loadingGone && (
+        <LoadingScreen
+          progress={loaded}
+          ready={ready}
+          leaving={started}
+          onStart={() => {
+            if (started) return;
+            setStarted(true);
+            sfx.play("click");
+            window.setTimeout(() => setLoadingGone(true), 500);
+          }}
+        />
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

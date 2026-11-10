@@ -1,0 +1,70 @@
+/* Loading cinematic: the pixel duel canvas over the key art, and the tap-to-start prompt. */
+.duel-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+
+.cine.duel .duel-canvas {
+  opacity: 1;
+}
+
+.cine.duel img {
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+
+/* Its pulse animates opacity, so it has to be switched off, not faded. */
+.cine.duel .cine-flash {
+  display: none;
+}
+
+.loading.can-start {
+  cursor: pointer;
+}
+
+.tap {
+  min-height: 44px;
+  padding: 10px 24px;
+  font-size: 18px;
+  color: var(--gold-hi);
+  text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink);
+  animation: tap-pulse 1.2s steps(2) infinite;
+}
+
+@keyframes tap-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tap {
+    animation: none;
+  }
+}
+
+/* The fighters stand low in the frame: the tip and prompt live in the bottom letterbox, clear of their feet. */
+.loading .letterbox {
+  height: 64px;
+}
+
+.loading .loading-foot {
+  bottom: 6px;
+  gap: 4px;
+}
+
+.loading-foot .tap {
+  min-height: 36px;
+  padding: 6px 24px;
+}
+
+/* The match screen's `.bottom` panel rule would otherwise pull this bar up the screen. */
+.loading .letterbox.bottom {
+  top: auto;
+  bottom: 0;
+}
