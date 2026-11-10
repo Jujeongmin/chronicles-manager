@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { getLang, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
 import { MAX_ITEMS } from "../game/rules/items";
-import { BAN_MS, CHAMP_BOOST, CHAMP_TUNE, ITEM_OFFER, isChampion, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, rankDelta } from "../game/rules/match";
+import { BAN_MS, CHAMP_BOOST, CHAMP_TUNE, ITEM_OFFER, isChampion, PICK_MS, PICK_ORDER, PLAN_MS, rankDelta } from "../game/rules/match";
 import { CLASSES, MELEE_REACH, ORIGINS, TRAIT_STEPS, UNITS, type Cost, type Trait, type UnitDef } from "../game/rules/units";
 import { itemIcon } from "../game/view/assets";
 import { Icon, Price } from "./Icons";
@@ -37,6 +37,8 @@ const L = {
   winWord: ["승리", "Win"],
   loseWord: ["패배", "Loss"],
   surrender: ["항복한 감독은 팀 결과와 관계없이 패배로 기록됩니다", "A coach who surrenders takes a loss whatever the team does"],
+  leaveTitle: ["재접속과 항복", "Refresh and surrender"],
+  rejoinText: ["새로고침해도 20초 안에 돌아오면 자리가 그대로예요. 그동안은 봇이 대신 지휘해요", "Refreshed? Back within 20 seconds and your seat is yours; a bot coaches meanwhile"],
   orderTitle: ["픽 순서", "Pick order"],
   orderSub: ["블루1 → 레드1 → 레드2 → 블루2, 두 바퀴. 차례마다", "Blue 1, Red 1, Red 2, Blue 2, twice round. Each turn"],
   seconds: ["초", "s"],
@@ -150,11 +152,9 @@ function RulesTab() {
           </div>
         </div>
         <div className="hp-box">
-          <b>{l("fight")}</b>
+          <b>{l("leaveTitle")}</b>
+          <div className="hp-sub">{l("rejoinText")}</div>
           <div className="hp-sub">{l("surrender")}</div>
-          <div className="hp-chips">
-            {Array.from({ length: SETS_TO_WIN * 2 - 1 }, (_, i) => <span key={i}>{i + 1}{getLang() === "ko" ? "세트" : " set"}</span>)}
-          </div>
         </div>
       </div>
     </div>
