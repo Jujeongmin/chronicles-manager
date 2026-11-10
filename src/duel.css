@@ -1523,3 +1523,113 @@
 .tut-box.docked {
   animation: none;
 }
+
+/* The middle column may shrink below its content's natural width, so the side columns stay on screen. */
+.draft-board {
+  grid-template-columns: 150px minmax(0, 1fr) 150px;
+}
+
+.draft-center,
+.champ-grid {
+  min-width: 0;
+}
+
+.champ-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.champ {
+  min-width: 0;
+}
+
+/* Long names (three words) at a smaller size so they stay on two lines. */
+.champ-name.long {
+  font-size: 10px;
+  line-height: 12px;
+  letter-spacing: -0.02em;
+}
+
+.stage.compact .champ-name.long {
+  font-size: 11px;
+  line-height: 13px;
+}
+
+/* Champion names: two lines at most, always. */
+.champ {
+  height: 116px;
+}
+
+.champ-name {
+  height: 30px;
+  font-size: 11px;
+  line-height: 14px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-align: center;
+  padding-top: 1px;
+}
+
+.champ-name.long {
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.stage.compact .champ {
+  height: 120px;
+}
+
+.stage.compact .champ-name {
+  height: 32px;
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.stage.compact .champ-name.long {
+  font-size: 11px;
+}
+
+/* Three rows of seven fit without scrolling. */
+.champ {
+  height: 104px;
+  padding: 3px 3px 4px;
+  gap: 2px;
+}
+
+.champ-art {
+  height: 50px;
+}
+
+.champ-name {
+  height: 28px;
+  line-height: 13px;
+  padding-top: 1px;
+}
+
+.champ-name.long {
+  line-height: 13px;
+}
+
+.stage.compact .champ {
+  height: 106px;
+}
+
+.stage.compact .champ-name {
+  height: 30px;
+  line-height: 14px;
+}
+
+.champ-art {
+  overflow: hidden;
+}
+
+/* Supply item names: up to two lines instead of an ellipsis. */
+.supply span {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: keep-all;
+  text-overflow: clip;
+}

@@ -323,7 +323,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
                 onMouseEnter={() => onFocus({ kind: "unit", id: u.id, items: [] })}
               >
                 <span className="champ-art"><Portrait id={u.id} width={78} height={60} scale={1} /></span>
-                <span className="champ-name">{unitName(u.id)}</span>
+                <span className={`champ-name${unitName(u.id).length > 7 ? " long" : ""}`}>{unitName(u.id)}</span>
                 <span className="champ-role"><Emblem trait={u.cls} size={11} />{traitName(u.cls)}</span>
                 <span className="champ-origin"><Emblem trait={u.origin} size={11} /></span>
                 {tip && <span className={`champ-tip${isBan ? " ban" : ""}`}>{t("recommend")}</span>}
