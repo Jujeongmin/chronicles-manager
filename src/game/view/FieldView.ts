@@ -1,5 +1,5 @@
 import { sfx } from "../audio/sfx";
-import { t, type TextKey } from "../i18n";
+import { t, unitName, type TextKey } from "../i18n";
 import { Battle, BOARD_COLS, BOARD_SLOTS, OVERTIME_TICK, TICKS_PER_SECOND, type BattleEvent, type Fighter, type Piece, type Team } from "../rules/battle";
 import { FX, SPRITES, assetUrl, backgroundUrl, image, unitUrl, type BackgroundName, type SpriteMeta } from "./assets";
 
@@ -33,6 +33,7 @@ export function itemColor(id: string): string {
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 const END_PAUSE_MS = 1300;
+const CUTIN_MS = 950;
 
 // Per backdrop: ground shadow colour, a light wash laid over the units so they sit in that light, and
 // the floating motes of the place.
@@ -154,6 +155,9 @@ export class FieldView {
   private kills: number[] = [];
   // Caster-style call-outs: first blood, multi-kills, a side wiped out.
   private callout: { key: TextKey; mine: boolean; until: number } | null = null;
+  // Skill cut-ins: each champion's first skill of a fight slides past in a band at the bottom.
+  private cutins: { u: number; start: number }[] = [];
+  private castSeen = new Set<number>();
   private firstBlood = false;
   // Board slots that just merged, glowing for a moment.
   private flashes: { slot: number; until: number }[] = [];
@@ -335,6 +339,8 @@ export class FieldView {
     }));
     this.hitStopUntil = 0;
     this.hitStopSpent = 0;
+    this.cutins = [];
+    this.castSeen = new Set();
     this.drawOrder = this.visuals.slice();
   }
 
@@ -466,6 +472,12 @@ export class FieldView {
         this.play(v, "Casting", 620, now);
         this.addFx("buff", v.f.x, v.f.y - 12, now);
         sfx.play("cast");
+        if (!this.castSeen.has(e.u)) {
+          this.castSeen.add(e.u);
+          // One band per side at a time: a second one waits until the first has slid out.
+          const busy = this.cutins.filter((c) => this.visuals[c.u].f.side === v.f.side && now - c.start < CUTIN_MS).length;
+          this.cutins.push({ u: e.u, start: now + busy * (CUTIN_MS - 150) });
+        }
         break;
       }
       case "hit": {
@@ -623,6 +635,62 @@ export class FieldView {
     if (by >= 0) this.kills[by]++;
   }
 
+  private drawCutins(now: number): void {
+    const { ctx } = this;
+    const bandH = 34;
+    const bandW = 196;
+    const top = VIEW_H - bandH - 12;
+    this.cutins = this.cutins.filter((c) => now - c.start < CUTIN_MS);
+    for (const c of this.cutins) {
+      const age = now - c.start;
+      if (age < 0) continue;
+      const v = this.visuals[c.u];
+      const mine = v.f.side === this.mySide;
+      // Slide in (150ms), hold, slide out (150ms), stepped like the sprites.
+      const inK = Math.min(1, age / 150);
+      const outK = Math.min(1, Math.max(0, (CUTIN_MS - age) / 150));
+      const k = Math.round(Math.min(inK, outK) * 6) / 6;
+      const x = mine ? Math.round(-bandW + k * (bandW + 8)) : Math.round(VIEW_W - k * (bandW + 8));
+      // The band: dark plate, team-coloured edge and stripes.
+      ctx.fillStyle = "rgba(10, 6, 4, 0.88)";
+      ctx.fillRect(x, top, bandW, bandH);
+      ctx.fillStyle = mine ? "#5aa8ff" : "#ff6a5a";
+      ctx.fillRect(x, top, bandW, 2);
+      ctx.fillRect(x, top + bandH - 2, bandW, 2);
+      ctx.fillRect(mine ? x + bandW - 3 : x, top, 3, bandH);
+      ctx.fillStyle = mine ? "rgba(90, 168, 255, 0.18)" : "rgba(255, 106, 90, 0.18)";
+      for (let i = 0; i < 4; i++) ctx.fillRect(x + (mine ? bandW - 22 - i * 9 : 10 + i * 9), top + 2, 4, bandH - 4);
+      // Head and shoulders of the champion, clipped to the band.
+      const img = this.sheetFor(v.f.def.id, v.f.side);
+      if (img && v.meta) {
+        const clip = v.meta.anims.Casting ?? v.meta.anims.Idle;
+        const frame = clip.start + Math.min(clip.count - 1, Math.floor((age / CUTIN_MS) * clip.count));
+        const px = mine ? x + 26 : x + bandW - 26;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 2, top + 2, bandW - 4, bandH - 4);
+        ctx.clip();
+        this.drawFrame(img, v.meta, frame, px, top + bandH + Math.round(v.meta.top * 0.45), mine);
+        ctx.restore();
+      }
+      // Champion name and skill name.
+      const name = unitName(v.f.def.id);
+      const skill = t(`skill_${v.f.def.skill.kind}` as TextKey);
+      ctx.textBaseline = "top";
+      ctx.textAlign = mine ? "left" : "right";
+      const tx = mine ? x + 52 : x + bandW - 52;
+      ctx.font = `13px "Black Han Sans", sans-serif`;
+      ctx.fillStyle = "#120c08";
+      ctx.fillText(skill, tx + 1, top + 5 + 1);
+      ctx.fillStyle = "#ffe08a";
+      ctx.fillText(skill, tx, top + 5);
+      ctx.font = `10px "Neo둥근모", "NeoDunggeunmo", monospace`;
+      ctx.fillStyle = "#efe0bd";
+      ctx.fillText(name, tx, top + 21);
+    }
+    ctx.textAlign = "left";
+  }
+
   private drawCallout(now: number): void {
     const c = this.callout;
     if (!c || now > c.until) return;
@@ -743,6 +811,7 @@ export class FieldView {
     this.drawFx(now);
     this.drawNumbers(now);
     this.drawCallout(now);
+    this.drawCutins(now);
     if (battle.tick >= OVERTIME_TICK && !battle.over) {
       ctx.fillStyle = `rgba(180,30,20,${0.1 + 0.05 * Math.sin(now * 0.008)})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
