@@ -350,7 +350,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
             <span className="dc-who dim">
               {canAct && tips.length > 0 ? (
                 <span className="dc-tips">
-                  {t("recommend")}: {tips.map((x) => <button key={x.id} className="dc-tip-btn" onClick={() => { setChosen(x.id); onFocus({ kind: "unit", id: x.id, items: [] }); }}>{unitName(x.id)} <em>{t(`reason_${x.reason}` as never)}</em></button>)}
+                  {t(isBan ? "recommendBan" : "recommendPick")}: {tips.map((x) => <button key={x.id} className="dc-tip-btn" onClick={() => { setChosen(x.id); onFocus({ kind: "unit", id: x.id, items: [] }); }}>{unitName(x.id)} <em>{t(`reason_${x.reason}` as never)}</em></button>)}
                 </span>
               ) : canAct ? (isBan ? t("yourBan") : t("yourPick")) : ""}
             </span>

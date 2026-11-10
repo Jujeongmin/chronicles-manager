@@ -148,6 +148,8 @@ const TEXT = {
   resumed: ["진행 중이던 경기로 돌아왔습니다", "Back in your match"],
   awayFor: ["재접속 대기", "Reconnecting"],
   recommend: ["추천", "Tip"],
+  recommendBan: ["추천 밴", "Ban tip"],
+  recommendPick: ["추천 픽", "Pick tip"],
   reason_synergy: ["팀 시너지", "Team synergy"],
   reason_front: ["앞줄 필요", "Needs a front line"],
   reason_damage: ["딜러 필요", "Needs damage"],
