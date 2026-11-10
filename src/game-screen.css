@@ -57,39 +57,126 @@
   font-size: 14px;
 }
 
-.hp-chip {
-  margin-left: 34px;
-  color: #ff8a77;
-  font-size: 15px;
-}
-
-.hp-chip b,
-.lv b {
-  color: var(--paper);
-  font-weight: normal;
-}
-
-.lv {
+.hud-chip {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--wood-hi), inset 0 -4px 0 rgba(0, 0, 0, 0.35);
   font-size: 15px;
+  white-space: nowrap;
+}
+
+.hud-chip b {
+  color: var(--paper);
+  font-weight: normal;
+  min-width: 22px;
+}
+
+.hp-chip {
+  margin-left: 34px;
+}
+
+.hp-chip b {
+  color: #ffb4a6;
+}
+
+.hp-chip.low b {
+  color: #ff5a46;
+}
+
+.purse b {
+  color: #ffe08a;
+}
+
+.interest {
+  display: flex;
+  gap: 2px;
+  margin-left: 2px;
+}
+
+.interest i {
+  width: 4px;
+  height: 8px;
+  background: #3a2a14;
+}
+
+.interest i.on {
+  background: var(--gold);
+  box-shadow: 0 -2px 0 #fff2b0 inset;
+}
+
+.lv-num {
+  color: var(--ice);
+  font-size: 13px;
+}
+
+.lv-num b {
+  margin-left: 2px;
+  font-size: 15px;
+  min-width: 0;
 }
 
 .xp {
-  width: 50px;
-  height: 6px;
-  background: var(--ink);
+  position: relative;
+  width: 58px;
+  height: 14px;
+  background: #13202c;
+  box-shadow: inset 0 0 0 1px #2e6aa8;
 }
 
 .xp i {
   display: block;
   height: 100%;
-  background: var(--ice);
+  background: #3f8fd0;
+  box-shadow: inset 0 -3px 0 #2e6aa8;
 }
 
-.topbar .btn.small {
+.xp em {
+  position: absolute;
+  inset: 0;
+  font-style: normal;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  color: #e8f6ff;
+  text-shadow: 1px 1px 0 #0a1018;
+}
+
+.xp.max em {
+  color: var(--gold-hi);
+}
+
+.icon {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 5px;
+  color: #ffe08a;
+}
+
+.shop-buttons .cost {
   margin-left: auto;
+}
+
+.btn:disabled .cost {
+  color: inherit;
+}
+
+.topbar .btn.small,
+.topbar .btn.tiny {
+  margin-left: auto;
+}
+
+.topbar .btn.small + .btn.tiny {
+  margin-left: 0;
 }
 
 .btn.on {
@@ -556,7 +643,10 @@
   position: absolute;
   right: 4px;
   top: 3px;
-  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 2px;
   font-size: 13px;
   line-height: 16px;
   color: #2a1604;
@@ -595,13 +685,17 @@
   top: 0;
   width: 196px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: 1fr;
+  gap: 4px;
 }
 
 .shop-buttons .btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
-  padding: 7px 4px;
+  padding: 6px 8px;
+  text-align: left;
 }
 
 .bottom.sell-zone .shop-row {
@@ -1141,4 +1235,15 @@
 
 .streak.l {
   color: #8ab4ff;
+}
+
+.tag .cost,
+.draft-tags .cost,
+.price .icon {
+  margin-left: 0;
+}
+
+.scout-head .cost {
+  margin-left: 0;
+  vertical-align: -2px;
 }

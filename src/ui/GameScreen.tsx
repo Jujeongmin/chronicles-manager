@@ -13,6 +13,7 @@ import { SEAT_H, SEAT_W, shopSeat, type FieldView } from "../game/view/FieldView
 import type { MatchClient } from "../net/client";
 import { errorCode } from "../net/client";
 import { FitName } from "./FitName";
+import { Icon, Price } from "./Icons";
 import { ItemInfo, TraitInfo, UnitInfo } from "./Info";
 import { Portrait } from "./Portrait";
 
@@ -326,6 +327,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     if (piece) startDrag(place, piece.id, e);
   };
   const shopPhase = match.phase === "shop";
+  const interest = me ? Math.min(5, Math.floor(me.gold / 10)) : 0;
   const out = !me || me.place > 0;
 
   return (
@@ -338,17 +340,29 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
         </div>
         {me && (
           <>
-            <div className={`hp-chip${Date.now() - hurt < 600 ? " shake" : ""}`}>
-              ♥ <b>{me.hp}</b>
+            <div className={`hud-chip hp-chip${me.hp <= 30 ? " low" : ""}${Date.now() - hurt < 600 ? " shake" : ""}`} title={t("hp")}>
+              <Icon name="heart" size={16} />
+              <b>{me.hp}</b>
               {floats.filter((f) => f.kind === "hp").map((f) => <span key={f.id} className="float down">{f.text}</span>)}
             </div>
-            <div className="purse">
-              {t("gold")} <b>{me.gold}</b>
+            <div className="hud-chip purse" title={`${t("interest")} +${interest}`}>
+              <Icon name="coin" size={16} />
+              <b>{me.gold}</b>
+              <span className="interest" aria-label={`${t("interest")} +${interest}`}>
+                {[1, 2, 3, 4, 5].map((n) => <i key={n} className={interest >= n ? "on" : ""} />)}
+              </span>
               {floats.filter((f) => f.kind === "gold").map((f) => <span key={f.id} className={`float ${f.up ? "up" : "down"}`}>{f.text}</span>)}
             </div>
-            <div className="lv" data-tut="level">
-              {t("level")} <b>{me.level}</b>
-              {me.level < MAX_LEVEL && <span className="xp"><i style={{ width: `${(me.xp / xpToNext(me.level)) * 100}%` }} /></span>}
+            <div className="hud-chip lv" data-tut="level">
+              <span className="lv-num">Lv<b>{me.level}</b></span>
+              {me.level < MAX_LEVEL ? (
+                <span className="xp">
+                  <i style={{ width: `${(me.xp / xpToNext(me.level)) * 100}%` }} />
+                  <em>{me.xp}/{xpToNext(me.level)}</em>
+                </span>
+              ) : (
+                <span className="xp max"><em>MAX</em></span>
+              )}
             </div>
           </>
         )}
@@ -410,7 +424,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
           <div className="scout-bar">
             <div className="scout-head">
               {t("scout")}: <b>{them.name}</b>
-              <span>Lv{them.level} · {t("gold")} {them.gold}{them.streak >= 2 ? ` · ${them.streak}${t("winStreak")}` : them.streak <= -2 ? ` · ${-them.streak}${t("loseStreak")}` : ""}</span>
+              <span>Lv{them.level} · <Price n={them.gold} />{them.streak >= 2 ? ` · ${them.streak}${t("winStreak")}` : them.streak <= -2 ? ` · ${-them.streak}${t("loseStreak")}` : ""}</span>
               <button className="btn tiny" onClick={() => setScout(null)}>{t("backToMine")}</button>
             </div>
             <div className="scout-bench">
@@ -496,7 +510,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
                   {def && id && (
                     <>
                       <span className="card-art"><Portrait id={id} width={60} height={48} scale={1} /></span>
-                      <span className="price">{def.cost}G</span>
+                      <span className="price"><Icon name="coin" size={10} />{def.cost}</span>
                       <span className="card-traits">{traitName(def.origin)}<br />{traitName(def.cls)}</span>
                       <FitName className="card-name" text={unitName(id)} width={104} max={13} min={11} />
                     </>
@@ -507,12 +521,18 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
           </div>
 
           <div className="shop-buttons">
-            <button className="btn small" onClick={() => send({ t: "xp" })} disabled={me.gold < XP_COST || me.level >= MAX_LEVEL} data-tut="xp">{t("buyXp")} {XP_COST}G</button>
-            <button className="btn small" onClick={() => { send({ t: "reroll" }); sfx.play("reroll"); }} disabled={me.gold < REROLL_COST}>{t("reroll")} {REROLL_COST}G</button>
-            <button className={`btn small${me.locked ? " on" : ""}`} onClick={() => send({ t: "lock" })}>{me.locked ? t("locked") : t("lock")}</button>
+            <button className="btn small" onClick={() => send({ t: "xp" })} disabled={me.gold < XP_COST || me.level >= MAX_LEVEL} data-tut="xp">
+              <Icon name="xp" size={14} />{t("buyXp")}<Price n={XP_COST} />
+            </button>
+            <button className="btn small" onClick={() => { send({ t: "reroll" }); sfx.play("reroll"); }} disabled={me.gold < REROLL_COST}>
+              <Icon name="reroll" size={14} />{t("reroll")}<Price n={REROLL_COST} />
+            </button>
+            <button className={`btn small${me.locked ? " on" : ""}`} onClick={() => send({ t: "lock" })}>
+              <Icon name="lock" size={14} />{me.locked ? t("locked") : t("lock")}
+            </button>
             {selected && (selected.zone === "board" || selected.zone === "bench") && pieceAt(selected) && (
               <button className="btn small danger" onClick={sellSelected}>
-                {t("sell")} +{sellValue((unitDef(pieceAt(selected)!.id)?.cost ?? 1) as Cost, pieceAt(selected)!.star)}G
+                {t("sell")}<Price n={sellValue((unitDef(pieceAt(selected)!.id)?.cost ?? 1) as Cost, pieceAt(selected)!.star)} plus />
               </button>
             )}
           </div>
@@ -564,7 +584,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
                   <button key={i} className={`draft-card c${def.cost}`} onClick={() => { send({ t: "pick", i }); sfx.play("buy"); }}>
                     <Portrait id={id} width={150} height={120} scale={2} />
                     <b>{unitName(id)}</b>
-                    <span className="draft-tags">{def.cost}G · {traitName(def.origin)} · {traitName(def.cls)}</span>
+                    <span className="draft-tags"><Price n={def.cost} /> · {traitName(def.origin)} · {traitName(def.cls)}</span>
                     <span className="draft-skill">{skillText(def.skill)}</span>
                   </button>
                 );

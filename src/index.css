@@ -614,3 +614,10 @@ button {
   pointer-events: none;
 }
 
+
+/* Korean lines break between words, not inside them, and avoid one-word last lines. */
+.stage {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}

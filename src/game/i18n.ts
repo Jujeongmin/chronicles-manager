@@ -123,6 +123,8 @@ const TEXT = {
   level: ["레벨", "Level"],
   buyXp: ["경험치 구매", "Buy XP"],
   reroll: ["새로고침", "Reroll"],
+  interest: ["이자", "Interest"],
+  nextIncome: ["다음 라운드 수입", "Next round income"],
   lock: ["잠금", "Lock"],
   locked: ["잠김", "Locked"],
   sell: ["판매", "Sell"],
