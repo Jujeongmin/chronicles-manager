@@ -13,7 +13,14 @@ export interface Piece {
   boost?: number;
   // Extra attack multiplier on top (champion fights run faster than shop fights).
   fury?: number;
+  // A coach's order for this fight (2v2 matches).
+  tactic?: Tactic;
 }
+
+// none (balanced): a little of everything. assault: hit harder, guard less (beats hunt). guard: sturdier,
+// hit softer (beats assault). hunt: go for the weakest enemy and pierce half its armor (beats guard).
+export type Tactic = "none" | "assault" | "guard" | "hunt";
+export const TACTICS: Tactic[] = ["none", "assault", "guard", "hunt"];
 
 export type Team = (Piece | null)[];
 
@@ -106,6 +113,8 @@ export interface Fighter {
   revive: boolean;
   thorns: boolean;
   focus: boolean;
+  // Targets the enemy with the least health instead of the nearest.
+  hunt: boolean;
   giantSlayer: boolean;
   chill: boolean;
   burn: boolean;
@@ -202,15 +211,19 @@ export class Battle {
       const mine = (trait: Trait, values: number[]) => (def.origin === trait || def.cls === trait ? step(levels, trait, values) : 0);
       const boost = typeof piece.boost === "number" && piece.boost > 0 && piece.boost <= 5 ? piece.boost : 1;
       const power = STAR_POWER[star] * boost;
-      const hp = Math.floor((def.hp * power + bonus.hp) * (1 + mine("boar", [15, 30, 50]) / 100));
+      const tactic = piece.tactic;
+      const tAtk = tactic === "assault" ? 1.2 : tactic === "guard" ? 0.9 : tactic === "none" ? 1.05 : 1;
+      const tHp = tactic === "guard" ? 1.2 : tactic === "none" ? 1.05 : 1;
+      const tArmor = tactic === "assault" ? -15 : tactic === "guard" ? 20 : 0;
+      const hp = Math.floor((def.hp * power * tHp + bonus.hp) * (1 + mine("boar", [15, 30, 50]) / 100));
       const fury = typeof piece.fury === "number" && piece.fury > 0 && piece.fury <= 4 ? piece.fury : 1;
-      const atk = Math.floor(def.atk * power * fury * (1 + (bonus.atkPct + mine("ogre", [15, 30, 50])) / 100));
+      const atk = Math.floor(def.atk * power * fury * tAtk * (1 + (bonus.atkPct + mine("ogre", [15, 30, 50])) / 100));
       const speed = 1 + (bonus.speedPct + mine("lizard", [15, 35, 60]) + mine("ranger", [25, 60])) / 100;
       const { x, y } = slotPosition(side, slot);
       const shieldPct = mine("scarecrow", [15, 30, 50]) + (specials.has("ward") ? 25 : 0);
       this.fighters.push({
         uid: this.fighters.length, side, slot, def, star, items, x, y, hp, maxHp: hp, atk,
-        armor: def.armor + bonus.armor + teamArmor,
+        armor: Math.max(0, def.armor + bonus.armor + teamArmor + tArmor),
         power: 1 + (bonus.power + mine("mage", [25, 55, 90])) / 100,
         shield: Math.floor((hp * shieldPct) / 100),
         mana: Math.min(def.mana - 1, def.startMana + bonus.mana),
@@ -224,6 +237,7 @@ export class Battle {
         revive: specials.has("revive"),
         thorns: specials.has("thorns"),
         focus: specials.has("focus"),
+        hunt: tactic === "hunt",
         giantSlayer: specials.has("giantSlayer"),
         chill: specials.has("chill"),
         burn: specials.has("burn"),
@@ -331,7 +345,7 @@ export class Battle {
     let bestD = Infinity;
     for (const o of this.fighters) {
       if (!o.alive || o.side === f.side) continue;
-      const d = dist2(f, o);
+      const d = f.hunt ? o.hp * 1000 + dist2(f, o) / 1000 : dist2(f, o);
       if (d < bestD) {
         bestD = d;
         best = o;
@@ -389,7 +403,8 @@ export class Battle {
     if (!target.alive || raw <= 0) return;
     let damage = raw;
     if (by?.giantSlayer && target.maxHp >= 1500) damage = Math.floor(damage * 1.4);
-    if (!magic) damage = Math.floor((damage * 100) / (100 + Math.max(0, target.armor)));
+    const armor = by?.hunt ? Math.floor(target.armor / 2) : target.armor;
+    if (!magic) damage = Math.floor((damage * 100) / (100 + Math.max(0, armor)));
     if (damage <= 0) damage = 1;
     let left = damage;
     if (target.shield > 0) {
@@ -586,4 +601,18 @@ export function simulate(left: Team, right: Team, seed: number): BattleResult {
   const battle = new Battle(left, right, seed);
   while (!battle.over) battle.step();
   return { winner: battle.winner as 0 | 1, ticks: battle.tick, survivors: battle.survivorStars() };
+}
+
+// Damage dealt and kills per fighter over a whole fight, replayed from the same teams and seed.
+export function fightStats(left: Team, right: Team, seed: number): { side: 0 | 1; id: string; damage: number; kills: number }[] {
+  const battle = new Battle(left, right, seed);
+  const out = battle.fighters.map((f) => ({ side: f.side, id: f.def.id, damage: 0, kills: 0 }));
+  let guard = 0;
+  while (!battle.over && guard++ < LAST_TICK + 10) {
+    for (const e of battle.step()) {
+      if (e.k === "hit" && e.by >= 0 && out[e.by]) out[e.by].damage += e.n;
+      if (e.k === "die" && e.by >= 0 && out[e.by]) out[e.by].kills++;
+    }
+  }
+  return out;
 }

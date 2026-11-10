@@ -1038,3 +1038,193 @@
   color: #fff;
   background: #8a2a24;
 }
+
+/* ---------------------------------------------------------------- tactics */
+.plan-mine {
+  height: 168px;
+}
+
+.plan-supply,
+.plan-tactic {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tactic-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.tactic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 4px 6px;
+  text-align: left;
+  color: inherit;
+  background: #22170e;
+  box-shadow: inset 0 0 0 2px #4a3320;
+}
+
+.tactic b {
+  font-weight: normal;
+  font-size: 13px;
+  color: var(--paper);
+}
+
+.tactic span {
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--muted);
+}
+
+.tactic.on {
+  background: #3a2819;
+  box-shadow: inset 0 0 0 2px var(--gold-hi), 0 0 0 1px var(--gold);
+}
+
+.tactic.on b { color: var(--gold-hi); }
+.tactic.t-assault b { color: #ff9a6a; }
+.tactic.t-guard b { color: #7cc8ea; }
+.tactic.t-hunt b { color: #c890ff; }
+
+.supply-row .supply i {
+  width: 32px;
+  height: 32px;
+}
+
+.tactic-tag {
+  margin: 0 2px;
+  padding: 0 4px;
+  font-style: normal;
+  font-size: 11px;
+  color: #10202a;
+  background: #c8b490;
+  vertical-align: 2px;
+}
+
+.tactic-tag.t-assault { background: #ff9a6a; }
+.tactic-tag.t-guard { background: #7cc8ea; }
+.tactic-tag.t-hunt { background: #c890ff; }
+
+.stage.compact .tactic b { font-size: 15px; }
+.stage.compact .tactic span { font-size: 12px; line-height: 14px; }
+
+.plan-mine {
+  height: 140px;
+}
+
+.tactic span {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tactic-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tactic {
+  min-width: 0;
+  padding: 3px 6px;
+}
+
+.plan-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-champ {
+  width: 112px;
+}
+
+.supply-row {
+  gap: 4px;
+}
+
+.supply {
+  padding: 4px 3px;
+}
+
+.tactic {
+  align-items: center;
+  padding: 5px 4px;
+}
+
+.tactic-note {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--paper);
+}
+
+.stage.compact .tactic-note {
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.end-sets {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.end-sets span {
+  padding: 2px 8px;
+  font-size: 13px;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.end-sets .won { color: #10202a; background: var(--blue); }
+.end-sets .lost { color: #fff; background: #8a2a24; }
+
+.end-mvp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 auto 10px;
+  padding: 6px 12px 6px 8px;
+  width: fit-content;
+  text-align: left;
+  background: rgba(52, 36, 12, 0.9);
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+
+.end-mvp .mvp {
+  position: static;
+}
+
+.end-mvp .portrait {
+  background: #0c0805;
+}
+
+.end-mvp-text {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.end-mvp-text b {
+  font-size: 16px;
+  font-weight: normal;
+  color: var(--gold-hi);
+}
+
+/* Lobby: seats 1-2 are the blue team, 3-4 the red team. */
+.lobby .seat-card.team-a { box-shadow: inset 0 0 0 2px #24456e, var(--inset-lo); }
+.lobby .seat-card.team-b { box-shadow: inset 0 0 0 2px #6e2a24, var(--inset-lo); }
+.lobby .seat-card.team-a.filled { box-shadow: inset 0 0 0 2px var(--blue), inset 0 3px 0 rgba(90, 168, 255, 0.25); }
+.lobby .seat-card.team-b.filled { box-shadow: inset 0 0 0 2px var(--red), inset 0 3px 0 rgba(255, 106, 90, 0.25); }
+.lobby .seat-card.me { box-shadow: inset 0 0 0 2px var(--gold), inset 0 3px 0 rgba(255, 224, 138, 0.3); }
+.lobby .seat-card.team-a .seat-no { color: var(--blue); }
+.lobby .seat-card.team-b .seat-no { color: var(--red); }
+.lobby .seats { column-gap: 10px; }
+.lobby .seat-card:nth-child(2) { margin-right: 10px; }

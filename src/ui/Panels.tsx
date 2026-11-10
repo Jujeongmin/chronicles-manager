@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { errorText, getLang, setLang, t, tierOf, type Lang } from "../game/i18n";
+import { errorText, getLang, setLang, t, tierOf, unitName, type Lang } from "../game/i18n";
+import { fightStats } from "../game/rules/battle";
 import { LOBBY_MS, rankDelta, type MatchState } from "../game/rules/match";
 import type { LadderRow, MatchResult, Profile } from "../game/rules/service";
 import type { AccountsApi } from "../net/client";
@@ -129,8 +130,8 @@ export function LobbyScreen({ match, me, now, onCancel }: { match: MatchState; m
         </div>
         <div className="seats">
           {seats.map((p, i) => (
-            <div key={i} className={`seat-card${p ? " filled" : ""}${p?.id === me ? " me" : ""}`}>
-              <span className="seat-no">{i + 1}</span>
+            <div key={i} className={`seat-card team-${i < 2 ? "a" : "b"}${p ? " filled" : ""}${p?.id === me ? " me" : ""}`}>
+              <span className="seat-no">{i < 2 ? t("teamA") : t("teamB")} {(i % 2) + 1}</span>
               {p ? (
                 <>
                   <span className="seat-art"><Portrait id={SEAT_ART[i]} width={96} height={84} scale={1} /></span>
@@ -165,6 +166,19 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
   const myTeam = mine?.team ?? 0;
   const delta = result?.delta ?? rankDelta(place);
   const won = place === 1;
+  // Damage over every set, per champion; the top one is the match MVP.
+  const totals = new Map<string, { side: 0 | 1; id: string; damage: number; kills: number }>();
+  for (const f of match.fights) {
+    for (const s of fightStats(f.left, f.right, f.seed)) {
+      const key = `${s.side}:${s.id}`;
+      const row = totals.get(key) ?? { side: s.side, id: s.id, damage: 0, kills: 0 };
+      row.damage += s.damage;
+      row.kills += s.kills;
+      totals.set(key, row);
+    }
+  }
+  const mvp = [...totals.values()].sort((a, b) => b.damage - a.damage)[0];
+  const mvpCoach = mvp ? match.players.find((p) => p.team === mvp.side && p.champs.includes(mvp.id)) : undefined;
   const column = (team: 0 | 1) => (
     <div className={`end-team ${team === myTeam ? "us" : "them"}${match.winner === team ? " won" : ""}`}>
       <div className="end-team-title">{team === myTeam ? t("ourTeam") : t("theirTeam")} <b>{match.score[team]}</b></div>
@@ -181,6 +195,21 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
       <div className="panel end-panel">
         <h2 className={won ? "end-win" : "end-lose"}>{mine?.surrendered ? t("surrenderedWord") : won ? t("matchWon") : t("matchLost")}</h2>
         <div className="end-score">{match.score[myTeam]} : {match.score[myTeam === 0 ? 1 : 0]}</div>
+        <div className="end-sets">
+          {match.fights.map((f, i) => (
+            <span key={i} className={f.winner === myTeam ? "won" : "lost"}>{i + 1}{t("setWord")} {f.winner === myTeam ? t("victory") : t("defeat")}</span>
+          ))}
+        </div>
+        {mvp && (
+          <div className={`end-mvp ${mvp.side === myTeam ? "us" : "them"}`}>
+            <span className="mvp">{t("mvp")}</span>
+            <Portrait id={mvp.id} width={56} height={50} scale={1} />
+            <span className="end-mvp-text">
+              <b>{unitName(mvp.id)}</b>
+              <span>{mvpCoach?.name} · {t("damageDealt")} {mvp.damage} · {mvp.kills}K</span>
+            </span>
+          </div>
+        )}
         <div className="end-teams">
           {column(myTeam)}
           {column(myTeam === 0 ? 1 : 0)}

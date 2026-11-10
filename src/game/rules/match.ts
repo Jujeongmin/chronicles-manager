@@ -1,4 +1,4 @@
-import { BOARD_COLS, simulate, type Piece, type Team } from "./battle";
+import { BOARD_COLS, TACTICS, simulate, type Piece, type Tactic, type Team } from "./battle";
 import { COMPONENTS, MAX_ITEMS, combine } from "./items";
 import { Rng, hash, hashText } from "./rng";
 import { MELEE_REACH, UNITS, unitDef, type Cost, type UnitDef } from "./units";
@@ -84,6 +84,8 @@ export interface PlayerState {
   gear: string[][];
   // This set's item choices (empty once one is taken).
   offer: string[];
+  // This set's order for the coach's champions.
+  tactic: Tactic;
   // 0 while playing, then 1 for a win and 2 for a loss.
   place: number;
 }
@@ -124,6 +126,7 @@ export type Action =
   | { t: "ban"; id: string }
   | { t: "pick"; id: string }
   | { t: "item"; i: number; champ: number }
+  | { t: "tactic"; id: Tactic }
   | { t: "ready" };
 
 export class RuleError extends Error {
@@ -147,7 +150,7 @@ export function newMatch(id: string, seed: number, now: number): MatchState {
 }
 
 function blankPlayer(id: string, name: string, bot: boolean, team: 0 | 1): PlayerState {
-  return { id, name, bot, gone: false, surrendered: false, leftAt: 0, ready: false, team, ban: null, champs: [], gear: [], offer: [], place: 0 };
+  return { id, name, bot, gone: false, surrendered: false, leftAt: 0, ready: false, team, ban: null, champs: [], gear: [], offer: [], tactic: "none", place: 0 };
 }
 
 export function humans(m: MatchState): PlayerState[] {
@@ -244,24 +247,24 @@ export function forfeit(m: MatchState, id: string): void {
 // ---------------------------------------------------------------- champions
 
 // A champion on the field: one star, raised by its cost's boost, carrying its coach's items for it.
-export function champPiece(id: string, items: string[]): Piece {
+export function champPiece(id: string, items: string[], tactic: Tactic = "none"): Piece {
   const def = unitDef(id);
   const boost = def ? Math.round(CHAMP_BOOST[def.cost] * (CHAMP_TUNE[id] ?? 1) * 1000) / 1000 : 1;
-  return { id, star: 1, items: items.slice(0, MAX_ITEMS), boost, fury: CHAMP_FURY };
+  return { id, star: 1, items: items.slice(0, MAX_ITEMS), boost, fury: CHAMP_FURY, tactic };
 }
 
 // Places a team's champions: melee in the front columns, ranged behind, spread over the rows.
-export function lineUp(team: { id: string; items: string[] }[]): Team {
+export function lineUp(team: { id: string; items: string[]; tactic?: Tactic }[]): Team {
   const board: Team = new Array<Piece | null>(BOARD_COLS * 3).fill(null);
   const melee = team.filter((c) => (unitDef(c.id)?.range ?? 0) <= MELEE_REACH);
   const ranged = team.filter((c) => (unitDef(c.id)?.range ?? 0) > MELEE_REACH);
   const rows = [1, 0, 2];
-  const put = (list: { id: string; items: string[] }[], cols: number[]) => {
+  const put = (list: { id: string; items: string[]; tactic?: Tactic }[], cols: number[]) => {
     list.forEach((c, i) => {
       const col = cols[Math.floor(i / 3)] ?? cols[cols.length - 1];
       let slot = rows[i % 3] * BOARD_COLS + col;
       while (board[slot]) slot = (slot + BOARD_COLS) % board.length;
-      board[slot] = champPiece(c.id, c.items);
+      board[slot] = champPiece(c.id, c.items, c.tactic ?? "none");
     });
   };
   put(melee, [0, 1]);
@@ -270,8 +273,8 @@ export function lineUp(team: { id: string; items: string[] }[]): Team {
 }
 
 export function teamBoard(m: MatchState, team: 0 | 1): Team {
-  const list: { id: string; items: string[] }[] = [];
-  for (const p of teamOf(m, team)) p.champs.forEach((id, i) => list.push({ id, items: p.gear[i] ?? [] }));
+  const list: { id: string; items: string[]; tactic: Tactic }[] = [];
+  for (const p of teamOf(m, team)) p.champs.forEach((id, i) => list.push({ id, items: p.gear[i] ?? [], tactic: p.tactic }));
   return lineUp(list);
 }
 
@@ -385,6 +388,12 @@ export function act(m: MatchState, id: string, action: Action): void {
       takeItem(p, action.i, action.champ);
       return;
     }
+    case "tactic": {
+      if (m.phase !== "plan") throw new RuleError("notNow");
+      if (!TACTICS.includes(action.id)) throw new RuleError("badAction");
+      p.tactic = action.id;
+      return;
+    }
     case "ready": {
       if (m.phase !== "plan") throw new RuleError("notNow");
       p.ready = true;
@@ -450,6 +459,8 @@ function beginPlan(m: MatchState, now: number): void {
 
 function beginBattle(m: MatchState, now: number): void {
   for (const p of m.players) {
+    // Bots (and absent coaches) pick an order for the set.
+    if (p.bot || p.gone) p.tactic = TACTICS[botRng(m, p, 700 + m.round).int(TACTICS.length)];
     if (p.offer.length === 0) continue;
     // Bots take a random offer; anyone who let the clock run out gets their first one.
     const i = p.bot || p.gone ? botRng(m, p, 900 + m.round).int(p.offer.length) : 0;

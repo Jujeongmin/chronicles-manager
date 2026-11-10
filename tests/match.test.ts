@@ -116,6 +116,10 @@ describe("2v2 coaches' match", () => {
     expect(me.offer.length).toBe(0);
     expect(code(() => act(m, me.id, { t: "item", i: 0, champ: 0 }))).toBe("badAction");
     expect(code(() => act(m, me.id, { t: "buy" } as never))).toBe("badAction");
+    act(m, me.id, { t: "tactic", id: "hunt" });
+    expect(me.tactic).toBe("hunt");
+    expect(code(() => act(m, me.id, { t: "tactic", id: "nap" } as never))).toBe("badAction");
+    expect(teamBoard(m, 0).filter(Boolean).every((q) => q?.tactic !== undefined)).toBe(true);
   });
 
   it("a coach who surrenders loses even if the team wins", () => {

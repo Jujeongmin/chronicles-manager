@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sfx } from "../game/audio/sfx";
 import { errorText, itemName, t, traitName, unitName } from "../game/i18n";
-import { traits } from "../game/rules/battle";
+import { TACTICS, traits, type Tactic } from "../game/rules/battle";
 import { MAX_ITEMS } from "../game/rules/items";
 import {
   BAN_MS, BATTLE_HOLD_MS, CHAMPIONS, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, battleLength, picker, player, rejoinLeft, suggest, taken, teamBoard, teamOf,
@@ -169,9 +169,9 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
       {match.phase === "battle" && fight && (
         <>
           <div className="versus">
-            <span className="me">{t("ourTeam")}</span>
+            <span className="me">{t("ourTeam")} <TacticTags players={teamOf(match, myTeam)} /></span>
             <em>{t("vs")}</em>
-            <span className="them">{t("theirTeam")}</span>
+            <span className="them"><TacticTags players={teamOf(match, myTeam === 0 ? 1 : 0)} /> {t("theirTeam")}</span>
           </div>
           <div className="battle-tools">
             <button className="btn tiny" onClick={() => { const next = speed === 1 ? 2 : 1; view.speed = next; setSpeed(next); }}>{speed}x</button>
@@ -392,6 +392,17 @@ function PlanBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Play
             );
           })}
         </div>
+        <div className="plan-tactic" data-tut="tactic">
+          <div className="plan-sub">{t("tacticTitle")}</div>
+          <div className="tactic-row">
+            {TACTICS.map((tc) => (
+              <button key={tc} className={`tactic t-${tc}${me.tactic === tc ? " on" : ""}`} onClick={() => { onSend({ t: "tactic", id: tc }); sfx.play("click"); }} title={t(`tacticText_${tc}` as never)}>
+                <b>{t(`tactic_${tc}` as never)}</b>
+              </button>
+            ))}
+          </div>
+          <div className="tactic-note">{t(`tacticText_${me.tactic}` as never)}</div>
+        </div>
         <div className="plan-supply">
           <div className="plan-sub">{me.offer.length ? t("supply") : t("supplyDone")}</div>
           <div className="supply-row">
@@ -442,6 +453,16 @@ function TeamRow({ p, onFocus }: { p: PlayerState; onFocus(f: Focus): void }) {
 }
 
 // ---------------------------------------------------------------- battle
+
+function TacticTags({ players }: { players: PlayerState[] }) {
+  return (
+    <>
+      {players.map((p) => (
+        <i key={p.id} className={`tactic-tag t-${p.tactic}`}>{t(`tactic_${p.tactic as Tactic}` as never)}</i>
+      ))}
+    </>
+  );
+}
 
 function BattleTraits({ match, team, hidden }: { match: MatchState; team: 0 | 1; hidden: boolean }) {
   if (hidden) return null;
