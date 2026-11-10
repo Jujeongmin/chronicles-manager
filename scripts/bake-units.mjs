@@ -19,14 +19,14 @@ const META = join(ROOT, "src/game/data/sprites.json");
 const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
 
 const SUPERSAMPLE = 4;
-const PALETTE = 30;
+const PALETTE = 16;
 const COLS = 8;
 const OUTLINE = [24, 18, 32];
 const ANIMS = { Idle: 6, Run: 8, Attack: 8, Casting: 8, Hit: 3, Die: 8 };
 const SAMPLE_FPS = 12;
 // Part of every sheet's file name. The deployed server keeps serving a file under its old name, so a
 // re-bake that changes the pictures must raise this.
-const ART_VERSION = "v2";
+const ART_VERSION = "v3";
 
 // Runs inside the page: answers each frame as base64 RGBA at the low resolution.
 async function bakeInPage({ base, cat, id, height, supersample, anims, fps }) {
@@ -108,24 +108,34 @@ async function bakeInPage({ base, cat, id, height, supersample, anims, fps }) {
       pose(name, (i / last) * duration);
       const raw = draw(size, worldPerPixel, origin * supersample);
       const low = new Uint8Array(cell * cell * 4);
+      // Each low pixel takes one real colour from its block (the one closest to all the others), not
+      // the block's average: averaging is what makes a shrunk painting look soft.
+      const n = supersample * supersample;
+      const cr = new Float32Array(n), cg = new Float32Array(n), cb = new Float32Array(n);
       for (let y = 0; y < cell; y++) {
         for (let x = 0; x < cell; x++) {
-          let r = 0, g = 0, b = 0, a = 0;
+          let a = 0, m = 0;
           for (let sy = 0; sy < supersample; sy++) {
             for (let sx = 0; sx < supersample; sx++) {
               const p = ((y * supersample + sy) * size + x * supersample + sx) * 4;
-              r += raw[p]; g += raw[p + 1]; b += raw[p + 2]; a += raw[p + 3];
+              const pa = raw[p + 3];
+              a += pa;
+              // The buffer is premultiplied: dividing by alpha gives the true colour.
+              if (pa >= 128) { cr[m] = (raw[p] * 255) / pa; cg[m] = (raw[p + 1] * 255) / pa; cb[m] = (raw[p + 2] * 255) / pa; m++; }
             }
           }
           const q = ((cell - 1 - y) * cell + x) * 4; // readPixels is bottom-up
-          const n = supersample * supersample;
-          if (a > 0) {
-            // The buffer is premultiplied: dividing by alpha gives the true colour.
-            low[q] = Math.min(255, (r * 255) / a);
-            low[q + 1] = Math.min(255, (g * 255) / a);
-            low[q + 2] = Math.min(255, (b * 255) / a);
-            low[q + 3] = a / n;
+          if (m === 0) continue;
+          let best = 0, bestD = Infinity;
+          for (let i = 0; i < m; i++) {
+            let d = 0;
+            for (let j = 0; j < m; j++) d += Math.abs(cr[i] - cr[j]) + Math.abs(cg[i] - cg[j]) + Math.abs(cb[i] - cb[j]);
+            if (d < bestD) { bestD = d; best = i; }
           }
+          low[q] = Math.min(255, cr[best]);
+          low[q + 1] = Math.min(255, cg[best]);
+          low[q + 2] = Math.min(255, cb[best]);
+          low[q + 3] = a / n;
         }
       }
       let bin = "";
@@ -162,10 +172,36 @@ function nearest(centres, p) {
   return best;
 }
 
+// A little more colour and contrast than the painting: small sprites read by value, not detail.
 function saturate([r, g, b]) {
   const l = 0.3 * r + 0.59 * g + 0.11 * b;
-  const push = (v) => Math.max(0, Math.min(255, l + (v - l) * 1.18));
+  const contrast = (v) => 128 + (v - 128) * 1.12;
+  const push = (v) => Math.max(0, Math.min(255, contrast(l + (v - l) * 1.25)));
   return [push(r), push(g), push(b)];
+}
+
+// Pixels whose colour no orthogonal neighbour shares are noise at this size: they take the colour most
+// of their neighbours have.
+function despeckle(index, solid, cell) {
+  const out = index.slice();
+  for (let y = 0; y < cell; y++) {
+    for (let x = 0; x < cell; x++) {
+      const p = y * cell + x;
+      if (!solid[p]) continue;
+      const near = [];
+      if (x > 0 && solid[p - 1]) near.push(index[p - 1]);
+      if (x < cell - 1 && solid[p + 1]) near.push(index[p + 1]);
+      if (y > 0 && solid[p - cell]) near.push(index[p - cell]);
+      if (y < cell - 1 && solid[p + cell]) near.push(index[p + cell]);
+      if (near.length < 3 || near.includes(index[p])) continue;
+      const votes = new Map();
+      for (const c of near) votes.set(c, (votes.get(c) ?? 0) + 1);
+      let top = index[p], most = 1;
+      for (const [c, v] of votes) if (v > most) { most = v; top = c; }
+      out[p] = top;
+    }
+  }
+  return out;
 }
 
 async function finish(unit, baked) {
@@ -185,11 +221,19 @@ async function finish(unit, baked) {
   for (const f of frames) {
     const out = new Uint8Array(cell * cell * 4);
     const solid = (x, y) => x >= 0 && y >= 0 && x < cell && y < cell && f.rgba[(y * cell + x) * 4 + 3] >= 115;
+    const mask = new Uint8Array(cell * cell);
+    let index = new Uint8Array(cell * cell);
+    for (let p = 0; p < cell * cell; p++) {
+      if (f.rgba[p * 4 + 3] < 115) continue;
+      mask[p] = 1;
+      index[p] = nearest(palette, saturate([f.rgba[p * 4], f.rgba[p * 4 + 1], f.rgba[p * 4 + 2]]));
+    }
+    index = despeckle(index, mask, cell);
     for (let y = 0; y < cell; y++) {
       for (let x = 0; x < cell; x++) {
         const p = (y * cell + x) * 4;
         if (solid(x, y)) {
-          const c = palette[nearest(palette, saturate([f.rgba[p], f.rgba[p + 1], f.rgba[p + 2]]))];
+          const c = palette[index[y * cell + x]];
           out[p] = c[0]; out[p + 1] = c[1]; out[p + 2] = c[2]; out[p + 3] = 255;
         } else if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) {
           out[p] = OUTLINE[0]; out[p + 1] = OUTLINE[1]; out[p + 2] = OUTLINE[2]; out[p + 3] = 255;

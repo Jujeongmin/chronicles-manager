@@ -177,7 +177,7 @@ export function App() {
     }
   };
 
-  const showBoard = (board: Team, bench: RunState["bench"]) => viewRef.current?.showBoard({ board, bench, benchVisible: true });
+  const showBoard = (board: Team) => viewRef.current?.showBoard({ board });
 
   return (
     <div className="stage" ref={rootRef} style={{ transform: `scale(${scale})` }}>

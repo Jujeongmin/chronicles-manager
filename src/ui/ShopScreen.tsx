@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sfx } from "../game/audio/sfx";
-import { BOARD_SLOTS, slotPosition, synergies, type Piece, type Team } from "../game/rules/battle";
+import { BOARD_SLOTS, synergies, type Piece, type Team } from "../game/rules/battle";
 import {
   BENCH_SLOTS, LOSSES_TO_FINISH, REROLL_COST, RuleError, SELL_VALUE, UNIT_COST, WINS_TO_FINISH,
   applyAction, boardCap, boardCount, type Action, type Place, type RunState,
 } from "../game/rules/run";
 import type { FightReport } from "../game/rules/service";
 import { FAMILIES, MELEE_REACH, STAR_POWER, skillText, unitDef, type UnitDef } from "../game/rules/units";
-import { BENCH_X, BENCH_Y } from "../game/view/FieldView";
+import { shopSeat } from "../game/view/FieldView";
 import type { GameApi } from "../net/api";
 import { Portrait } from "./Portrait";
 
@@ -16,7 +16,7 @@ interface Props {
   run: RunState;
   onFight(report: FightReport): void;
   onError(message: string): void;
-  onBoard(board: Team, bench: RunState["bench"]): void;
+  onBoard(board: Team): void;
   onAbandon(): void;
 }
 
@@ -49,9 +49,9 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
   const lastPointer = useRef("mouse");
 
   useEffect(() => {
-    onBoard(state.board, state.bench);
+    onBoard(state.board);
     // The view keeps drawing what it was last given.
-  }, [state.board, state.bench, onBoard]);
+  }, [state.board, onBoard]);
 
   const apply = (action: Action, current: RunState): RunState | null => {
     try {
@@ -159,15 +159,25 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
   const cap = boardCap(state.round);
   const count = boardCount(state.board);
 
+  const seatClass = (place: Place, extra = "") =>
+    `seat${extra}${samePlace(selected, place) ? " picked" : selected ? " target" : ""}`;
+
   return (
     <div className="shop">
       <header className="topbar">
         <div className="round">라운드 {state.round}</div>
-        <div className="pips" title="승리">
-          {Array.from({ length: WINS_TO_FINISH }, (_, i) => <i key={i} className={i < state.wins ? "win on" : "win"} />)}
+        <div className="tally">
+          <span className="tally-label">승리</span>
+          <div className="pips">
+            {Array.from({ length: WINS_TO_FINISH }, (_, i) => <i key={i} className={i < state.wins ? "win on" : "win"} />)}
+          </div>
+          <span className="tally-num">{state.wins}/{WINS_TO_FINISH}</span>
         </div>
-        <div className="pips" title="남은 목숨">
-          {Array.from({ length: LOSSES_TO_FINISH }, (_, i) => <i key={i} className={i < LOSSES_TO_FINISH - state.losses ? "life on" : "life"} />)}
+        <div className="tally">
+          <span className="tally-label">목숨</span>
+          <div className="pips">
+            {Array.from({ length: LOSSES_TO_FINISH }, (_, i) => <i key={i} className={i < LOSSES_TO_FINISH - state.losses ? "life on" : "life"} />)}
+          </div>
         </div>
         <div className="purse">골드 <b>{state.gold}</b></div>
         <button className="btn tiny" onClick={() => setConfirmQuit(true)}>포기</button>
@@ -175,25 +185,25 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
 
       <div className="synergy">
         <div className="count">출전 {count}/{cap}</div>
-        {team.length === 0 && <div className="syn-empty">같은 종족 2·4마리로 시너지</div>}
-        {team.map((s) => (
-          <div key={s.family} className={`syn lv${s.level}`} title={`2: ${FAMILIES[s.family].two} / 4: ${FAMILIES[s.family].four}`}>
-            <span>{FAMILIES[s.family].name}</span> <b>{s.count}</b>
-            {s.level > 0 && <em>{s.level === 2 ? FAMILIES[s.family].four : FAMILIES[s.family].two}</em>}
-          </div>
-        ))}
+        {team.length === 0 && <div className="syn-empty">같은 종족 2·4마리면 시너지</div>}
+        {team.map((s) => {
+          const next = s.count < 2 ? 2 : s.count < 4 ? 4 : null;
+          return (
+            <div key={s.family} className={`syn lv${s.level}`} title={`2: ${FAMILIES[s.family].two} / 4: ${FAMILIES[s.family].four}`}>
+              {FAMILIES[s.family].name} <b>{next ? `${s.count}/${next}` : s.count}</b>
+            </div>
+          );
+        })}
       </div>
 
       <div className="wall">
         {Array.from({ length: BOARD_SLOTS }, (_, i) => {
-          const { x, y } = slotPosition(0, i);
+          const { x, y } = shopSeat(i);
           const place: Place = { zone: "board", i };
-          return <button key={i} aria-label={`출전 칸 ${i + 1}`} className={`seat${samePlace(selected, place) ? " picked" : ""}`} style={{ left: x * 2 - 52, top: y * 2 - 112, width: 104, height: 122 }} onPointerDown={(e) => { lastPointer.current = e.pointerType; }} onClick={() => onSeat(place)} />;
+          return <button key={i} aria-label={`출전 칸 ${i + 1}`} className={seatClass(place)} style={{ left: x * 2 - 56, top: y * 2 - 100, width: 112, height: 108 }} onPointerDown={(e) => { lastPointer.current = e.pointerType; }} onClick={() => onSeat(place)} />;
         })}
-        {Array.from({ length: BENCH_SLOTS }, (_, i) => {
-          const place: Place = { zone: "bench", i };
-          return <button key={i} aria-label={`대기 칸 ${i + 1}`} className={`seat bench${samePlace(selected, place) ? " picked" : ""}`} style={{ left: BENCH_X[i] * 2 - 54, top: BENCH_Y * 2 - 112, width: 108, height: 122 }} onClick={() => onSeat(place)} />;
-        })}
+        <div className="col-label" style={{ left: shopSeat(3).x * 2 - 56 }}>후열</div>
+        <div className="col-label" style={{ left: shopSeat(0).x * 2 - 56 }}>전열</div>
       </div>
 
       <section className="market">
@@ -204,15 +214,16 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
               key={i}
               className={`card tier${def?.tier ?? 0}${pickedCard === i ? " picked" : ""}`}
               disabled={!def}
+              aria-label={def ? `${def.name} 고용 ${UNIT_COST}골드` : "빈 칸"}
               onPointerDown={(e) => { lastPointer.current = e.pointerType; }}
               onMouseEnter={() => { if (def) setDetail({ def, star: 1 }); }}
               onClick={() => onCard(i)}
             >
               {def && (
                 <>
-                  <Portrait id={def.id} width={82} height={72} scale={def.tier === 3 ? 1.2 : 1.5} />
+                  <Portrait id={def.id} width={86} height={80} scale={1.5} />
                   <div className="card-name">{def.name}</div>
-                  <div className="card-fam">{FAMILIES[def.family].name} · {TIER_NAMES[def.tier]}</div>
+                  <div className="card-fam">{FAMILIES[def.family].name}</div>
                 </>
               )}
             </button>
@@ -222,22 +233,43 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
 
       <section className="actions">
         <button className="btn" onClick={reroll} disabled={state.gold < REROLL_COST}>새로고침 {REROLL_COST}G</button>
-        <span className="cost">유닛 {UNIT_COST}G</span>
+        <span className="cost">고용 {UNIT_COST}G</span>
         {selected && <button className="btn" onClick={sell}>판매 +{SELL_VALUE}G</button>}
         <button className="btn gold fight" onClick={() => void fight()} disabled={sending}>{sending ? "매칭 중…" : "출전!"}</button>
+      </section>
+
+      <section className="bench">
+        <div className="bench-label">대기석</div>
+        <div className="bench-row">
+          {state.bench.map((piece, i) => {
+            const place: Place = { zone: "bench", i };
+            const def = piece ? unitDef(piece.id) : undefined;
+            return (
+              <button key={i} aria-label={def ? `대기 ${def.name}` : `대기 칸 ${i + 1}`} className={seatClass(place, " bench-seat")} onPointerDown={(e) => { lastPointer.current = e.pointerType; }} onClick={() => onSeat(place)}>
+                {piece && def && (
+                  <>
+                    <Portrait id={piece.id} width={100} height={70} scale={1.5} />
+                    {piece.star > 1 && <span className={`stars s${piece.star}`}>{"★".repeat(piece.star)}</span>}
+                    <span className="bench-name">{def.name}</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       <section className="detail">
         {detail ? (
           <>
-            <div className="d-head"><b>{detail.def.name}</b> {detail.star > 1 && <span className="star">{"★".repeat(detail.star)}</span>} <span>{FAMILIES[detail.def.family].name}</span></div>
+            <div className="d-head"><b>{detail.def.name}</b> {detail.star > 1 && <span className="star">{"★".repeat(detail.star)}</span>} <span>{FAMILIES[detail.def.family].name} · {TIER_NAMES[detail.def.tier]}</span></div>
             <div className="d-stats">
               체력 {Math.floor(detail.def.hp * STAR_POWER[detail.star])} · 공격 {Math.floor(detail.def.atk * STAR_POWER[detail.star])} · 마나 {detail.def.mana} · {detail.def.range > MELEE_REACH ? "원거리" : "근접"}
             </div>
             <div className="d-skill">{skillText(detail.def.skill)}</div>
           </>
         ) : (
-          <div className="d-hint">카드를 사면 자동 배치 · 유닛을 누르고 다른 칸을 눌러 이동 · 3개 모으면 합성</div>
+          <div className="d-hint">카드를 누르면 고용 · 유닛을 누른 뒤 다른 칸을 누르면 이동 · 같은 유닛 3개면 합성</div>
         )}
       </section>
 

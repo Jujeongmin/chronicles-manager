@@ -1,5 +1,5 @@
 import { sfx } from "../audio/sfx";
-import { Battle, BOARD_SLOTS, OVERTIME_TICK, TICKS_PER_SECOND, slotPosition, type BattleEvent, type Fighter, type Piece, type Team } from "../rules/battle";
+import { Battle, BOARD_SLOTS, OVERTIME_TICK, TICKS_PER_SECOND, type BattleEvent, type Fighter, type Piece, type Team } from "../rules/battle";
 import { FX, SPRITES, assetUrl, image, unitUrl, type BackgroundName, type SpriteMeta } from "./assets";
 
 // Draws the 480x270 field. Everything per frame stays here, off React: React only hears about whole
@@ -7,8 +7,14 @@ import { FX, SPRITES, assetUrl, image, unitUrl, type BackgroundName, type Sprite
 
 export const VIEW_W = 480;
 export const VIEW_H = 270;
-export const BENCH_X = [274, 330, 386, 442];
-export const BENCH_Y = 258;
+
+// Where the board stands while shopping: a plain grid on the left half, wider than the battle line so no
+// unit hides another. Slots 0-2 are the front column, 3-5 the back one.
+const SHOP_COL_X = [178, 70];
+const SHOP_ROW_Y = [140, 194, 248];
+export function shopSeat(slot: number): { x: number; y: number } {
+  return { x: SHOP_COL_X[slot >= 3 ? 1 : 0], y: SHOP_ROW_Y[slot % 3] };
+}
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 const END_PAUSE_MS = 1300;
@@ -82,8 +88,6 @@ interface SceneItem {
 
 export interface BoardScene {
   board: Team;
-  bench: (Piece | null)[];
-  benchVisible: boolean;
 }
 
 export class FieldView {
@@ -216,14 +220,9 @@ export class FieldView {
     const items: SceneItem[] = [];
     scene.board.forEach((piece, slot) => {
       if (!piece) return;
-      const { x, y } = slotPosition(0, slot);
+      const { x, y } = shopSeat(slot);
       items.push({ piece, x, y, k: slot });
     });
-    if (scene.benchVisible) {
-      scene.bench.forEach((piece, i) => {
-        if (piece) items.push({ piece, x: BENCH_X[i], y: BENCH_Y, k: i + BOARD_SLOTS });
-      });
-    }
     items.sort((a, b) => a.y - b.y);
     this.sceneItems = items;
   }
@@ -405,10 +404,10 @@ export class FieldView {
 
   private drawPlate(x: number, y: number, on: boolean): void {
     const { ctx } = this;
-    ctx.fillStyle = "rgba(8,5,3,0.5)";
+    ctx.fillStyle = "rgba(8,5,3,0.62)";
     ctx.fillRect(x - 20, y - 5, 40, 11);
     ctx.fillRect(x - 26, y - 3, 52, 7);
-    ctx.fillStyle = on ? "#e8b84a" : "rgba(232,184,74,0.55)";
+    ctx.fillStyle = on ? "#e8b84a" : "rgba(232,184,74,0.8)";
     for (const dx of [-26, 23]) {
       ctx.fillRect(x + dx, y - 3, 3, 1);
       ctx.fillRect(x + dx, y + 3, 3, 1);
@@ -421,10 +420,9 @@ export class FieldView {
 
   private drawScene(scene: BoardScene, now: number): void {
     for (let slot = 0; slot < BOARD_SLOTS; slot++) {
-      const { x, y } = slotPosition(0, slot);
-      this.drawPlate(x, y, false);
+      const { x, y } = shopSeat(slot);
+      this.drawPlate(x, y, Boolean(scene.board[slot]));
     }
-    if (scene.benchVisible) for (let i = 0; i < BENCH_X.length; i++) this.drawPlate(BENCH_X[i], BENCH_Y, false);
     for (const item of this.sceneItems) {
       const meta = SPRITES[item.piece.id];
       if (meta) this.drawShadow(meta, item.x, item.y, 1);

@@ -27,6 +27,52 @@
         height: min(100vh, calc(100vw * 9 / 16));
         overflow: hidden;
       }
+      /* Mobile browsers count their own toolbars in 100vh; the dynamic unit is what is really visible. */
+      @supports (height: 100dvh) {
+        html,
+        body {
+          height: 100dvh;
+        }
+        #root {
+          width: min(100vw, calc(100dvh * 16 / 9));
+          height: min(100dvh, calc(100vw * 9 / 16));
+        }
+      }
+      /* The game is played sideways. A phone held upright gets asked to turn instead of a sliver. */
+      .rotate {
+        display: none;
+      }
+      @media (orientation: portrait) and (pointer: coarse) {
+        #root {
+          display: none;
+        }
+        .rotate {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 18px;
+          width: 100%;
+          height: 100%;
+          padding: 24px;
+          box-sizing: border-box;
+          text-align: center;
+          font: 16px/1.6 monospace;
+          background: #0b0806;
+        }
+        .rotate-phone {
+          width: 44px;
+          height: 76px;
+          border: 4px solid #e8b84a;
+          border-radius: 6px;
+          animation: turn 2.4s steps(1) infinite;
+        }
+        @keyframes turn {
+          50% {
+            transform: rotate(-90deg);
+          }
+        }
+      }
       /* Shown until React mounts, so the embed never shows an empty rectangle while the bundle loads. */
       .boot {
         position: absolute;
@@ -67,6 +113,10 @@
     </script>
   </head>
   <body>
+    <div class="rotate" aria-live="polite">
+      <div class="rotate-phone"></div>
+      <div>화면을 가로로 돌려 주세요<br />Turn your phone sideways</div>
+    </div>
     <div id="root">
       <div class="boot">
         <div class="boot-title">VALHALLA DRAFT</div>
