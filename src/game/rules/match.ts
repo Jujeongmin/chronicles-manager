@@ -11,7 +11,7 @@ import { MELEE_REACH, UNITS, unitDef, type Cost, type UnitDef } from "./units";
 export const MAX_PLAYERS = 4;
 export const CHAMPS_PER_COACH = 2;
 export const SETS_TO_WIN = 2;
-export const LOBBY_MS = 15_000;
+export const LOBBY_MS = 20_000;
 export const BAN_MS = 15_000;
 export const PICK_MS = 12_000;
 export const PLAN_MS = 15_000;

@@ -66,6 +66,11 @@ export function App() {
 
   useEffect(() => onLangChange(rerender), []);
 
+  // Development only: the server connection, for checking remote functions from the console.
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { __server: unknown }).__server = server;
+  }, [server]);
+
   useLayoutEffect(() => {
     // The stage fits the box it sits in, whichever side runs out first. The host page resizes the
     // game's frame without always firing a resize event, so the box itself is watched.

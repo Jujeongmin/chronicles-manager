@@ -31,7 +31,7 @@ const store: Store = {
 const accounts = new AccountService(store, () => Date.now());
 
 // A lobby takes new players for this long after it opens (a little less than its own countdown).
-const LOBBY_OPEN_MS = 12_000;
+const LOBBY_OPEN_MS = 18_000;
 // A match a player may still return to after a refresh is remembered on their account this long.
 const RESUME_MS = 15 * 60_000;
 
@@ -106,14 +106,17 @@ export class Server {
   async findMatch() {
     const now = Date.now();
     return $lock("matchmaking", async () => {
-      const g = (await $global.getGlobalState()) as { lobby?: { roomId: string; openUntil: number } };
+      const g = (await $global.getGlobalState()) as { lobby?: { roomId?: unknown; openUntil?: unknown; seats?: unknown } };
       const open = g.lobby;
-      if (open && open.openUntil > now) {
-        const inside = await $global.countRoomUsers(open.roomId).catch(() => 0);
-        if (inside < 4) return { roomId: open.roomId };
+      // The open lobby keeps its own count of people sent to it; Verse8's room head count was not
+      // reliable for this on the live server (two players a few seconds apart got different rooms).
+      const seats = typeof open?.seats === "number" ? open.seats : 0;
+      if (open && typeof open.roomId === "string" && typeof open.openUntil === "number" && open.openUntil > now && seats < 4) {
+        await $global.updateGlobalState({ lobby: { roomId: open.roomId, openUntil: open.openUntil, seats: seats + 1 } });
+        return { roomId: open.roomId };
       }
       const roomId = `m${now.toString(36)}${randomSeed().toString(36)}`;
-      await $global.updateGlobalState({ lobby: { roomId, openUntil: now + LOBBY_OPEN_MS } });
+      await $global.updateGlobalState({ lobby: { roomId, openUntil: now + LOBBY_OPEN_MS, seats: 1 } });
       return { roomId };
     });
   }

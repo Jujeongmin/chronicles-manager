@@ -131,3 +131,71 @@ describe("matchmaking", () => {
     expect(after.bans.length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe("a full 2v2 match with four people", () => {
+  test("four coaches ban, pick in turn, equip and set orders; all see the same set fight", async (server) => {
+    const room = "room-full-match";
+    const coaches = ["c1", "c2", "c3", "c4"];
+    for (const account of coaches) {
+      await server.simulateJoin(room, account);
+      server.connect({ account, roomId: room });
+      await server.arrive();
+    }
+    const as = (account: string) => server.connect({ account, roomId: room });
+    // Bans: each coach one distinct champion.
+    const bans = ["valkyrie", "verdandi", "sea_god_ran", "wing_knight"];
+    let m: any = null;
+    for (let i = 0; i < 4; i++) {
+      as(coaches[i]);
+      m = await server.act({ t: "ban", id: bans[i] });
+    }
+    as("c1");
+    m = await server.peek();
+    expect(m.phase).toBe("pick");
+    // Picks in order: seats 0, 2, 3, 1, 0, 2, 3, 1. Each coach takes the first open champion.
+    const order = [0, 2, 3, 1, 0, 2, 3, 1];
+    const open = ["white_lion_knight", "ogre_chief", "lizard_warrior_horned", "scarecrow_ice_warrior", "boar_demon_mace", "ghost_knight_greatsword", "fox_warrior_hookaxe", "ogre_bomber"];
+    for (let turn = 0; turn < order.length; turn++) {
+      const who = coaches[order[turn]];
+      // The coach out of turn is refused.
+      const other = coaches[order[(turn + 1) % order.length]];
+      if (other !== who) {
+        as(other);
+        expect(await errorOf(server.act({ t: "pick", id: open[turn] }))).toContain("notYourTurn");
+      }
+      as(who);
+      m = await server.act({ t: "pick", id: open[turn] });
+    }
+    as("c1");
+    m = await server.peek();
+    expect(m.phase).toBe("plan");
+    expect(m.players.every((p: any) => p.champs.length === 2)).toBe(true);
+    // Set prep: everyone equips an item, sets an order and is ready; the set's fight is made at once.
+    for (const account of coaches) {
+      as(account);
+      m = await server.act({ t: "item", i: 0, champ: 0 });
+      m = await server.act({ t: "tactic", id: ["assault", "guard", "hunt", "none"][coaches.indexOf(account)] });
+      m = await server.act({ t: "ready" });
+    }
+    expect(m.phase).toBe("battle");
+    expect(m.fights.length).toBe(1);
+    const fight = m.fights[0];
+    expect(fight.winner === 0 || fight.winner === 1).toBe(true);
+    // Both sides field all four champions, with their coach's order and item.
+    const left = fight.left.filter(Boolean);
+    const right = fight.right.filter(Boolean);
+    expect(left.length).toBe(4);
+    expect(right.length).toBe(4);
+    expect(left.some((q: any) => q.tactic === "assault")).toBe(true);
+    expect(right.some((q: any) => q.tactic === "hunt")).toBe(true);
+    expect(left.some((q: any) => (q.items ?? []).length === 1)).toBe(true);
+    // Everyone sees the same match.
+    for (const account of coaches) {
+      as(account);
+      const view = await server.peek();
+      expect(view.rev).toBe(m.rev);
+      expect(view.fights[0].seed).toBe(fight.seed);
+    }
+  });
+});
+
