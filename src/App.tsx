@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useGameServer } from "@agent8/gameserver";
+import { music, type Track } from "./game/audio/music";
 import { sfx } from "./game/audio/sfx";
 import { errorText, onLangChange } from "./game/i18n";
 import { player, type MatchState } from "./game/rules/match";
@@ -133,7 +134,10 @@ export function App() {
   }, [api, ready]);
 
   useEffect(() => {
-    const unlock = () => sfx.unlock();
+    const unlock = () => {
+      sfx.unlock();
+      music.unlock();
+    };
     window.addEventListener("pointerdown", unlock);
     return () => window.removeEventListener("pointerdown", unlock);
   }, []);
@@ -236,6 +240,17 @@ export function App() {
 
   const me = client ? client.me : "";
   const screen = !client || !match ? "title" : match.phase === "lobby" ? "lobby" : match.phase === "over" ? "end" : "game";
+
+  // Music by what is on screen.
+  const meIn = client && match ? player(match, client.me) : undefined;
+  const track: Track =
+    screen === "title" ? "bgm_title"
+    : screen === "end" ? (meIn?.place === 1 ? "bgm_pvp_win" : "bgm_pvp_lose")
+    : screen === "game" && match?.phase === "battle" ? (match.round <= 8 ? "bgm_stage_green" : match.round <= 16 ? "bgm_jotunheim_01" : "bgm_muspelheim_01")
+    : "bgm_shop";
+  useEffect(() => {
+    music.play(track);
+  }, [track]);
 
   useEffect(() => {
     if (screen === "end") viewRef.current?.showBackdrop("title", 0.45);

@@ -1,7 +1,13 @@
 # Auto Battle Chronicles (오토배틀 크로니클)
 
-Verse8 web game for the Nine Chronicles game jam: a 2D pixel auto-battler with asynchronous PvP ranking
-(Vite + React + TypeScript + Canvas 2D, server in `server/src/server.ts`).
+Verse8 web game for the Nine Chronicles game jam: a live 4-player pixel auto-battler (bots fill empty
+seats) with a season ladder (Vite + React + TypeScript + Canvas 2D, server in `server/src/server.ts`).
+
+- A match is `MatchState` in `src/game/rules/match.ts`, stored as JSON in room state (`match`). The
+  server's `$roomTick` calls `advance()`; player calls `act()`. Offline practice runs the same functions
+  in the browser (`LocalMatch` in `src/net/client.ts`). Accounts/ladder: `src/game/rules/service.ts`.
+- All player-facing text goes through `src/game/i18n.ts` (Korean and English); rules throw error codes.
+- Music streams from the nine-chronicles-assets GitHub Pages site (`src/game/audio/music.ts`).
 
 - This folder is the Verse8 original. Remote `origin`, branch `develop`: **a push auto-deploys.** Confirm before pushing.
 - The GitLab token lives only in `.git/config`. Never write it into files, docs or commits.

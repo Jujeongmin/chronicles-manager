@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { music } from "../game/audio/music";
 import { sfx } from "../game/audio/sfx";
 import { t, tierOf } from "../game/i18n";
 import type { LadderRow, Profile } from "../game/rules/service";
@@ -21,6 +22,7 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
   const [muted, setMuted] = useState(sfx.muted);
   const toggleMute = () => {
     sfx.setMuted(!muted);
+    music.setMuted(!muted);
     setMuted(!muted);
   };
   const click = (fn: () => void) => () => {

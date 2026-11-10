@@ -164,6 +164,10 @@ export class OnlineMatch implements MatchClient {
   close(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    // The SDK counts room subscriptions and can leave a count below zero after a reconnect; the next
+    // subscription to that room would then never be made (seen in Grove Hunters).
+    const counts = (this.server as { rsSubscribeCount?: Record<string, number> }).rsSubscribeCount;
+    if (counts) for (const key of Object.keys(counts)) if (counts[key] < 0) delete counts[key];
     this.listeners.clear();
     this.leaveRoom();
   }
