@@ -133,6 +133,8 @@ export class Server {
       if (me && m.phase !== "lobby") {
         advance(m, now);
         if (!rejoin(m, account)) {
+          // Away too long: the surrender (and the match end, if nobody else is left) is paid out now.
+          await settleIfOver(m);
           await saveMatch(m);
           return { ok: false as const, reason: "over" };
         }
