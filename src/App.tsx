@@ -10,10 +10,12 @@ import { OfflineApi, OnlineApi, type GameApi } from "./net/api";
 import { BattleHud } from "./ui/BattleHud";
 import { EndScreen } from "./ui/EndScreen";
 import { LadderPanel, HelpPanel } from "./ui/Panels";
+import { LoadingScreen } from "./ui/LoadingScreen";
 import { ShopScreen } from "./ui/ShopScreen";
 import { TitleScreen } from "./ui/TitleScreen";
 
 const STAGE_W = 960;
+const MIN_LOADING_MS = 2400;
 const VERSE_AVAILABLE = Boolean(import.meta.env.VITE_AGENT8_VERSE);
 const FORCE_OFFLINE = new URLSearchParams(window.location.search).has("offline");
 
@@ -33,6 +35,7 @@ export function App() {
   const [scale, setScale] = useState(1);
   const [loaded, setLoaded] = useState(0);
   const [ready, setReady] = useState(false);
+  const [loadingGone, setLoadingGone] = useState(false);
   const [offlinePicked, setOfflinePicked] = useState(FORCE_OFFLINE || !VERSE_AVAILABLE);
   const [screen, setScreen] = useState<Screen>("title");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -60,10 +63,19 @@ export function App() {
 
   useEffect(() => {
     let live = true;
-    void preloadAll((done, total) => {
-      if (live) setLoaded(Math.floor((done / total) * 100));
-    }).then(() => {
-      if (live) setReady(true);
+    // The loading scene stays at least this long so it is seen even when everything is cached.
+    const shown = new Promise((resolve) => window.setTimeout(resolve, MIN_LOADING_MS));
+    void Promise.all([
+      preloadAll((done, total) => {
+        if (live) setLoaded(Math.floor((done / total) * 100));
+      }),
+      shown,
+    ]).then(() => {
+      if (!live) return;
+      setReady(true);
+      window.setTimeout(() => {
+        if (live) setLoadingGone(true);
+      }, 500);
     });
     return () => {
       live = false;
@@ -182,12 +194,6 @@ export function App() {
   return (
     <div className="stage" ref={rootRef} style={{ transform: `scale(${scale})` }}>
       <canvas ref={canvasRef} className="field" width={VIEW_W} height={VIEW_H} />
-      {!ready && (
-        <div className="loading">
-          <div className="logo">AUTO BATTLE CHRONICLES</div>
-          <div className="bar"><i style={{ width: `${loaded}%` }} /></div>
-        </div>
-      )}
       {ready && screen === "title" && (
         <TitleScreen
           profile={profile}
@@ -209,6 +215,7 @@ export function App() {
       {ready && screen === "end" && end && <EndScreen end={end} onContinue={() => void goTitle()} onLadder={() => setPanel("ladder")} />}
       {panel === "ladder" && api && <LadderPanel api={api} onClose={() => setPanel(null)} />}
       {panel === "help" && <HelpPanel onClose={() => setPanel(null)} />}
+      {!loadingGone && <LoadingScreen progress={loaded} leaving={ready} />}
       {error && <div className="toast">{error}</div>}
     </div>
   );

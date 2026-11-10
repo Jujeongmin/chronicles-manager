@@ -31,16 +31,21 @@ export type BackgroundName = (typeof BACKGROUNDS)[number];
 
 // File per backdrop. A changed picture gets a new name: the deployed server keeps serving old ones.
 const BACKGROUND_FILES: Record<BackgroundName, string> = {
-  midgard: "midgard_v2.png",
-  niflheim: "niflheim_v2.png",
-  muspelheim: "muspelheim_v2.png",
-  hall: "hall_v2.png",
-  title: "title.png",
+  midgard: "bg/midgard_v2.png",
+  niflheim: "bg/niflheim_v2.png",
+  muspelheim: "bg/muspelheim_v2.png",
+  hall: "bg/hall_v2.png",
+  title: "art/title_v1.webp",
 };
 
 export function backgroundUrl(name: BackgroundName): string {
-  return assetUrl(`bg/${BACKGROUND_FILES[name]}`);
+  return assetUrl(BACKGROUND_FILES[name]);
 }
+
+// Full-resolution illustrations shown as page images (not on the 480x270 field). Kept under 100KB each:
+// the deployed gateway re-encodes bigger images to a 256-colour PNG.
+export const TITLE_ART = "art/title_v1.webp";
+export const LOADING_ART = "art/loading_v1.webp";
 
 export function assetUrl(path: string): string {
   return `${import.meta.env.BASE_URL}assets/${path}`;

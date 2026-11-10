@@ -60,20 +60,164 @@ button {
   image-rendering: pixelated;
 }
 
+/* Loading: a slow push-in on the clash, letterboxed. */
 .loading {
   position: absolute;
   inset: 0;
   background: #0b0806;
+  overflow: hidden;
+  z-index: 10;
+  transition: opacity 0.5s;
+}
+
+.loading.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cine {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+
+.cine.on {
+  opacity: 1;
+}
+
+.cine img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  transform-origin: 50% 52%;
+  animation: push-in 9s ease-out forwards;
+}
+
+@keyframes push-in {
+  from {
+    transform: scale(1.02) translateX(-14px);
+  }
+  to {
+    transform: scale(1.16) translateX(10px);
+  }
+}
+
+.cine-flash {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 260px;
+  height: 260px;
+  margin: -130px 0 0 -130px;
+  background: radial-gradient(circle, rgba(255, 246, 220, 0.85) 0%, rgba(255, 190, 120, 0.35) 30%, rgba(255, 120, 60, 0) 65%);
+  mix-blend-mode: screen;
+  animation: flash 1.7s ease-out infinite;
+}
+
+@keyframes flash {
+  0% {
+    opacity: 0.2;
+    transform: scale(0.7);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 0.15;
+    transform: scale(0.85);
+  }
+}
+
+.ember {
+  position: absolute;
+  bottom: -6px;
+  background: #ffb347;
+  box-shadow: 0 0 4px #ff7a2a;
+  animation: ember linear infinite;
+}
+
+@keyframes ember {
+  from {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(30px, -560px);
+    opacity: 0;
+  }
+}
+
+.letterbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 44px;
+  background: #050302;
+}
+
+.letterbox.top {
+  top: 0;
+}
+
+.letterbox.bottom {
+  bottom: 0;
+}
+
+.loading-title {
+  position: absolute;
+  top: 58px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  animation: rise 1.2s ease-out both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.loading-foot {
+  position: absolute;
+  left: 50%;
+  bottom: 62px;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 18px;
+  gap: 10px;
+}
+
+.tip {
+  font-size: 14px;
+  color: var(--paper);
+  text-shadow: 1px 1px 0 var(--ink), -1px 0 var(--ink), 0 -1px var(--ink);
+  animation: rise 0.5s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cine img,
+  .cine-flash,
+  .ember,
+  .loading-title,
+  .tip {
+    animation: none;
+  }
 }
 
 .bar {
-  width: 320px;
-  height: 14px;
+  width: 360px;
+  height: 12px;
   background: var(--ink);
   box-shadow: 0 0 0 2px var(--gold-lo);
 }
@@ -82,6 +226,7 @@ button {
   display: block;
   height: 100%;
   background: var(--gold);
+  transition: width 0.2s;
 }
 
 .logo {
@@ -151,58 +296,81 @@ button {
   padding: 6px 10px;
 }
 
-/* Title */
+/* Title: the key art fills the stage; logo and menu stand in its quiet left side. */
 .title {
   position: absolute;
   inset: 0;
 }
 
-.logo-block {
+.title-art {
   position: absolute;
-  top: 40px;
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
-  white-space: nowrap;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.title-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(10, 6, 12, 0.55) 0%, rgba(10, 6, 12, 0.25) 38%, rgba(10, 6, 12, 0) 55%);
+}
+
+.title-col {
+  position: absolute;
+  left: 56px;
+  top: 44px;
+  bottom: 22px;
+  width: 380px;
+  display: flex;
+  flex-direction: column;
+}
+
+.title-logo .logo {
+  font-size: 58px;
+  line-height: 64px;
+}
+
+.title-logo .logo-sub {
+  margin-top: 8px;
+  letter-spacing: 0.2em;
 }
 
 .logo-sub {
-  font-size: 18px;
-  letter-spacing: 0.34em;
+  font-size: 17px;
+  letter-spacing: 0.3em;
   color: var(--paper);
   text-shadow: 2px 2px 0 var(--ink);
   margin-top: 4px;
 }
 
 .tagline {
-  display: inline-block;
-  margin-top: 10px;
-  padding: 4px 14px;
-  font-size: 15px;
-  background: rgba(10, 7, 5, 0.6);
-  text-shadow: 1px 1px 0 var(--ink);
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--paper);
+  text-shadow: 1px 1px 0 var(--ink), -1px 0 var(--ink);
 }
 
-/* Under the gate, not over it. */
 .menu {
-  position: absolute;
-  left: 50%;
-  top: 392px;
-  transform: translateX(-50%);
+  margin-top: 20px;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
+  width: 260px;
+}
+
+.menu .btn {
   white-space: nowrap;
 }
 
 .menu .btn.big {
-  min-width: 220px;
+  font-size: 20px;
+  padding: 11px 16px;
 }
 
-.corner-left {
-  position: absolute;
-  left: 18px;
-  bottom: 16px;
+.profile {
+  margin-top: auto;
   text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink);
 }
 

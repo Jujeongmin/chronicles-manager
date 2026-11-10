@@ -1,5 +1,5 @@
-// Square store thumbnail: the key art in art-src/thumbnail.png (256x256, PixelLab) blown up 4x without
-// smoothing, with the title set in the game's own font on top.
+// Square store thumbnail: the key art in art-src/thumbnail.png (1024x1024, Codex image generation) with
+// the title set in the game's own font on top.
 //
 //   node scripts/make-thumbnail.mjs  ->  docs/thumbnail.png (1024x1024)
 import { existsSync, readFileSync } from "node:fs";
@@ -26,7 +26,7 @@ try {
     await document.fonts.load("88px G");
     const img = await new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = art; });
     const c = document.getElementById("c").getContext("2d");
-    c.imageSmoothingEnabled = false;
+    c.imageSmoothingEnabled = img.width < 1024 ? false : true;
     c.drawImage(img, 0, 0, 1024, 1024);
     // A stepped dark band behind the title, in 4px pixels like the art.
     for (let row = 0; row < 22; row++) {
