@@ -23,14 +23,14 @@
   },
   "devDependencies": {
     "@esotericsoftware/spine-webgl": "4.1.24",
-    "@types/node": "^24.0.0",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^6.0.3",
-    "puppeteer-core": "^24.0.0",
-    "sharp": "^0.34.0",
+    "@types/node": "^24.19.2",
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.0",
+    "puppeteer-core": "^24.43.1",
+    "sharp": "^0.34.5",
     "typescript": "^6.0.3",
-    "vite": "^8.0.16",
+    "vite": "^8.3.7",
     "vitest": "^3.2.7"
   }
 }
