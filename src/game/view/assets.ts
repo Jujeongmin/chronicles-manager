@@ -3,11 +3,15 @@ import spritesJson from "../data/sprites.json";
 import { UNITS } from "../rules/units";
 
 export interface SpriteMeta {
+  file: string;
   w: number;
   h: number;
   cols: number;
   ax: number;
   ay: number;
+  // Feet to top of the head in the first idle frame, and body width near the feet.
+  top: number;
+  girth: number;
   anims: Record<string, { start: number; count: number; duration: number }>;
 }
 
@@ -30,7 +34,7 @@ export function assetUrl(path: string): string {
 }
 
 export function unitUrl(id: string): string {
-  return assetUrl(`units/${id}.png`);
+  return assetUrl(`units/${SPRITES[id]?.file ?? `${id}.png`}`);
 }
 
 // One decoded image per file for the whole session, shared by every fighter that shows it.

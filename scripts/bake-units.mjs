@@ -24,6 +24,9 @@ const COLS = 8;
 const OUTLINE = [24, 18, 32];
 const ANIMS = { Idle: 6, Run: 8, Attack: 8, Casting: 8, Hit: 3, Die: 8 };
 const SAMPLE_FPS = 12;
+// Part of every sheet's file name. The deployed server keeps serving a file under its old name, so a
+// re-bake that changes the pictures must raise this.
+const ART_VERSION = "v2";
 
 // Runs inside the page: answers each frame as base64 RGBA at the low resolution.
 async function bakeInPage({ base, cat, id, height, supersample, anims, fps }) {
@@ -49,12 +52,15 @@ async function bakeInPage({ base, cat, id, height, supersample, anims, fps }) {
   const data = reader.readSkeletonData(skeletonJson);
   const skeleton = new spine.Skeleton(data);
 
+  // Every rig carries its own soft ground shadow ("shadow", "shadow_02"); the game draws its own instead.
+  const shadowSlots = skeleton.slots.filter((s) => /^shadow/i.test(s.data.name));
   const pose = (name, t) => {
     const state = new spine.AnimationState(new spine.AnimationStateData(data));
     skeleton.setToSetupPose();
     state.setAnimation(0, name, false);
     state.update(t);
     state.apply(skeleton);
+    for (const slot of shadowSlots) slot.setAttachment(null);
     skeleton.updateWorldTransform();
   };
   const draw = (size, worldPerPixel, originFromBottom) => {
@@ -208,9 +214,10 @@ async function finish(unit, baked) {
   });
   await sharp(Buffer.from(sheet), { raw: { width: w * COLS, height: h * rows, channels: 4 } })
     .png({ palette: true, colours: PALETTE + 2, compressionLevel: 9, effort: 10, dither: 0 })
-    .toFile(join(OUT_DIR, `${unit.id}.png`));
+    .toFile(join(OUT_DIR, `${unit.id}_${ART_VERSION}.png`));
 
-  // How far the head of the first idle frame is above the feet, for health bars.
+  // How far the head of the first idle frame is above the feet (health bars), and how wide the body is
+  // in its lowest quarter (ground shadow).
   let firstRow = cell;
   const idle = frames.find((f) => f.anim === "Idle");
   for (let p = 3; p < idle.out.length; p += 4) {
@@ -219,16 +226,26 @@ async function finish(unit, baked) {
       break;
     }
   }
+  const feet = cell - origin;
+  const low = feet - Math.max(3, Math.floor((feet - firstRow) / 4));
+  let left = cell, right = 0;
+  for (let y = Math.max(0, low); y <= Math.min(cell - 1, feet + 1); y++) {
+    for (let x = 0; x < cell; x++) {
+      if (idle.out[(y * cell + x) * 4 + 3]) { if (x < left) left = x; if (x > right) right = x; }
+    }
+  }
   const anims = {};
   frames.forEach((f, n) => {
     anims[f.anim] ??= { start: n, count: 0, duration: baked.duration[f.anim] };
     anims[f.anim].count++;
   });
   return {
+    file: `${unit.id}_${ART_VERSION}.png`,
     w, h, cols: COLS,
     // Where the feet are inside a frame.
     ax: Math.floor(cell / 2) - minX, ay: cell - origin - minY,
     top: cell - origin - firstRow,
+    girth: right >= left ? right - left + 1 : 20,
     anims,
   };
 }
@@ -246,13 +263,23 @@ const browser = await puppeteer.launch({
 });
 try {
   for (const unit of units) {
-    const page = await browser.newPage();
-    page.on("pageerror", (e) => console.error("page error", unit.id, e.message));
-    await page.goto("about:blank");
-    await page.addScriptTag({ content: readFileSync(SPINE_JS, "utf8") });
-    const baked = await page.evaluate(bakeInPage, { base: BASE, cat: unit.cat, id: unit.id, height: unit.h, supersample: SUPERSAMPLE, anims: ANIMS, fps: SAMPLE_FPS });
+    // An atlas image now and then fails to decode on the first fetch; a fresh page usually gets it.
+    let baked = null;
+    for (let attempt = 1; !baked; attempt++) {
+      const page = await browser.newPage();
+      page.on("pageerror", (e) => console.error("page error", unit.id, e.message));
+      try {
+        await page.goto("about:blank");
+        await page.addScriptTag({ content: readFileSync(SPINE_JS, "utf8") });
+        baked = await page.evaluate(bakeInPage, { base: BASE, cat: unit.cat, id: unit.id, height: unit.h, supersample: SUPERSAMPLE, anims: ANIMS, fps: SAMPLE_FPS });
+      } catch (e) {
+        if (attempt >= 3) throw e;
+        console.warn(unit.id, "retrying:", e.message);
+      } finally {
+        await page.close();
+      }
+    }
     meta[unit.id] = await finish(unit, baked);
-    await page.close();
     console.log(unit.id, `${meta[unit.id].w}x${meta[unit.id].h}`, Object.entries(meta[unit.id].anims).map(([k, v]) => `${k}:${v.count}`).join(" "));
   }
 } finally {

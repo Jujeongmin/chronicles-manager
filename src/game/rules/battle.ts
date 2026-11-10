@@ -24,7 +24,8 @@ const MANA_ON_ATTACK = 12;
 const MANA_ON_HIT = 6;
 const CROWD_RADIUS = 20;
 
-const ROW_Y = [146, 188, 230];
+// On the ground band of every backdrop: the upper part of the field is scenery.
+const ROW_Y = [170, 207, 244];
 // Rows are staggered so tall sprites in one row do not hide the row behind them.
 const ROW_STAGGER = [-18, 0, 18];
 
@@ -416,7 +417,7 @@ export class Battle {
         b.y -= ny * 0.5;
       }
     }
-    for (const f of list) f.y = Math.max(128, Math.min(238, f.y));
+    for (const f of list) f.y = Math.max(154, Math.min(254, f.y));
   }
 
   private overtime(): void {

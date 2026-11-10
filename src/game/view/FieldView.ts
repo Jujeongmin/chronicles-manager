@@ -1,6 +1,5 @@
 import { sfx } from "../audio/sfx";
 import { Battle, BOARD_SLOTS, OVERTIME_TICK, TICKS_PER_SECOND, slotPosition, type BattleEvent, type Fighter, type Piece, type Team } from "../rules/battle";
-import { unitDef } from "../rules/units";
 import { FX, SPRITES, assetUrl, image, unitUrl, type BackgroundName, type SpriteMeta } from "./assets";
 
 // Draws the 480x270 field. Everything per frame stays here, off React: React only hears about whole
@@ -13,14 +12,39 @@ export const BENCH_Y = 258;
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 const END_PAUSE_MS = 1300;
-const BODY_BY_TIER = [0, 50, 56, 68];
+
+// Per backdrop: ground shadow colour, a light wash laid over the units so they sit in that light, and
+// the floating motes of the place.
+interface Mood {
+  shadow: string;
+  wash: string | null;
+  mote: { colors: string[]; vy: number; sway: number; count: number } | null;
+}
+const MOODS: Record<BackgroundName, Mood> = {
+  midgard: { shadow: "rgba(22,30,8,0.5)", wash: "rgba(255,214,120,0.10)", mote: { colors: ["#e8f07a", "#b8e05a"], vy: -4, sway: 6, count: 14 } },
+  niflheim: { shadow: "rgba(14,22,44,0.5)", wash: "rgba(130,180,255,0.16)", mote: { colors: ["#ffffff", "#d8ecff"], vy: 14, sway: 8, count: 26 } },
+  muspelheim: { shadow: "rgba(44,8,2,0.55)", wash: "rgba(255,110,40,0.14)", mote: { colors: ["#ffb347", "#ff6a2a", "#ffe08a"], vy: -16, sway: 5, count: 22 } },
+  hall: { shadow: "rgba(14,6,2,0.55)", wash: "rgba(255,150,60,0.10)", mote: null },
+  title: { shadow: "rgba(0,0,0,0.5)", wash: null, mote: null },
+};
+
+interface Mote {
+  x: number;
+  y: number;
+  phase: number;
+  color: string;
+}
+
+// Shadow size from the body near the feet, kept within what reads as a footprint.
+function shadowWidth(meta: SpriteMeta): number {
+  return Math.max(16, Math.min(40, Math.round(Math.min(meta.girth, meta.top * 0.9))));
+}
 
 type AnimName = "Idle" | "Run" | "Attack" | "Casting" | "Hit" | "Die";
 
 interface Visual {
   f: Fighter;
   meta: SpriteMeta;
-  img: HTMLImageElement | undefined;
   prevX: number;
   prevY: number;
   anim: AnimName;
@@ -81,6 +105,11 @@ export class FieldView {
   private fx: FxSprite[] = [];
   private numbers: FloatNumber[] = [];
   private shakeUntil = 0;
+  // Unit sheets washed in the current backdrop's light. Only the current backdrop's are kept.
+  private washed = new Map<string, HTMLCanvasElement>();
+  private washedFor: BackgroundName | null = null;
+  private motes: Mote[] = [];
+  private motesFor: BackgroundName | null = null;
   speed = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -103,6 +132,72 @@ export class FieldView {
     this.fx = [];
     this.numbers = [];
     this.onFinished = null;
+    this.washed.clear();
+    this.motes = [];
+  }
+
+  // The unit sheet with the backdrop's light laid over its pixels, built once per sheet per backdrop.
+  private sheetFor(id: string): CanvasImageSource | undefined {
+    const img = image(unitUrl(id));
+    const wash = MOODS[this.background].wash;
+    if (!img || !wash) return img;
+    if (this.washedFor !== this.background) {
+      this.washed.clear();
+      this.washedFor = this.background;
+    }
+    let sheet = this.washed.get(id);
+    if (!sheet) {
+      sheet = document.createElement("canvas");
+      sheet.width = img.width;
+      sheet.height = img.height;
+      const c = sheet.getContext("2d") as CanvasRenderingContext2D;
+      c.drawImage(img, 0, 0);
+      c.globalCompositeOperation = "source-atop";
+      c.fillStyle = wash;
+      c.fillRect(0, 0, sheet.width, sheet.height);
+      this.washed.set(id, sheet);
+    }
+    return sheet;
+  }
+
+  private drawShadow(meta: SpriteMeta, x: number, y: number, fade: number): void {
+    const { ctx } = this;
+    const w = shadowWidth(meta);
+    const h = Math.max(4, Math.round(w / 5));
+    const cx = Math.round(x);
+    const cy = Math.round(y);
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = MOODS[this.background].shadow;
+    // A stepped pixel ellipse, one rectangle per row.
+    for (let row = 0; row < h; row++) {
+      const t = (row + 0.5) / h * 2 - 1;
+      const half = Math.round((w / 2) * Math.sqrt(1 - t * t));
+      ctx.fillRect(cx - half, cy - Math.floor(h / 2) + row, half * 2, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawMotes(now: number, dt: number): void {
+    const mote = MOODS[this.background].mote;
+    if (!mote) return;
+    if (this.motesFor !== this.background) {
+      this.motesFor = this.background;
+      this.motes = Array.from({ length: mote.count }, (_, i) => ({
+        x: (i * 97) % VIEW_W, y: (i * 61) % VIEW_H, phase: i * 1.7, color: mote.colors[i % mote.colors.length],
+      }));
+    }
+    const { ctx } = this;
+    const step = dt / 1000;
+    for (const m of this.motes) {
+      m.y += mote.vy * step;
+      if (m.y < -4) m.y += VIEW_H + 8;
+      if (m.y > VIEW_H + 4) m.y -= VIEW_H + 8;
+      const x = Math.round(m.x + Math.sin(now * 0.0012 + m.phase) * mote.sway);
+      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(now * 0.003 + m.phase);
+      ctx.fillStyle = m.color;
+      ctx.fillRect(x, Math.round(m.y), 1, 1);
+    }
+    ctx.globalAlpha = 1;
   }
 
   showBackdrop(background: BackgroundName, dim: number): void {
@@ -145,8 +240,8 @@ export class FieldView {
     this.numbers = [];
     const now = performance.now();
     this.visuals = this.battle.fighters.map((f) => ({
-      f, meta: SPRITES[f.def.id], img: image(unitUrl(f.def.id)), prevX: f.x, prevY: f.y,
-      anim: "Idle", animStart: now - f.uid * 90, animLength: 0, shakeUntil: 0, bodyH: BODY_BY_TIER[f.def.tier], diedAt: 0,
+      f, meta: SPRITES[f.def.id], prevX: f.x, prevY: f.y,
+      anim: "Idle", animStart: now - f.uid * 90, animLength: 0, shakeUntil: 0, bodyH: SPRITES[f.def.id]?.top ?? 50, diedAt: 0,
     }));
     this.drawOrder = this.visuals.slice();
   }
@@ -168,7 +263,7 @@ export class FieldView {
     const dt = Math.min(100, now - this.lastFrame);
     this.lastFrame = now;
     if (this.battle) this.advance(dt, now);
-    this.draw(now);
+    this.draw(now, dt);
   };
 
   private advance(dt: number, now: number): void {
@@ -289,7 +384,7 @@ export class FieldView {
     }
   }
 
-  private draw(now: number): void {
+  private draw(now: number, dt: number): void {
     const { ctx } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (now < this.shakeUntil) ctx.setTransform(1, 0, 0, 1, Math.round(Math.sin(now * 0.09) * 2), Math.round(Math.cos(now * 0.11)));
@@ -305,6 +400,7 @@ export class FieldView {
     }
     if (this.scene) this.drawScene(this.scene, now);
     if (this.battle) this.drawBattle(this.battle, now);
+    this.drawMotes(now, dt);
   }
 
   private drawPlate(x: number, y: number, on: boolean): void {
@@ -331,16 +427,20 @@ export class FieldView {
     if (scene.benchVisible) for (let i = 0; i < BENCH_X.length; i++) this.drawPlate(BENCH_X[i], BENCH_Y, false);
     for (const item of this.sceneItems) {
       const meta = SPRITES[item.piece.id];
-      const img = image(unitUrl(item.piece.id));
+      if (meta) this.drawShadow(meta, item.x, item.y, 1);
+    }
+    for (const item of this.sceneItems) {
+      const meta = SPRITES[item.piece.id];
+      const img = this.sheetFor(item.piece.id);
       if (!meta || !img) continue;
       const anim = meta.anims.Idle;
       const frame = Math.floor(((now + item.k * 137) / 1000 / Math.max(0.3, anim.duration)) * anim.count) % anim.count;
       this.drawFrame(img, meta, anim.start + frame, item.x, item.y, true);
-      this.drawStars(item.x, item.y - BODY_BY_TIER[unitDef(item.piece.id)?.tier ?? 1] - 8, item.piece.star);
+      this.drawStars(item.x, item.y - meta.top - 8, item.piece.star);
     }
   }
 
-  private drawFrame(img: HTMLImageElement, meta: SpriteMeta, index: number, x: number, y: number, flip: boolean): void {
+  private drawFrame(img: CanvasImageSource, meta: SpriteMeta, index: number, x: number, y: number, flip: boolean): void {
     const { ctx } = this;
     const sx = (index % meta.cols) * meta.w;
     const sy = Math.floor(index / meta.cols) * meta.h;
@@ -372,8 +472,14 @@ export class FieldView {
     const alpha = battle.over ? 1 : this.accumulator / TICK_MS;
     this.drawOrder.sort((a, b) => a.f.y - b.f.y);
     for (const v of this.drawOrder) {
+      if (!v.meta || (!v.f.alive && now - v.diedAt > 1100)) continue;
+      const fade = v.f.alive ? 1 : Math.max(0, 1 - (now - v.diedAt) / 1100);
+      this.drawShadow(v.meta, v.prevX + (v.f.x - v.prevX) * alpha, v.prevY + (v.f.y - v.prevY) * alpha, fade);
+    }
+    for (const v of this.drawOrder) {
       const { f, meta } = v;
-      if (!meta || !v.img) continue;
+      const img = this.sheetFor(f.def.id);
+      if (!meta || !img) continue;
       if (!f.alive && now - v.diedAt > 1100) continue;
       const clip = meta.anims[v.anim] ?? meta.anims.Idle;
       let frame = 0;
@@ -385,7 +491,7 @@ export class FieldView {
       }
       const x = v.prevX + (f.x - v.prevX) * alpha + (now < v.shakeUntil ? Math.round(Math.sin(now * 0.14) * 2) : 0);
       const y = v.prevY + (f.y - v.prevY) * alpha;
-      this.drawFrame(v.img, meta, clip.start + frame, x, y, f.side === 0);
+      this.drawFrame(img, meta, clip.start + frame, x, y, f.side === 0);
       if (f.alive) this.drawBars(v, x, y, now);
     }
     this.drawShots(battle, now);
