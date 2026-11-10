@@ -1330,3 +1330,70 @@
 .loading-title {
   top: 72px !important;
 }
+
+/* ---------------------------------------------------------------- volume sliders */
+.volumes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  background: var(--wood-lo);
+  box-shadow: inset 0 0 0 2px #3a2819;
+}
+
+.volume-row {
+  display: grid;
+  grid-template-columns: 76px 1fr 32px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  text-align: left;
+}
+
+.volume-row b {
+  font-weight: normal;
+  text-align: right;
+  color: var(--gold-hi);
+}
+
+.volume-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  margin: 0;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--wood-hi);
+  cursor: pointer;
+}
+
+.volume-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 20px;
+  background: var(--gold);
+  box-shadow: inset 0 -3px 0 var(--gold-lo), inset 0 2px 0 var(--gold-hi), 0 0 0 2px var(--ink);
+}
+
+.volume-row input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 20px;
+  border: 0;
+  border-radius: 0;
+  background: var(--gold);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.stage.compact .volume-row {
+  font-size: 16px;
+}
+
+.stage.compact .volume-row input[type="range"] {
+  height: 14px;
+}
+
+.stage.compact .volume-row input[type="range"]::-webkit-slider-thumb {
+  width: 20px;
+  height: 28px;
+}

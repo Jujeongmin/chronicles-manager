@@ -1,10 +1,16 @@
 import { sfx } from "./sfx";
+import { onVolumeChange, volumes } from "./volume";
 
 // Background music: Nine Chronicles tracks streamed with <audio> elements (decoded on the fly, never
 // held whole in memory), one element per track, cross-faded by volume. Starts on the first tap.
 
 const BASE = "https://jujeongmin.github.io/nine-chronicles-assets/sounds/music/";
-const VOLUME = 0.35;
+const BASE_VOLUME = 0.35;
+
+function target(): number {
+  const v = volumes();
+  return BASE_VOLUME * v.master * v.music;
+}
 const FADE_MS = 700;
 
 export type Track =
@@ -19,6 +25,14 @@ export type Track =
 const ONCE: Track[] = ["bgm_pvp_win", "bgm_pvp_lose"];
 
 class Music {
+  constructor() {
+    // A moved slider applies at once to the track that is playing.
+    onVolumeChange(() => {
+      const el = this.current ? this.players.get(this.current) : null;
+      if (el && !this.fades.has(el)) el.volume = target();
+    });
+  }
+
   private readonly players = new Map<Track, HTMLAudioElement>();
   private current: Track | null = null;
   private wanted: Track | null = null;
@@ -73,7 +87,7 @@ class Music {
     this.current = track;
     if (ONCE.includes(track)) el.currentTime = 0;
     el.play().then(
-      () => this.fade(el, VOLUME),
+      () => this.fade(el, target()),
       () => {
         // Refused (no gesture yet, or the file could not load): try again on the next play().
         if (this.current === track) this.current = null;

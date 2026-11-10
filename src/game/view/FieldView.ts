@@ -80,6 +80,11 @@ interface Visual {
   shakeUntil: number;
   bodyH: number;
   diedAt: number;
+  // Hit feel: a white flash and a short push away from the blow.
+  flashUntil: number;
+  kickUntil: number;
+  kickDir: number;
+  kickPower: number;
 }
 
 interface FxSprite {
@@ -130,6 +135,12 @@ export class FieldView {
   private fx: FxSprite[] = [];
   private numbers: FloatNumber[] = [];
   private shakeUntil = 0;
+  private shakePower = 2;
+  // Hit-stop: the replay freezes for a few frames on a crit or a kill, within a budget per fight so the
+  // replay still ends inside the battle phase the server set.
+  private hitStopUntil = 0;
+  private hitStopSpent = 0;
+  private readonly flashSheets = new Map<string, HTMLCanvasElement>();
   // Unit sheets washed in the current backdrop's light. Only the current backdrop's are kept.
   private washed = new Map<string, HTMLCanvasElement>();
   private washedFor: BackgroundName | null = null;
@@ -320,7 +331,10 @@ export class FieldView {
     this.visuals = this.battle.fighters.map((f) => ({
       f, meta: SPRITES[f.def.id], prevX: f.x, prevY: f.y,
       anim: "Idle", animStart: now - f.uid * 90, animLength: 0, shakeUntil: 0, bodyH: SPRITES[f.def.id]?.top ?? 50, diedAt: 0, faceRight: f.side === 0,
+      flashUntil: 0, kickUntil: 0, kickDir: 0, kickPower: 0,
     }));
+    this.hitStopUntil = 0;
+    this.hitStopSpent = 0;
     this.drawOrder = this.visuals.slice();
   }
 
@@ -347,6 +361,7 @@ export class FieldView {
   private advance(dt: number, now: number): void {
     const battle = this.battle as Battle;
     if (now < this.holdUntil) return;
+    if (now < this.hitStopUntil) return;
     this.accumulator += dt * this.speed;
     while (this.accumulator >= TICK_MS) {
       this.accumulator -= TICK_MS;
@@ -401,6 +416,38 @@ export class FieldView {
     }
   }
 
+  private shake(now: number, ms: number, power: number): void {
+    if (now + ms > this.shakeUntil || power > this.shakePower) {
+      this.shakeUntil = Math.max(this.shakeUntil, now + ms);
+      this.shakePower = Math.max(power, now < this.shakeUntil ? this.shakePower : 0);
+    }
+  }
+
+  private hitStop(now: number, ms: number): void {
+    const budget = 1000;
+    if (this.hitStopSpent >= budget || now < this.hitStopUntil) return;
+    const take = Math.min(ms, budget - this.hitStopSpent);
+    this.hitStopSpent += take;
+    this.hitStopUntil = now + take;
+  }
+
+  // The sheet in plain white, for the flash on a hit. One per unit sheet.
+  private flashSheet(img: CanvasImageSource, key: string): HTMLCanvasElement {
+    let sheet = this.flashSheets.get(key);
+    if (sheet) return sheet;
+    sheet = document.createElement("canvas");
+    const src = img as HTMLCanvasElement | HTMLImageElement;
+    sheet.width = src.width;
+    sheet.height = src.height;
+    const c = sheet.getContext("2d") as CanvasRenderingContext2D;
+    c.drawImage(img, 0, 0);
+    c.globalCompositeOperation = "source-in";
+    c.fillStyle = "#ffffff";
+    c.fillRect(0, 0, sheet.width, sheet.height);
+    this.flashSheets.set(key, sheet);
+    return sheet;
+  }
+
   private addFx(name: string, x: number, y: number, now: number): void {
     this.fx.push({ name, x, y, start: now });
   }
@@ -428,8 +475,16 @@ export class FieldView {
         this.addFx(e.magic ? "magicHit" : "hit", v.f.x, y, now);
         this.addNumber(v.f.x, v.f.y - v.bodyH, e.n, e.crit ? "#ffd84a" : e.magic ? "#b6e3ff" : "#ffffff", e.crit, now);
         v.shakeUntil = now + 120;
+        v.flashUntil = now + (e.crit ? 110 : 70);
+        const by = e.by >= 0 ? this.visuals[e.by] : null;
+        v.kickDir = by ? Math.sign(v.f.x - by.f.x) || (v.f.side === 0 ? -1 : 1) : 0;
+        v.kickPower = e.crit ? 4 : 2;
+        v.kickUntil = now + (e.crit ? 160 : 110);
         if (v.anim === "Idle") this.play(v, "Hit", 180, now);
-        if (e.crit) this.shakeUntil = now + 110;
+        if (e.crit) {
+          this.shake(now, 160, 3);
+          this.hitStop(now, 55);
+        }
         sfx.play(e.crit ? "crit" : e.magic ? "magic" : "hit");
         break;
       }
@@ -452,7 +507,7 @@ export class FieldView {
       }
       case "cleave":
         this.addFx("explosion", e.x, e.y - 24, now);
-        this.shakeUntil = now + 160;
+        this.shake(now, 180, 3);
         break;
       case "leap": {
         const v = this.visuals[e.u];
@@ -470,6 +525,8 @@ export class FieldView {
         this.onKill(e.u, e.by, now);
         this.play(v, "Die", 620, now);
         this.addFx("death", v.f.x, v.f.y - 20, now);
+        this.shake(now, 220, 4);
+        this.hitStop(now, 90);
         sfx.play("die");
         break;
       }
@@ -482,7 +539,8 @@ export class FieldView {
   private draw(now: number, dt: number): void {
     const { ctx } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (now < this.shakeUntil) ctx.setTransform(1, 0, 0, 1, Math.round(Math.sin(now * 0.09) * 2), Math.round(Math.cos(now * 0.11)));
+    if (now < this.shakeUntil) ctx.setTransform(1, 0, 0, 1, Math.round(Math.sin(now * 0.09) * this.shakePower), Math.round(Math.cos(now * 0.11) * this.shakePower * 0.6));
+    else this.shakePower = 2;
     const bg = image(backgroundUrl(this.background));
     if (bg) ctx.drawImage(bg, 0, 0, VIEW_W, VIEW_H);
     else {
@@ -669,9 +727,16 @@ export class FieldView {
       } else {
         frame = Math.min(clip.count - 1, Math.floor(((now - v.animStart) / Math.max(1, v.animLength)) * clip.count));
       }
-      const x = v.prevX + (f.x - v.prevX) * alpha + (now < v.shakeUntil ? Math.round(Math.sin(now * 0.14) * 2) : 0);
+      const kick = now < v.kickUntil ? Math.round(v.kickDir * v.kickPower * ((v.kickUntil - now) / 160)) : 0;
+      const x = v.prevX + (f.x - v.prevX) * alpha + (now < v.shakeUntil ? Math.round(Math.sin(now * 0.14) * 2) : 0) + kick;
       const y = v.prevY + (f.y - v.prevY) * alpha;
       this.drawFrame(img, meta, clip.start + frame, x, y, v.faceRight);
+      if (now < v.flashUntil && f.alive) {
+        // Half-strength white over the frame: the blow lands visibly without hiding the sprite.
+        this.ctx.globalAlpha = 0.65;
+        this.drawFrame(this.flashSheet(img, f.def.id), meta, clip.start + frame, x, y, v.faceRight);
+        this.ctx.globalAlpha = 1;
+      }
       if (f.alive) this.drawBars(v, x, y, now);
     }
     this.drawShots(battle, now);
@@ -758,7 +823,8 @@ export class FieldView {
         continue;
       }
       const text = String(n.n);
-      const scale = n.big ? 2 : 1;
+      // A crit lands big and settles: three times size for its first instant, then two.
+      const scale = n.big ? (age < 110 ? 3 : 2) : 1;
       const width = text.length * 4 * scale - scale;
       const y = Math.round(n.y - (age / life) * 16);
       let x = Math.round(n.x - width / 2);

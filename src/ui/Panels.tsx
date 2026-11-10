@@ -5,6 +5,8 @@ import { LOBBY_MS, rankDelta, type MatchState } from "../game/rules/match";
 import type { LadderRow, MatchResult, Profile } from "../game/rules/service";
 import type { AccountsApi } from "../net/client";
 import { errorCode } from "../net/client";
+import { sfx } from "../game/audio/sfx";
+import { onVolumeChange, setVolume, volumes, type Volumes } from "../game/audio/volume";
 import { FitName } from "./FitName";
 import { Portrait } from "./Portrait";
 
@@ -75,6 +77,8 @@ export function SettingsPanel({ api, profile, onSaved, onClose }: { api: Account
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [lang, setLangState] = useState<Lang>(getLang());
+  const [vol, setVol] = useState<Volumes>(volumes());
+  useEffect(() => onVolumeChange(() => setVol(volumes())), []);
   const save = async () => {
     setBusy(true);
     setError("");
@@ -104,6 +108,23 @@ export function SettingsPanel({ api, profile, onSaved, onClose }: { api: Account
           <label>{t("language")}</label>
           <button className={`btn small${lang === "ko" ? " on" : ""}`} onClick={() => pick("ko")}>한국어</button>
           <button className={`btn small${lang === "en" ? " on" : ""}`} onClick={() => pick("en")}>English</button>
+        </div>
+        <div className="volumes">
+          {(["master", "music", "sfx"] as const).map((key) => (
+            <label key={key} className="volume-row">
+              <span>{t(key === "master" ? "volumeMaster" : key === "music" ? "volumeMusic" : "volumeSfx")}</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(vol[key] * 100)}
+                onChange={(e) => setVolume(key, Number(e.target.value) / 100)}
+                onPointerUp={() => key !== "music" && sfx.play("hit")}
+              />
+              <b>{Math.round(vol[key] * 100)}</b>
+            </label>
+          ))}
         </div>
         <div className="credits">{t("credits")}: Art · Nine Chronicles / Fonts · Neo둥근모, Black Han Sans</div>
         <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>

@@ -113,6 +113,7 @@ export function App() {
     const view = new FieldView(canvasRef.current);
     viewRef.current = view;
     view.start();
+    if (import.meta.env.DEV) (window as unknown as { __view: FieldView }).__view = view;
     view.showBackdrop("title", 0.05);
     return () => {
       view.destroy();

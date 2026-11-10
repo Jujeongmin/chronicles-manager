@@ -1,4 +1,7 @@
 // Short chiptune effects made on the fly: no audio files to fetch or decode.
+import { onVolumeChange, volumes } from "./volume";
+
+const BASE_GAIN = 0.32;
 
 export type SfxName = "hit" | "crit" | "magic" | "cast" | "die" | "buy" | "merge" | "reroll" | "win" | "lose" | "click" | "error" | "heal";
 
@@ -27,7 +30,10 @@ class Sfx {
       if (!Ctor) return;
       this.context = new Ctor();
       this.master = this.context.createGain();
-      this.master.gain.value = 0.32;
+      this.master.gain.value = this.level();
+      onVolumeChange(() => {
+        if (this.master) this.master.gain.value = this.level();
+      });
       this.master.connect(this.context.destination);
       const length = Math.floor(this.context.sampleRate * 0.25);
       this.noise = this.context.createBuffer(1, length, this.context.sampleRate);
@@ -35,6 +41,11 @@ class Sfx {
       for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
     }
     if (this.context.state === "suspended") void this.context.resume();
+  }
+
+  private level(): number {
+    const v = volumes();
+    return BASE_GAIN * v.master * v.sfx;
   }
 
   setMuted(muted: boolean): void {
