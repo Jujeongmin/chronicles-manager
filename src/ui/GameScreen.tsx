@@ -4,10 +4,10 @@ import { errorText, itemName, t, traitName, unitName } from "../game/i18n";
 import { traits } from "../game/rules/battle";
 import { MAX_ITEMS } from "../game/rules/items";
 import {
-  BAN_MS, BATTLE_HOLD_MS, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, battleLength, picker, player, taken, teamBoard, teamOf,
+  BAN_MS, BATTLE_HOLD_MS, CHAMPIONS, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, battleLength, picker, player, suggest, taken, teamBoard, teamOf,
   type Action, type MatchState, type PlayerState,
 } from "../game/rules/match";
-import { CLASSES, MELEE_REACH, ORIGINS, TRAIT_STEPS, UNITS, unitDef, type Trait } from "../game/rules/units";
+import { CLASSES, MELEE_REACH, TRAIT_STEPS, unitDef, type Trait, type UnitDef } from "../game/rules/units";
 import { itemIcon, type BackgroundName } from "../game/view/assets";
 import type { FieldView } from "../game/view/FieldView";
 import type { MatchClient } from "../net/client";
@@ -226,7 +226,7 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
   return (
     <div className={`coach ${side}${p.id === me ? " me" : ""}${turn ? " turn" : ""}${p.surrendered ? " out" : ""}`}>
       <div className="coach-head">
-        <FitName className="coach-name" text={p.name} width={110} max={14} min={11} />
+        <FitName className="coach-name" text={p.name} width={88} max={13} min={10} />
         {p.id === me && <em className="pl-me">{t("you")}</em>}
         {p.bot && <em className="coach-bot">BOT</em>}
       </div>
@@ -235,14 +235,14 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
           const id = p.champs[i];
           return (
             <span key={i} className={`coach-slot${id ? " filled" : ""}${turn && i === p.champs.length ? " live" : ""}`}>
-              {id ? <Portrait id={id} width={58} height={54} scale={1} /> : <b>?</b>}
+              {id ? <Portrait id={id} width={50} height={46} scale={1} /> : <b>?</b>}
             </span>
           );
         })}
       </div>
       <div className="coach-ban">
         <span>{t("phaseBan")}</span>
-        {p.ban ? <span className="coach-ban-slot"><Portrait id={p.ban} width={26} height={24} scale={1} /></span> : <span className="coach-ban-slot empty" />}
+        {p.ban ? <span className="coach-ban-slot"><Portrait id={p.ban} width={22} height={20} scale={1} /></span> : <span className="coach-ban-slot empty" />}
       </div>
       {turn && <div className="coach-turn">{t("pickingNow")}</div>}
     </div>
@@ -250,8 +250,7 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
 }
 
 function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: PlayerState; onSend(a: Action): void; onFocus(f: Focus): void }) {
-  const [cost, setCost] = useState(0);
-  const [trait, setTrait] = useState<Trait | null>(null);
+  const [role, setRole] = useState<Trait | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const gone = taken(match);
   const banned = new Set(match.bans);
@@ -262,9 +261,11 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
   const them = teamOf(match, me.team === 0 ? 1 : 0);
   const current = picker(match);
   const list = useMemo(
-    () => UNITS.filter((u) => (!cost || u.cost === cost) && (!trait || u.origin === trait || u.cls === trait)).sort((a, b) => b.cost - a.cost || a.origin.localeCompare(b.origin)),
-    [cost, trait],
+    () => CHAMPIONS.map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d)).filter((u) => !role || u.cls === role),
+    [role],
   );
+  const tips = canAct ? suggest(match, me) : [];
+  const tipOf = (id: string) => tips.find((x) => x.id === id);
   useEffect(() => setChosen(null), [match.phase, match.pickTurn]);
   const confirm = () => {
     if (!chosen || !canAct || gone.has(chosen)) return;
@@ -293,13 +294,10 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
           {isBan ? (me.ban ? t("banDone") : t("yourBan")) : myTurn ? t("yourPick") : <><b>{current?.name}</b> {t("pickingNow")}</>}
         </div>
         <div className="draft-filters">
-          {[0, 1, 2, 3, 4, 5].map((c) => (
-            <button key={c} className={`hp-fchip${cost === c ? " on" : ""}`} onClick={() => setCost(c)}>{c ? <Price n={c} /> : t("allCost")}</button>
-          ))}
-          <span className="draft-filter-gap" />
-          {([...ORIGINS, ...CLASSES] as Trait[]).map((tr) => (
-            <button key={tr} className={`df-trait${trait === tr ? " on" : ""}`} title={traitName(tr)} aria-label={traitName(tr)} onClick={() => setTrait(trait === tr ? null : tr)}>
-              <Emblem trait={tr} size={14} />
+          <button className={`hp-fchip${!role ? " on" : ""}`} onClick={() => setRole(null)}>{t("allRoles")}</button>
+          {(CLASSES as Trait[]).map((tr) => (
+            <button key={tr} className={`hp-fchip role-chip${role === tr ? " on" : ""}`} onClick={() => setRole(role === tr ? null : tr)}>
+              <Emblem trait={tr} size={12} />{traitName(tr)}
             </button>
           ))}
         </div>
@@ -307,17 +305,20 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
           {list.map((u) => {
             const isBanned = banned.has(u.id);
             const isTaken = gone.has(u.id) && !isBanned;
+            const tip = tipOf(u.id);
             return (
               <button
                 key={u.id}
-                className={`champ c${u.cost}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}`}
+                className={`champ role-${u.cls}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}${tip ? " tip" : ""}`}
                 disabled={isBanned || isTaken}
                 onClick={() => { setChosen(u.id); onFocus({ kind: "unit", id: u.id, items: [] }); sfx.play("click"); }}
                 onMouseEnter={() => onFocus({ kind: "unit", id: u.id, items: [] })}
               >
                 <span className="champ-art"><Portrait id={u.id} width={78} height={60} scale={1} /></span>
                 <span className="champ-name">{unitName(u.id)}</span>
-                <span className="champ-tags"><Emblem trait={u.origin} size={10} /><Emblem trait={u.cls} size={10} /></span>
+                <span className="champ-role"><Emblem trait={u.cls} size={11} />{traitName(u.cls)}</span>
+                <span className="champ-origin" title={traitName(u.origin)}><Emblem trait={u.origin} size={11} /></span>
+                {tip && <span className={`champ-tip${isBan ? " ban" : ""}`}>{t("recommend")}</span>}
                 {isBanned && <span className="champ-x">{t("bannedWord")}</span>}
                 {isTaken && <span className="champ-x taken">{t("takenWord")}</span>}
               </button>
@@ -329,8 +330,17 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
             <span className="dc-who">
               <b>{unitName(def.id)}</b>
               <span>{traitName(def.origin)} · {traitName(def.cls)} · {def.range > MELEE_REACH ? t("ranged") : t("melee")}</span>
+              {tipOf(def.id) && <em className="dc-tip">{t("recommend")}: {t(`reason_${tipOf(def.id)?.reason}` as never)}</em>}
             </span>
-          ) : <span className="dc-who dim">{canAct ? (isBan ? t("yourBan") : t("yourPick")) : ""}</span>}
+          ) : (
+            <span className="dc-who dim">
+              {canAct && tips.length > 0 ? (
+                <span className="dc-tips">
+                  {t("recommend")}: {tips.map((x) => <button key={x.id} className="dc-tip-btn" onClick={() => { setChosen(x.id); onFocus({ kind: "unit", id: x.id, items: [] }); }}>{unitName(x.id)} <em>{t(`reason_${x.reason}` as never)}</em></button>)}
+                </span>
+              ) : canAct ? (isBan ? t("yourBan") : t("yourPick")) : ""}
+            </span>
+          )}
           <button className={`btn ${isBan ? "danger" : "gold"} dc-btn`} disabled={!chosen || !canAct} onClick={confirm}>
             {isBan ? t("doBan") : t("doPick")}
           </button>

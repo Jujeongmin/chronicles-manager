@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { getLang, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
 import { MAX_ITEMS } from "../game/rules/items";
-import { BAN_MS, CHAMP_BOOST, ITEM_OFFER, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, rankDelta } from "../game/rules/match";
+import { BAN_MS, CHAMP_BOOST, CHAMP_TUNE, ITEM_OFFER, isChampion, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, rankDelta } from "../game/rules/match";
 import { CLASSES, MELEE_REACH, ORIGINS, TRAIT_STEPS, UNITS, type Cost, type Trait, type UnitDef } from "../game/rules/units";
 import { itemIcon } from "../game/view/assets";
 import { Icon, Price } from "./Icons";
@@ -75,7 +75,7 @@ function stepValues(trait: Trait): string[] {
 }
 
 function membersOf(trait: Trait): UnitDef[] {
-  return UNITS.filter((u) => u.origin === trait || u.cls === trait).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
+  return UNITS.filter((u) => isChampion(u.id) && (u.origin === trait || u.cls === trait)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
 }
 
 function Arrow() {
@@ -267,8 +267,8 @@ function UnitDetail({ def, onClose }: { def: UnitDef; onClose(): void }) {
         </div>
         <table className="hp-stats">
           <tbody>
-            <tr><td>{t("hp")}</td><td>{Math.floor(def.hp * CHAMP_BOOST[def.cost])}</td></tr>
-            <tr><td>{t("attack")}</td><td>{Math.floor(def.atk * CHAMP_BOOST[def.cost])}</td></tr>
+            <tr><td>{t("hp")}</td><td>{Math.floor(def.hp * CHAMP_BOOST[def.cost] * (CHAMP_TUNE[def.id] ?? 1))}</td></tr>
+            <tr><td>{t("attack")}</td><td>{Math.floor(def.atk * CHAMP_BOOST[def.cost] * (CHAMP_TUNE[def.id] ?? 1))}</td></tr>
           </tbody>
         </table>
         <div className="hp-kv"><span>{t("armor")}</span><b>{def.armor}</b></div>
@@ -284,7 +284,7 @@ function UnitsTab({ trait, setTrait }: { trait: Trait | null; setTrait(t: Trait 
   const [cost, setCost] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const list = useMemo(
-    () => UNITS.filter((u) => (!cost || u.cost === cost) && (!trait || u.origin === trait || u.cls === trait)).sort((a, b) => a.cost - b.cost || a.origin.localeCompare(b.origin)),
+    () => UNITS.filter((u) => isChampion(u.id) && (!cost || u.cost === cost) && (!trait || u.origin === trait || u.cls === trait)).sort((a, b) => a.cost - b.cost || a.origin.localeCompare(b.origin)),
     [cost, trait],
   );
   const def = picked ? UNITS.find((u) => u.id === picked) : undefined;

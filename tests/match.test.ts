@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { simulate, traits } from "../src/game/rules/battle";
 import {
-  CHAMP_BOOST, MAX_PLAYERS, PICK_ORDER, RuleError, act, advance, forfeit, join, lineUp, newMatch, picker, player, taken, teamBoard,
+  CHAMPIONS, CHAMP_BOOST, MAX_PLAYERS, suggest, PICK_ORDER, RuleError, act, advance, forfeit, join, lineUp, newMatch, picker, player, taken, teamBoard,
   type MatchState,
 } from "../src/game/rules/match";
 import { UNITS } from "../src/game/rules/units";
@@ -34,6 +34,22 @@ function started(humansIn = 1, seed = 42): MatchState {
 }
 
 describe("2v2 coaches' match", () => {
+  it("suggests open champions: strong ones to ban, then a front line for a team without one", () => {
+    const m = started(1);
+    const me = m.players[0];
+    const bans = suggest(m, me);
+    expect(bans.length).toBeGreaterThan(0);
+    expect(bans.every((x) => x.reason === "strong" && !taken(m).has(x.id))).toBe(true);
+    let now = 20_000;
+    while (m.phase === "ban") {
+      now += 1500;
+      advance(m, now);
+    }
+    const picks = suggest(m, me);
+    expect(picks.length).toBe(3);
+    expect(picks[0].reason).toBe("front");
+  });
+
   it("fills empty seats with bots into two teams of two", () => {
     const m = started(1);
     expect(m.phase).toBe("ban");
@@ -55,29 +71,34 @@ describe("2v2 coaches' match", () => {
     // Every champion is distinct and none was banned.
     const all = m.players.flatMap((p) => p.champs);
     expect(new Set(all).size).toBe(8);
-    for (const id of all) expect(m.bans).not.toContain(id);
+    for (const id of all) {
+      expect(m.bans).not.toContain(id);
+      expect(CHAMPIONS).toContain(id);
+    }
   });
 
   it("bans once, picks only on your turn, and never takes a taken champion", () => {
     const m = started(2);
     const [a, b] = m.players;
-    const first = UNITS[0].id;
+    const first = CHAMPIONS[0];
+    expect(code(() => act(m, a.id, { t: "ban", id: "boar_club" }))).toBe("badAction");
     act(m, a.id, { t: "ban", id: first });
-    expect(code(() => act(m, a.id, { t: "ban", id: UNITS[1].id }))).toBe("alreadyBanned");
+    expect(code(() => act(m, a.id, { t: "ban", id: CHAMPIONS[1] }))).toBe("alreadyBanned");
     expect(code(() => act(m, b.id, { t: "ban", id: first }))).toBe("taken");
-    act(m, b.id, { t: "ban", id: UNITS[1].id });
+    act(m, b.id, { t: "ban", id: CHAMPIONS[1] });
     advance(m, 20_000 + 15_001);
     expect(m.phase).toBe("pick");
     expect(picker(m)?.id).toBe(m.players[PICK_ORDER[0]].id);
     // Seat 1 (b) is not first to pick.
-    expect(code(() => act(m, b.id, { t: "pick", id: UNITS[5].id }))).toBe("notYourTurn");
+    const free = CHAMPIONS.filter((id) => !taken(m).has(id));
+    expect(code(() => act(m, b.id, { t: "pick", id: free[0] }))).toBe("notYourTurn");
     expect(code(() => act(m, a.id, { t: "pick", id: first }))).toBe("taken");
-    act(m, a.id, { t: "pick", id: UNITS[5].id });
+    act(m, a.id, { t: "pick", id: free[0] });
     // A second pick before the turn moves on is refused.
-    expect(code(() => act(m, a.id, { t: "pick", id: UNITS[6].id }))).toBe("notYourTurn");
+    expect(code(() => act(m, a.id, { t: "pick", id: free[1] }))).toBe("notYourTurn");
     advance(m, 20_000 + 15_002);
     expect(m.pickTurn).toBe(1);
-    expect(taken(m).has(UNITS[5].id)).toBe(true);
+    expect(taken(m).has(free[0])).toBe(true);
   });
 
   it("gives a supply item to the chosen champion and caps it", () => {

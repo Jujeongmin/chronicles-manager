@@ -859,3 +859,169 @@
 .coach-slot.live {
   animation: none;
 }
+
+/* ---------------------------------------------------------------- twenty champions, roles, tips */
+.draft-board {
+  grid-template-columns: 150px 1fr 150px;
+}
+
+.champ-grid {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.champ {
+  height: 104px;
+  padding: 4px 3px;
+}
+
+.champ-art {
+  width: 100%;
+  height: 56px;
+  display: flex;
+  justify-content: center;
+}
+
+.champ-name {
+  width: 100%;
+  height: 26px;
+}
+
+/* The role (class) reads first: its emblem and name on a coloured strip. */
+.champ-role {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 13px;
+  color: #10202a;
+  background: #8a96a8;
+}
+
+.champ.role-guardian .champ-role { background: #7cc8ea; }
+.champ.role-warrior .champ-role { background: #e8a85a; }
+.champ.role-assassin .champ-role { background: #c890ff; }
+.champ.role-ranger .champ-role { background: #9ae07a; }
+.champ.role-mage .champ-role { background: #ff9ad0; }
+.champ.role-mystic .champ-role { background: #fff2a0; }
+
+.champ {
+  box-shadow: inset 0 0 0 2px #4a3320;
+}
+
+.champ-origin {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  display: flex;
+  padding: 1px;
+  color: #c8b490;
+  background: rgba(8, 5, 3, 0.8);
+}
+
+.champ-tip {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 13px;
+  color: #2a1604;
+  background: var(--gold-hi);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.champ-tip.ban {
+  color: #fff;
+  background: #a02a50;
+}
+
+.champ.tip:not(.on) {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dc-tip {
+  font-style: normal;
+  color: var(--gold-hi);
+}
+
+.dc-tips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dc-tip-btn {
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--paper);
+  background: #2c1e13;
+  box-shadow: inset 0 0 0 1px var(--gold-lo);
+}
+
+.dc-tip-btn em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--gold-hi);
+}
+
+.stage.compact .champ-role,
+.stage.compact .champ-tip { font-size: 12px; line-height: 15px; }
+.stage.compact .dc-tip-btn,
+.stage.compact .dc-tips { font-size: 14px; }
+.stage.compact .champ { height: 112px; }
+
+/* Narrower team columns: smaller pick slots, ban under the name. */
+.coach-slot {
+  width: 50px;
+  height: 46px;
+  overflow: hidden;
+}
+
+.coach-ban {
+  position: static;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.coach-ban-slot {
+  width: 22px;
+  height: 20px;
+  overflow: hidden;
+}
+
+.champ-x {
+  z-index: 2;
+  top: 26px;
+  font-size: 13px;
+  padding: 1px 6px;
+}
+
+.champ:disabled .champ-x {
+  filter: none;
+}
+
+/* Out of the draft: dim the card's content, keep the "banned"/"taken" stamp bright. */
+.champ:disabled {
+  filter: none;
+  background: #120c08;
+}
+
+.champ:disabled .champ-art,
+.champ:disabled .champ-name,
+.champ:disabled .champ-role,
+.champ:disabled .champ-origin {
+  filter: grayscale(1) brightness(0.45);
+}
