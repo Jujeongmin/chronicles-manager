@@ -1,7 +1,8 @@
-@font-face {
-  font-family: "Galmuri11";
-  src: url("./assets/fonts/Galmuri11.woff2") format("woff2");
-  font-display: swap;
+/* Body text: Neo둥근모, a classic bitmap face. Titles and headings: Black Han Sans, a heavy display face
+   that is not pixel art on purpose. Both SIL OFL 1.1, loaded from npm in main.tsx. */
+:root {
+  --font-body: "Neo둥근모", "NeoDunggeunmo", monospace;
+  --font-title: "Black Han Sans", sans-serif;
 }
 
 :root {
@@ -26,7 +27,7 @@
 
 body,
 button {
-  font-family: "Galmuri11", monospace;
+  font-family: var(--font-body);
   -webkit-font-smoothing: none;
   font-smooth: never;
 }
@@ -227,6 +228,18 @@ button {
   height: 100%;
   background: var(--gold);
   transition: width 0.2s;
+}
+
+.logo,
+.panel h2,
+.verdict,
+.big-number,
+.round,
+.purse b,
+.btn.big,
+.btn.gold.fight {
+  font-family: var(--font-title);
+  -webkit-font-smoothing: antialiased;
 }
 
 .logo {
@@ -949,4 +962,53 @@ button {
   padding: 8px 18px;
   box-shadow: 0 0 0 2px var(--ink);
   pointer-events: none;
+}
+
+/* Drag and drop in the shop. Touch must not scroll or zoom while a unit is carried. */
+.card,
+.seat {
+  touch-action: none;
+}
+
+.drag-ghost {
+  position: absolute;
+  width: 100px;
+  height: 96px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.45));
+}
+
+.market.sell-zone {
+  outline: 2px dashed var(--blood);
+  outline-offset: 4px;
+  background: rgba(201, 64, 47, 0.18);
+}
+
+.market.sell-zone .card {
+  opacity: 0.35;
+}
+
+.sell-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 58px;
+  z-index: 2;
+  text-align: center;
+  font-size: 16px;
+  color: #fff;
+  text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink);
+  pointer-events: none;
+}
+
+.price {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  font-size: 13px;
+  color: var(--gold-hi);
+  background: rgba(18, 12, 8, 0.85);
+  box-shadow: 0 0 0 1px var(--gold-lo);
 }

@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
+import { measureIdle } from "./measure-idle.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BASE = "https://jujeongmin.github.io/nine-chronicles-assets/";
@@ -330,3 +331,4 @@ try {
   await browser.close();
 }
 writeFileSync(META, JSON.stringify(meta));
+await measureIdle();

@@ -44,7 +44,6 @@ export function BattleHud({ report, myName, view, onDone }: Props) {
       </div>
       <div className="battle-tools">
         <button className="btn tiny" onClick={toggle}>{speed}배속</button>
-        <button className="btn tiny" onClick={() => view.finishNow()}>건너뛰기</button>
       </div>
       {finished && <div className={`verdict ${report.won ? "won" : "lost"}`}>{report.won ? "승리" : "패배"}</div>}
     </div>

@@ -6,6 +6,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { GameServerProvider } from "@agent8/gameserver";
 import { App } from "./App";
+import "@fontsource/black-han-sans";
+import "@kfonts/neodgm/index.css";
 import "./index.css";
 
 createRoot(document.getElementById("root") as HTMLElement).render(

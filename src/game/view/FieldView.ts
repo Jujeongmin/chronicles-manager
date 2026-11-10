@@ -54,6 +54,8 @@ type AnimName = "Idle" | "Run" | "Attack" | "Casting" | "Hit" | "Die";
 
 interface Visual {
   f: Fighter;
+  // Sheets face left; true draws the unit mirrored, facing right.
+  faceRight: boolean;
   meta: SpriteMeta;
   prevX: number;
   prevY: number;
@@ -277,7 +279,7 @@ export class FieldView {
     const now = performance.now();
     this.visuals = this.battle.fighters.map((f) => ({
       f, meta: SPRITES[f.def.id], prevX: f.x, prevY: f.y,
-      anim: "Idle", animStart: now - f.uid * 90, animLength: 0, shakeUntil: 0, bodyH: SPRITES[f.def.id]?.top ?? 50, diedAt: 0,
+      anim: "Idle", animStart: now - f.uid * 90, animLength: 0, shakeUntil: 0, bodyH: SPRITES[f.def.id]?.top ?? 50, diedAt: 0, faceRight: f.side === 0,
     }));
     this.drawOrder = this.visuals.slice();
   }
@@ -315,7 +317,10 @@ export class FieldView {
       const events = battle.step();
       for (const e of events) this.onEvent(e, now);
     }
-    for (const v of this.visuals) this.settleAnim(v, now);
+    for (const v of this.visuals) {
+      this.settleAnim(v, now);
+      this.settleFacing(v, battle);
+    }
     if (battle.over) {
       this.overPause += dt;
       if (this.overPause >= END_PAUSE_MS && this.onFinished) {
@@ -330,6 +335,17 @@ export class FieldView {
     v.anim = anim;
     v.animStart = now;
     v.animLength = length / this.speed;
+  }
+
+  // Face whoever the unit is fighting; while it walks with no target, face where it walks. A small dead
+  // zone keeps a unit straight above or below its target from flipping every tick.
+  private settleFacing(v: Visual, battle: Battle): void {
+    const { f } = v;
+    if (!f.alive) return;
+    const target = f.target >= 0 ? battle.fighters[f.target] : null;
+    const dx = target && target.alive ? target.x - f.x : f.x - v.prevX;
+    if (dx > 2) v.faceRight = true;
+    else if (dx < -2) v.faceRight = false;
   }
 
   private settleAnim(v: Visual, now: number): void {
@@ -526,7 +542,7 @@ export class FieldView {
       }
       const x = v.prevX + (f.x - v.prevX) * alpha + (now < v.shakeUntil ? Math.round(Math.sin(now * 0.14) * 2) : 0);
       const y = v.prevY + (f.y - v.prevY) * alpha;
-      this.drawFrame(img, meta, clip.start + frame, x, y, f.side === 0);
+      this.drawFrame(img, meta, clip.start + frame, x, y, v.faceRight);
       if (f.alive) this.drawBars(v, x, y, now);
     }
     this.drawShots(battle, now);

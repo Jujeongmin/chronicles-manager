@@ -50,7 +50,7 @@ export function TitleScreen({ profile, connecting, offline, busy, onStart, onLad
         </div>
       </div>
       <button className="btn small corner-right" onClick={toggleMute}>{muted ? "소리 끔" : "소리 켬"}</button>
-      <div className="credit">Art: Nine Chronicles assets · Galmuri font</div>
+      <div className="credit">Art: Nine Chronicles assets · Fonts: Neo둥근모, Black Han Sans</div>
     </div>
   );
 }

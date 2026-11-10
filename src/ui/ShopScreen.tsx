@@ -23,6 +23,19 @@ interface Props {
 
 const TIER_NAMES = ["", "일반", "희귀", "전설"];
 
+type DragFrom = Place | { zone: "shop"; i: number };
+
+interface Drag {
+  from: DragFrom;
+  id: string;
+  star: number;
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  active: boolean;
+}
+
 function samePlace(a: Place | null, b: Place): boolean {
   return Boolean(a && a.zone === b.zone && a.i === b.i);
 }
@@ -48,6 +61,14 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
   const [confirmQuit, setConfirmQuit] = useState(false);
   const actions = useRef<Action[]>([]);
   const lastPointer = useRef("mouse");
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Drag and drop: the pointer is followed from window listeners; the drop target is found under the
+  // pointer by its data-zone. A drag that moved swallows the click that ends it.
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const swallowClick = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     onBoard(state.board);
@@ -66,25 +87,110 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
     }
   };
 
-  const buy = (slot: number) => {
-    const id = state.shop[slot];
+  // Buys shop card `slot`. A new (unmerged) unit goes to `to` when given, else to a sensible board seat.
+  const buy = (slot: number, to: Place | null = null) => {
+    const current = stateRef.current;
+    const id = current.shop[slot];
     if (!id) return;
     const def = unitDef(id);
     const stars = (s: RunState) => [...s.board, ...s.bench].reduce((n, p) => n + (p?.star ?? 0), 0);
-    let next = apply({ t: "buy", slot }, state);
+    let next = apply({ t: "buy", slot }, current);
     if (!next) return;
-    sfx.play(stars(next) === stars(state) + 1 ? "buy" : "merge");
-    const placed = next.bench.findIndex((p, i) => p?.id === id && p.star === 1 && !state.bench[i]);
+    sfx.play(stars(next) === stars(current) + 1 ? "buy" : "merge");
+    const placed = next.bench.findIndex((p, i) => p?.id === id && p.star === 1 && !current.bench[i]);
     if (placed >= 0 && def) {
-      const seat = seatFor(next, def);
-      if (seat !== null) next = apply({ t: "move", from: { zone: "bench", i: placed }, to: { zone: "board", i: seat } }, next) ?? next;
+      const from: Place = { zone: "bench", i: placed };
+      let seat: Place | null = to;
+      if (!seat) {
+        const auto = seatFor(next, def);
+        seat = auto === null ? null : { zone: "board", i: auto };
+      }
+      if (seat && !samePlace(from, seat)) next = apply({ t: "move", from, to: seat }, next) ?? next;
     }
     setPickedCard(null);
     setSelected(null);
     setState(next);
   };
 
+  const stagePoint = (e: { clientX: number; clientY: number }) => {
+    const stage = rootRef.current?.closest(".stage")?.getBoundingClientRect();
+    if (!stage) return { x: 0, y: 0 };
+    const k = stage.width / 960;
+    return { x: (e.clientX - stage.left) / k, y: (e.clientY - stage.top) / k };
+  };
+
+  const startDrag = (from: DragFrom, id: string, star: number, e: React.PointerEvent) => {
+    lastPointer.current = e.pointerType;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const p = stagePoint(e);
+    dragRef.current = { from, id, star, x: p.x, y: p.y, sx: p.x, sy: p.y, active: false };
+  };
+
+  const drop = (d: Drag, zone: string | undefined, i: number) => {
+    if (zone === "sell") {
+      if (d.from.zone === "shop") return;
+      const next = apply({ t: "sell", from: d.from }, stateRef.current);
+      if (!next) return;
+      sfx.play("reroll");
+      setSelected(null);
+      setDetail(null);
+      setState(next);
+      return;
+    }
+    if (zone !== "board" && zone !== "bench") return;
+    const to: Place = { zone, i };
+    if (d.from.zone === "shop") {
+      buy(d.from.i, to);
+      return;
+    }
+    if (samePlace(d.from, to)) return;
+    const next = apply({ t: "move", from: d.from, to }, stateRef.current);
+    if (next) {
+      sfx.play("click");
+      setSelected(null);
+      setState(next);
+    }
+  };
+
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const p = stagePoint(e);
+      d.x = p.x;
+      d.y = p.y;
+      if (!d.active && Math.hypot(p.x - d.sx, p.y - d.sy) > 8) d.active = true;
+      if (d.active) setDrag({ ...d });
+    };
+    const up = (e: PointerEvent) => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      if (!d || !d.active) return;
+      setDrag(null);
+      swallowClick.current = true;
+      window.setTimeout(() => {
+        swallowClick.current = false;
+      }, 0);
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-zone]");
+      if (el) drop(d, el.dataset.zone, Number(el.dataset.i ?? 0));
+    };
+    const cancel = () => {
+      dragRef.current = null;
+      setDrag(null);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+    // Bound once: the handlers read the latest state through stateRef.
+  }, []);
+
   const onCard = (slot: number) => {
+    if (swallowClick.current) return;
     const id = state.shop[slot];
     if (!id) return;
     const def = unitDef(id);
@@ -100,6 +206,7 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
   };
 
   const onSeat = (place: Place) => {
+    if (swallowClick.current) return;
     const piece = pieceAt(state, place);
     if (selected) {
       if (samePlace(selected, place)) {
@@ -160,11 +267,18 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
   const cap = boardCap(state.round);
   const count = boardCount(state.board);
 
+  const dragPlace = drag && drag.from.zone !== "shop" ? drag.from : null;
   const seatClass = (place: Place, extra = "") =>
-    `seat${extra}${samePlace(selected, place) ? " picked" : selected ? " target" : ""}`;
+    `seat${extra}${samePlace(selected, place) || samePlace(dragPlace, place) ? " picked" : selected || drag ? " target" : ""}`;
+  const seatDown = (place: Place) => (e: React.PointerEvent) => {
+    lastPointer.current = e.pointerType;
+    const piece = pieceAt(state, place);
+    if (piece) startDrag(place, piece.id, piece.star, e);
+  };
+  const sellZone = dragPlace !== null;
 
   return (
-    <div className="shop">
+    <div className="shop" ref={rootRef}>
       <header className="topbar">
         <div className="round">라운드 {state.round}</div>
         <div className="tally">
@@ -201,13 +315,14 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
         {Array.from({ length: BOARD_SLOTS }, (_, i) => {
           const { x, y } = shopSeat(i);
           const place: Place = { zone: "board", i };
-          return <button key={i} aria-label={`출전 칸 ${i + 1}`} className={seatClass(place)} style={{ left: x * 2 - 56, top: y * 2 - 100, width: 112, height: 108 }} onPointerDown={(e) => { lastPointer.current = e.pointerType; }} onClick={() => onSeat(place)} />;
+          return <button key={i} aria-label={`출전 칸 ${i + 1}`} className={seatClass(place)} data-zone="board" data-i={i} style={{ left: x * 2 - 56, top: y * 2 - 100, width: 112, height: 108 }} onPointerDown={seatDown(place)} onClick={() => onSeat(place)} />;
         })}
         <div className="col-label" style={{ left: shopSeat(3).x * 2 - 56 }}>후열</div>
         <div className="col-label" style={{ left: shopSeat(0).x * 2 - 56 }}>전열</div>
       </div>
 
-      <section className="market">
+      <section className={`market${sellZone ? " sell-zone" : ""}`} data-zone={sellZone ? "sell" : undefined}>
+        {sellZone && <div className="sell-hint">여기에 놓으면 판매 +{SELL_VALUE}G</div>}
         {state.shop.map((id, i) => {
           const def = id ? unitDef(id) : undefined;
           return (
@@ -216,13 +331,17 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
               className={`card tier${def?.tier ?? 0}${pickedCard === i ? " picked" : ""}`}
               disabled={!def}
               aria-label={def ? `${def.name} 고용 ${UNIT_COST}골드` : "빈 칸"}
-              onPointerDown={(e) => { lastPointer.current = e.pointerType; }}
+              onPointerDown={(e) => {
+                if (id) startDrag({ zone: "shop", i }, id, 1, e);
+                else lastPointer.current = e.pointerType;
+              }}
               onMouseEnter={() => { if (def) setDetail({ def, star: 1 }); }}
               onClick={() => onCard(i)}
             >
               {def && (
                 <>
                   <Portrait id={def.id} width={86} height={92} scale={1.5} />
+                  <span className="price">{UNIT_COST}G</span>
                   <FitName className="card-name" text={def.name} width={78} max={13} />
                   <div className="card-fam">{FAMILIES[def.family].name}</div>
                 </>
@@ -246,7 +365,7 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
             const place: Place = { zone: "bench", i };
             const def = piece ? unitDef(piece.id) : undefined;
             return (
-              <button key={i} aria-label={def ? `대기 ${def.name}` : `대기 칸 ${i + 1}`} className={seatClass(place, " bench-seat")} onPointerDown={(e) => { lastPointer.current = e.pointerType; }} onClick={() => onSeat(place)}>
+              <button key={i} aria-label={def ? `대기 ${def.name}` : `대기 칸 ${i + 1}`} className={seatClass(place, " bench-seat")} data-zone="bench" data-i={i} onPointerDown={seatDown(place)} onClick={() => onSeat(place)}>
                 {piece && def && (
                   <>
                     <Portrait id={piece.id} width={100} height={72} scale={1.5} />
@@ -273,6 +392,12 @@ export function ShopScreen({ api, run, onFight, onError, onBoard, onAbandon }: P
           <div className="d-hint">카드를 누르면 고용 · 유닛을 누른 뒤 다른 칸을 누르면 이동 · 같은 유닛 3개면 합성</div>
         )}
       </section>
+
+      {drag && (
+        <div className="drag-ghost" style={{ left: drag.x - 50, top: drag.y - 64 }}>
+          <Portrait id={drag.id} width={100} height={96} scale={2} />
+        </div>
+      )}
 
       {confirmQuit && (
         <div className="modal">

@@ -12,6 +12,8 @@ export interface SpriteMeta {
   // Feet to top of the head in the first idle frame, and body width near the feet.
   top: number;
   girth: number;
+  // Opaque box of the first idle frame, as distances from the feet.
+  idle?: { left: number; right: number; top: number; bottom: number };
   anims: Record<string, { start: number; count: number; duration: number }>;
 }
 
