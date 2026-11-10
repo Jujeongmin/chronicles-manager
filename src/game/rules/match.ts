@@ -1,119 +1,97 @@
-import { BOARD_COLS, BOARD_SLOTS, simulate, type Piece, type Team } from "./battle";
-import { COMPONENTS, equip, MAX_ITEMS, type Component } from "./items";
+import { BOARD_COLS, simulate, type Piece, type Team } from "./battle";
+import { COMPONENTS, MAX_ITEMS, combine } from "./items";
 import { Rng, hash, hashText } from "./rng";
-import { MELEE_REACH, POOL_COPIES, UNITS, sellValue, unitDef, type Cost, type UnitDef } from "./units";
+import { MELEE_REACH, UNITS, unitDef, type Cost, type UnitDef } from "./units";
 
-// One 4-player match from lobby to the last one standing. Pure functions over plain data: the server
+// A 2v2 coaches' match: four coaches in two teams, each coach drafts two champions, and the two teams'
+// four champions fight it out over a best of three sets. Pure functions over plain data: the server
 // keeps a MatchState in the room and runs these on every tick and player call; the offline practice
 // runs the very same functions in the browser. Time is always passed in, randomness always seeded.
 
 export const MAX_PLAYERS = 4;
-export const START_HP = 100;
-export const BENCH_SLOTS = 8;
-export const SHOP_SLOTS = 5;
-export const MAX_LEVEL = 9;
-export const XP_COST = 4;
-export const XP_PER_BUY = 4;
-export const REROLL_COST = 2;
-export const MAX_INVENTORY = 10;
+export const CHAMPS_PER_COACH = 2;
+export const SETS_TO_WIN = 2;
 export const LOBBY_MS = 15_000;
-export const SHOP_MS = 30_000;
-export const FIRST_SHOP_MS = 20_000;
-// A battle phase lasts as long as its longest fight plays, plus a pause to read the outcome.
+export const BAN_MS = 15_000;
+export const PICK_MS = 12_000;
+export const PLAN_MS = 15_000;
+// A bot takes this long over its ban or pick, so people can see it happen.
+const BOT_THINK_MS = 1_400;
+// A battle phase lasts as long as its fight plays, plus a pause to read the outcome.
 export const BATTLE_PAD_MS = 3_500;
 // The two teams stand facing each other this long before a fight starts moving.
 export const BATTLE_HOLD_MS = 1_600;
-export const MAX_BATTLE_MS = 32_000;
-// Monster rounds: everyone fights monsters and earns item components.
-export const PVE_ROUNDS = [1, 2, 3, 9, 15, 21, 27];
+export const MAX_BATTLE_MS = 34_000;
+export const ITEM_OFFER = 3;
 
-// Experience needed to go from level n to n+1 (index n).
-const XP_TO_NEXT = [0, 2, 2, 6, 10, 20, 36, 56, 80];
+// Champions are units of every cost, raised so a cheap one can stand next to a dear one: power grows
+// with both health and attack, so each is multiplied by about the square root of the cost gap.
+export const CHAMP_BOOST: Record<Cost, number> = { 1: 3.3, 2: 2.7, 3: 1.85, 4: 1.3, 5: 0.9 };
 
-// Shop odds (percent) of cost 1..5 by level.
-const SHOP_ODDS: number[][] = [
-  [100, 0, 0, 0, 0],
-  [100, 0, 0, 0, 0],
-  [100, 0, 0, 0, 0],
-  [75, 25, 0, 0, 0],
-  [55, 30, 15, 0, 0],
-  [45, 33, 20, 2, 0],
-  [30, 40, 25, 5, 0],
-  [19, 30, 35, 15, 1],
-  [18, 25, 32, 22, 3],
-  [10, 20, 25, 35, 10],
-];
+// Champions hit harder than their unit does, so a set's fight is over in about a dozen seconds.
+export const CHAMP_FURY = 1.7;
 
-export type Phase = "lobby" | "shop" | "battle" | "over";
+// Pick order through the seats: A1, B1, B2, A2, A1, B1, B2, A2 (seats 0 and 1 are team A, 2 and 3 team B).
+export const PICK_ORDER = [0, 2, 3, 1, 0, 2, 3, 1];
+
+export type Phase = "lobby" | "ban" | "pick" | "plan" | "battle" | "over";
 
 export interface PlayerState {
   id: string;
   name: string;
   bot: boolean;
-  // A human who left: a bot plays their seat from then on.
+  // A human who left: a bot coaches their seat from then on.
   gone: boolean;
+  // Gave up: loses whatever the team does.
+  surrendered: boolean;
   ready: boolean;
-  hp: number;
-  gold: number;
-  level: number;
-  xp: number;
-  shop: (string | null)[];
-  locked: boolean;
-  board: Team;
-  bench: (Piece | null)[];
-  items: string[];
-  // Positive: wins in a row; negative: losses in a row.
-  streak: number;
-  // 0 while alive, else the final place (1 = winner).
-  place: number;
-  nonce: number;
-  lastFoe: string | null;
-  // Round 1: the three units offered to pick one from (empty once picked).
+  team: 0 | 1;
+  ban: string | null;
+  champs: string[];
+  // Items per champion, same order as champs.
+  gear: string[][];
+  // This set's item choices (empty once one is taken).
   offer: string[];
+  // 0 while playing, then 1 for a win and 2 for a loss.
+  place: number;
 }
 
 export interface Fight {
-  a: string;
-  // Opponent player id, "pve" for monsters.
-  b: string;
-  // b's board fights as a copy and takes no damage (an odd player out).
-  ghost: boolean;
   seed: number;
+  // Team A on the left (side 0), team B on the right.
   left: Team;
   right: Team;
   winner: 0 | 1;
   ticks: number;
-  // Damage the loser takes (0 for monster wins).
-  damage: number;
-  drops: string[];
 }
 
 export interface MatchState {
   id: string;
   seed: number;
   phase: Phase;
+  // The set being prepared or fought (1-based); 0 before the first.
   round: number;
   endsAt: number;
+  // When the current phase (or pick turn) began.
+  phaseStart: number;
   players: PlayerState[];
-  pool: Record<string, number>;
+  bans: string[];
+  // Index into PICK_ORDER of the coach picking now.
+  pickTurn: number;
+  score: [number, number];
   fights: Fight[];
+  // 0 or 1 once over.
+  winner: 0 | 1 | null;
   // Places already turned into rank points, so a retry cannot pay twice.
   settled: boolean;
   // Raised by the server on every save, so a client can tell an older copy from a newer one.
   rev?: number;
 }
 
-export type Place = { zone: "board" | "bench"; i: number };
-
 export type Action =
-  | { t: "buy"; slot: number; to?: Place }
-  | { t: "reroll" }
-  | { t: "xp" }
-  | { t: "lock" }
-  | { t: "sell"; from: Place }
-  | { t: "move"; from: Place; to: Place }
-  | { t: "equip"; item: number; to: Place }
-  | { t: "pick"; i: number }
+  | { t: "ban"; id: string }
+  | { t: "pick"; id: string }
+  | { t: "item"; i: number; champ: number }
   | { t: "ready" };
 
 export class RuleError extends Error {
@@ -125,28 +103,26 @@ export class RuleError extends Error {
 
 export const BOT_NAMES = ["Rune Raven", "Frost Wolf", "Ember Fox", "Iron Boar", "Mist Wisp", "Jade Golem", "Storm Ogre", "Ash Lizard"];
 
+const FINISHED_ITEMS: string[] = COMPONENTS.flatMap((a, i) => COMPONENTS.slice(i).map((b) => combine(a, b)));
+
 // ---------------------------------------------------------------- setup
 
 export function newMatch(id: string, seed: number, now: number): MatchState {
-  const pool: Record<string, number> = {};
-  for (const def of UNITS) pool[def.id] = POOL_COPIES[def.cost];
-  return { id, seed: seed >>> 0, phase: "lobby", round: 0, endsAt: now + LOBBY_MS, players: [], pool, fights: [], settled: false };
+  return {
+    id, seed: seed >>> 0, phase: "lobby", round: 0, endsAt: now + LOBBY_MS, phaseStart: now,
+    players: [], bans: [], pickTurn: 0, score: [0, 0], fights: [], winner: null, settled: false,
+  };
 }
 
-function blankPlayer(id: string, name: string, bot: boolean): PlayerState {
-  return {
-    id, name, bot, gone: false, ready: false, hp: START_HP, gold: 0, level: 1, xp: 0,
-    shop: new Array<string | null>(SHOP_SLOTS).fill(null), locked: false,
-    board: new Array<Piece | null>(BOARD_SLOTS).fill(null),
-    bench: new Array<Piece | null>(BENCH_SLOTS).fill(null),
-    items: [], streak: 0, place: 0, nonce: 0, lastFoe: null, offer: [],
-  };
+function blankPlayer(id: string, name: string, bot: boolean, team: 0 | 1): PlayerState {
+  return { id, name, bot, gone: false, surrendered: false, ready: false, team, ban: null, champs: [], gear: [], offer: [], place: 0 };
 }
 
 export function humans(m: MatchState): PlayerState[] {
   return m.players.filter((p) => !p.bot);
 }
 
+// Players still in the match (not yet given a result).
 export function alive(m: MatchState): PlayerState[] {
   return m.players.filter((p) => p.place === 0);
 }
@@ -155,11 +131,34 @@ export function player(m: MatchState, id: string): PlayerState | undefined {
   return m.players.find((p) => p.id === id);
 }
 
+export function teamOf(m: MatchState, team: 0 | 1): PlayerState[] {
+  return m.players.filter((p) => p.team === team);
+}
+
+// Every champion already taken or banned.
+export function taken(m: MatchState): Set<string> {
+  const out = new Set<string>(m.bans);
+  for (const p of m.players) for (const c of p.champs) out.add(c);
+  return out;
+}
+
+// The coach whose pick it is, during the pick phase.
+export function picker(m: MatchState): PlayerState | undefined {
+  if (m.phase !== "pick") return undefined;
+  return m.players[PICK_ORDER[m.pickTurn]];
+}
+
+// How many champions the coach at this pick turn should already have before picking.
+function picksBefore(turn: number): number {
+  const seat = PICK_ORDER[turn];
+  return PICK_ORDER.slice(0, turn).filter((s) => s === seat).length;
+}
+
 // Joins the lobby. Answers false when the lobby is full or the match already began.
 export function join(m: MatchState, id: string, name: string): boolean {
   if (player(m, id)) return true;
   if (m.phase !== "lobby" || m.players.length >= MAX_PLAYERS) return false;
-  m.players.push(blankPlayer(id, name, false));
+  m.players.push(blankPlayer(id, name, false, m.players.length < 2 ? 0 : 1));
   return true;
 }
 
@@ -169,13 +168,16 @@ export function leave(m: MatchState, id: string): void {
   if (!p) return;
   if (m.phase === "lobby") {
     m.players = m.players.filter((q) => q.id !== id);
+    m.players.forEach((q, i) => {
+      q.team = i < 2 ? 0 : 1;
+    });
     return;
   }
   p.gone = true;
   p.ready = true;
 }
 
-// Leaving a running match on purpose: out at once, in the worst place still open.
+// Giving up: a bot coaches the seat for the teammate, and the one who gave up loses either way.
 export function forfeit(m: MatchState, id: string): void {
   const p = player(m, id);
   if (!p) return;
@@ -184,595 +186,315 @@ export function forfeit(m: MatchState, id: string): void {
     return;
   }
   p.gone = true;
-  if (p.place !== 0 || m.phase === "over") return;
-  eliminate(m, p);
-  if (alive(m).length <= 1) finish(m);
+  p.ready = true;
+  if (m.phase === "over") return;
+  p.surrendered = true;
+  p.place = 2;
 }
 
-function eliminate(m: MatchState, p: PlayerState): void {
-  p.place = alive(m).length;
-  p.hp = 0;
-  for (const q of [...p.board, ...p.bench]) if (q) returnToPool(m, q.id, copiesOf(q.star));
-  for (const id of p.shop) if (id) returnToPool(m, id, 1);
-  p.board = p.board.map(() => null);
-  p.bench = p.bench.map(() => null);
-  p.shop = p.shop.map(() => null);
+// ---------------------------------------------------------------- champions
+
+// A champion on the field: one star, raised by its cost's boost, carrying its coach's items for it.
+export function champPiece(id: string, items: string[]): Piece {
+  const def = unitDef(id);
+  return { id, star: 1, items: items.slice(0, MAX_ITEMS), boost: def ? CHAMP_BOOST[def.cost] : 1, fury: CHAMP_FURY };
 }
 
-// Takes offer `i` onto the board; the other offers go back to the pool.
-function pick(m: MatchState, p: PlayerState, i: number): void {
-  if (p.offer.length === 0) return;
-  const index = Math.max(0, Math.min(p.offer.length - 1, Number.isInteger(i) ? i : 0));
-  p.offer.forEach((id, k) => {
-    if (k !== index) returnToPool(m, id, 1);
-  });
-  const def = unitDef(p.offer[index]);
+// Places a team's champions: melee in the front columns, ranged behind, spread over the rows.
+export function lineUp(team: { id: string; items: string[] }[]): Team {
+  const board: Team = new Array<Piece | null>(BOARD_COLS * 3).fill(null);
+  const melee = team.filter((c) => (unitDef(c.id)?.range ?? 0) <= MELEE_REACH);
+  const ranged = team.filter((c) => (unitDef(c.id)?.range ?? 0) > MELEE_REACH);
+  const rows = [1, 0, 2];
+  const put = (list: { id: string; items: string[] }[], cols: number[]) => {
+    list.forEach((c, i) => {
+      const col = cols[Math.floor(i / 3)] ?? cols[cols.length - 1];
+      let slot = rows[i % 3] * BOARD_COLS + col;
+      while (board[slot]) slot = (slot + BOARD_COLS) % board.length;
+      board[slot] = champPiece(c.id, c.items);
+    });
+  };
+  put(melee, [0, 1]);
+  put(ranged, [2, 3]);
+  return board;
+}
+
+export function teamBoard(m: MatchState, team: 0 | 1): Team {
+  const list: { id: string; items: string[] }[] = [];
+  for (const p of teamOf(m, team)) p.champs.forEach((id, i) => list.push({ id, items: p.gear[i] ?? [] }));
+  return lineUp(list);
+}
+
+// ---------------------------------------------------------------- bots
+
+function botRng(m: MatchState, p: PlayerState, salt: number): Rng {
+  return new Rng(hash(hash(m.seed, hashText(p.id)), salt));
+}
+
+// How much a bot wants a champion: dearer is stronger, sharing a trait with the team helps, and a team
+// with no front line wants melee.
+function botScore(m: MatchState, p: PlayerState, def: UnitDef, rng: Rng): number {
+  const mates = teamOf(m, p.team)
+    .flatMap((q) => q.champs)
+    .map((id) => unitDef(id))
+    .filter((d): d is UnitDef => Boolean(d));
+  let score = def.cost * 4 + rng.int(12);
+  for (const d of mates) {
+    if (d.origin === def.origin) score += 9;
+    if (d.cls === def.cls) score += 7;
+  }
+  const melee = mates.filter((d) => d.range <= MELEE_REACH).length;
+  if (melee === 0 && def.range <= MELEE_REACH) score += 10;
+  if (melee >= 2 && def.range <= MELEE_REACH) score -= 8;
+  return score;
+}
+
+function bestOpen(m: MatchState, p: PlayerState, salt: number): string {
+  const gone = taken(m);
+  const rng = botRng(m, p, salt);
+  let best = "";
+  let bestScore = -1e9;
+  for (const def of UNITS) {
+    if (gone.has(def.id)) continue;
+    const s = botScore(m, p, def, rng);
+    if (s > bestScore) {
+      bestScore = s;
+      best = def.id;
+    }
+  }
+  return best;
+}
+
+function botBan(m: MatchState, p: PlayerState): void {
+  if (p.ban) return;
+  const gone = taken(m);
+  const rng = botRng(m, p, 11);
+  const dear = UNITS.filter((u) => u.cost >= 4 && !gone.has(u.id));
+  if (dear.length === 0) return;
+  const id = dear[rng.int(dear.length)].id;
+  p.ban = id;
+  m.bans.push(id);
+}
+
+function addChamp(p: PlayerState, id: string): void {
+  p.champs.push(id);
+  p.gear.push([]);
+}
+
+function autoPick(m: MatchState, p: PlayerState): void {
+  const id = bestOpen(m, p, 100 + m.pickTurn);
+  if (id) addChamp(p, id);
+}
+
+// The champion with fewer items.
+function leastGeared(p: PlayerState): number {
+  return (p.gear[0]?.length ?? 99) <= (p.gear[1]?.length ?? 99) ? 0 : 1;
+}
+
+// Gives an offered item to one of the coach's champions (another one if that one is full).
+function takeItem(p: PlayerState, i: number, champ: number): void {
+  const item = p.offer[i];
   p.offer = [];
-  if (!def) return;
-  const seat = seatFor(p, def) ?? 0;
-  p.board[seat] = { id: def.id, star: 1, items: [] };
+  if (!item || !p.champs[champ]) return;
+  let to = champ;
+  if ((p.gear[to] ?? []).length >= MAX_ITEMS) to = p.gear.findIndex((g) => g.length < MAX_ITEMS);
+  if (to < 0) return;
+  p.gear[to] = [...(p.gear[to] ?? []), item];
 }
 
-function start(m: MatchState, now: number): void {
-  const rng = new Rng(hash(m.seed, 17));
-  let n = 0;
-  while (m.players.length < MAX_PLAYERS) {
-    const name = BOT_NAMES[(rng.int(BOT_NAMES.length) + n) % BOT_NAMES.length];
-    if (m.players.some((p) => p.name === name)) {
-      n++;
-      continue;
-    }
-    m.players.push(blankPlayer(`bot:${m.players.length}`, name, true));
-  }
-  // The opening draft: everyone picks one of three units (two cheap, one 2-cost) to start with.
-  for (const p of m.players) {
-    const rng = new Rng(hash(m.seed, hashText(p.id)));
-    p.offer = [];
-    for (const level of [1, 1, 4]) {
-      for (let tries = 0; tries < 12; tries++) {
-        const def = drawUnit(m, rng, level);
-        if (!def) break;
-        if (!p.offer.includes(def.id)) {
-          p.offer.push(def.id);
-          break;
-        }
-        returnToPool(m, def.id, 1);
-      }
-    }
-    if (p.bot) pick(m, p, rng.int(p.offer.length));
-  }
-  m.round = 0;
-  beginShop(m, now);
-}
+// ---------------------------------------------------------------- actions
 
-// ---------------------------------------------------------------- shop
-
-export function boardCap(p: PlayerState): number {
-  return p.level;
-}
-
-export function boardCount(board: Team): number {
-  return board.reduce((n, q) => (q ? n + 1 : n), 0);
-}
-
-export function xpToNext(level: number): number {
-  return level >= MAX_LEVEL ? 0 : XP_TO_NEXT[level];
-}
-
-export function shopOdds(level: number): number[] {
-  return SHOP_ODDS[Math.max(1, Math.min(MAX_LEVEL, level))];
-}
-
-function addXp(p: PlayerState, amount: number): void {
-  p.xp += amount;
-  while (p.level < MAX_LEVEL && p.xp >= XP_TO_NEXT[p.level]) {
-    p.xp -= XP_TO_NEXT[p.level];
-    p.level++;
-  }
-  if (p.level >= MAX_LEVEL) p.xp = 0;
-}
-
-// Draws one unit of a cost rolled from the odds, weighted by copies left; falls back to cheaper costs.
-function drawUnit(m: MatchState, rng: Rng, level: number): UnitDef | null {
-  const odds = shopOdds(level);
-  const roll = rng.int(100);
-  let cost = 1;
-  for (let acc = 0, c = 0; c < 5; c++) {
-    acc += odds[c];
-    if (roll < acc) {
-      cost = c + 1;
-      break;
-    }
-  }
-  for (let c = cost; c >= 1; c--) {
-    const options = UNITS.filter((d) => d.cost === c && (m.pool[d.id] ?? 0) > 0);
-    const total = options.reduce((n, d) => n + m.pool[d.id], 0);
-    if (total === 0) continue;
-    let pick = rng.int(total);
-    for (const d of options) {
-      pick -= m.pool[d.id];
-      if (pick < 0) {
-        m.pool[d.id]--;
-        return d;
-      }
-    }
-  }
-  return null;
-}
-
-function returnToPool(m: MatchState, id: string, copies: number): void {
-  if (unitDef(id)) m.pool[id] = (m.pool[id] ?? 0) + copies;
-}
-
-function copiesOf(star: number): number {
-  return star >= 3 ? 9 : star === 2 ? 3 : 1;
-}
-
-function rollShop(m: MatchState, p: PlayerState): void {
-  for (const id of p.shop) if (id) returnToPool(m, id, 1);
-  const rng = new Rng(hash(hash(m.seed, hashText(p.id)), p.nonce++));
-  p.shop = [];
-  for (let i = 0; i < SHOP_SLOTS; i++) p.shop.push(drawUnit(m, rng, p.level)?.id ?? null);
-}
-
-function income(p: PlayerState, round: number): number {
-  if (round <= 1) return 2;
-  const base = round <= 3 ? 3 : 5;
-  const interest = Math.min(5, Math.floor(p.gold / 10));
-  const s = Math.abs(p.streak);
-  const streak = s >= 5 ? 3 : s >= 4 ? 2 : s >= 2 ? 1 : 0;
-  return base + interest + streak;
-}
-
-function beginShop(m: MatchState, now: number): void {
-  m.round++;
-  m.phase = "shop";
-  m.fights = [];
-  m.endsAt = now + (m.round === 1 ? FIRST_SHOP_MS : SHOP_MS);
-  for (const p of alive(m)) {
-    p.ready = p.gone;
-    p.gold += income(p, m.round);
-    if (m.round >= 2) addXp(p, 2);
-    if (p.locked) p.locked = false;
-    else rollShop(m, p);
-  }
-}
-
-function read(p: PlayerState, place: Place): Piece | null {
-  return (place.zone === "board" ? p.board : p.bench)[place.i] ?? null;
-}
-
-function write(p: PlayerState, place: Place, piece: Piece | null): void {
-  (place.zone === "board" ? p.board : p.bench)[place.i] = piece;
-}
-
-function validPlace(place: Place | undefined): place is Place {
-  if (!place || (place.zone !== "board" && place.zone !== "bench") || !Number.isInteger(place.i) || place.i < 0) return false;
-  return place.i < (place.zone === "board" ? BOARD_SLOTS : BENCH_SLOTS);
-}
-
-function allPlaces(): Place[] {
-  const out: Place[] = [];
-  for (let i = 0; i < BOARD_SLOTS; i++) out.push({ zone: "board", i });
-  for (let i = 0; i < BENCH_SLOTS; i++) out.push({ zone: "bench", i });
-  return out;
-}
-
-// Three of a kind and star become one of the next star, on the board if any of them was there; their
-// items are kept (up to three, the rest back to the inventory).
-function merge(p: PlayerState): void {
-  for (;;) {
-    const groups = new Map<string, Place[]>();
-    for (const place of allPlaces()) {
-      const q = read(p, place);
-      if (!q || q.star >= 3) continue;
-      const key = `${q.id}:${q.star}`;
-      groups.set(key, [...(groups.get(key) ?? []), place]);
-    }
-    const trio = [...groups.values()].find((g) => g.length >= 3);
-    if (!trio) return;
-    const three = trio.slice(0, 3).sort((a, b) => (a.zone === b.zone ? 0 : a.zone === "board" ? -1 : 1));
-    const first = read(p, three[0]) as Piece;
-    const items: string[] = [];
-    for (const place of three) {
-      items.push(...((read(p, place) as Piece).items ?? []));
-      write(p, place, null);
-    }
-    write(p, three[0], { id: first.id, star: first.star + 1, items: items.slice(0, MAX_ITEMS) });
-    for (const extra of items.slice(MAX_ITEMS)) if (p.items.length < MAX_INVENTORY) p.items.push(extra);
-  }
-}
-
-function countSameOneStar(p: PlayerState, id: string): number {
-  let n = 0;
-  for (const place of allPlaces()) {
-    const q = read(p, place);
-    if (q && q.id === id && q.star === 1) n++;
-  }
-  return n;
-}
-
-function firstFree(p: PlayerState): Place | null {
-  const bench = p.bench.findIndex((q) => !q);
-  if (bench >= 0) return { zone: "bench", i: bench };
-  return null;
-}
-
-// Applies one shopping action to a player. Throws RuleError with a code if it is not allowed.
 export function act(m: MatchState, id: string, action: Action): void {
   const p = player(m, id);
-  if (!p || p.place !== 0) throw new RuleError("notInMatch");
-  if (m.phase !== "shop") throw new RuleError("notShopPhase");
-  switch (action?.t) {
-    case "buy": {
-      const unit = Number.isInteger(action.slot) ? p.shop[action.slot] : undefined;
-      const def = unit ? unitDef(unit) : undefined;
-      if (!unit || !def) throw new RuleError("emptySlot");
-      if (p.gold < def.cost) throw new RuleError("noGold");
-      const wanted = validPlace(action.to) && !read(p, action.to) && (action.to.zone === "bench" || boardCount(p.board) < boardCap(p)) ? action.to : null;
-      const spot = wanted ?? firstFree(p);
-      if (!spot && countSameOneStar(p, unit) < 2) throw new RuleError("noRoom");
-      p.gold -= def.cost;
-      p.shop[action.slot] = null;
-      const piece: Piece = { id: unit, star: 1, items: [] };
-      if (spot) write(p, spot, piece);
-      else {
-        // Every seat is taken but this copy completes a trio: it joins the two it matches.
-        const at = allPlaces().find((place) => read(p, place)?.id === unit && read(p, place)?.star === 1) as Place;
-        const twin = read(p, at) as Piece;
-        const others = allPlaces().filter((place) => read(p, place)?.id === unit && read(p, place)?.star === 1).slice(0, 2);
-        const items = others.flatMap((place) => (read(p, place) as Piece).items ?? []);
-        for (const place of others) write(p, place, null);
-        write(p, at, { id: unit, star: 2, items: items.slice(0, MAX_ITEMS) });
-        void twin;
-      }
-      merge(p);
+  if (!p) throw new RuleError("notInMatch");
+  if (p.place !== 0 || p.gone) throw new RuleError("eliminated");
+  if (!action || typeof action !== "object") throw new RuleError("badAction");
+  switch (action.t) {
+    case "ban": {
+      if (m.phase !== "ban") throw new RuleError("notNow");
+      if (p.ban) throw new RuleError("alreadyBanned");
+      if (typeof action.id !== "string" || !unitDef(action.id)) throw new RuleError("badAction");
+      if (taken(m).has(action.id)) throw new RuleError("taken");
+      p.ban = action.id;
+      m.bans.push(action.id);
       return;
     }
-    case "reroll":
-      if (p.gold < REROLL_COST) throw new RuleError("noGold");
-      p.gold -= REROLL_COST;
-      rollShop(m, p);
-      return;
-    case "xp":
-      if (p.level >= MAX_LEVEL) throw new RuleError("maxLevel");
-      if (p.gold < XP_COST) throw new RuleError("noGold");
-      p.gold -= XP_COST;
-      addXp(p, XP_PER_BUY);
-      return;
-    case "lock":
-      p.locked = !p.locked;
-      return;
-    case "sell": {
-      if (!validPlace(action.from)) throw new RuleError("badPlace");
-      const q = read(p, action.from);
-      const def = q ? unitDef(q.id) : undefined;
-      if (!q || !def) throw new RuleError("noUnit");
-      write(p, action.from, null);
-      p.gold += sellValue(def.cost as Cost, q.star);
-      returnToPool(m, q.id, copiesOf(q.star));
-      for (const it of q.items ?? []) if (p.items.length < MAX_INVENTORY) p.items.push(it);
+    case "pick": {
+      if (m.phase !== "pick") throw new RuleError("notNow");
+      if (picker(m)?.id !== p.id || p.champs.length !== picksBefore(m.pickTurn)) throw new RuleError("notYourTurn");
+      if (typeof action.id !== "string" || !unitDef(action.id)) throw new RuleError("badAction");
+      if (taken(m).has(action.id)) throw new RuleError("taken");
+      addChamp(p, action.id);
       return;
     }
-    case "move": {
-      if (!validPlace(action.from) || !validPlace(action.to)) throw new RuleError("badPlace");
-      const moving = read(p, action.from);
-      if (!moving) throw new RuleError("noUnit");
-      const there = read(p, action.to);
-      const entersBoard = action.from.zone === "bench" && action.to.zone === "board" && !there;
-      if (entersBoard && boardCount(p.board) >= boardCap(p)) throw new RuleError("boardFull");
-      write(p, action.from, there);
-      write(p, action.to, moving);
+    case "item": {
+      if (m.phase !== "plan") throw new RuleError("notNow");
+      if (!Number.isInteger(action.i) || !Number.isInteger(action.champ) || action.i < 0 || action.i >= p.offer.length) throw new RuleError("badAction");
+      if (action.champ < 0 || action.champ >= p.champs.length) throw new RuleError("badAction");
+      if ((p.gear[action.champ] ?? []).length >= MAX_ITEMS) throw new RuleError("itemsFull");
+      takeItem(p, action.i, action.champ);
       return;
     }
-    case "equip": {
-      if (!validPlace(action.to)) throw new RuleError("badPlace");
-      const item = Number.isInteger(action.item) ? p.items[action.item] : undefined;
-      if (!item) throw new RuleError("noItem");
-      const q = read(p, action.to);
-      if (!q) throw new RuleError("noUnit");
-      const next = equip(q.items ?? [], item);
-      if (!next) throw new RuleError("itemFull");
-      write(p, action.to, { ...q, items: next });
-      p.items.splice(action.item, 1);
-      return;
-    }
-    case "pick":
-      if (p.offer.length === 0) throw new RuleError("badAction");
-      pick(m, p, action.i);
-      return;
-    case "ready":
+    case "ready": {
+      if (m.phase !== "plan") throw new RuleError("notNow");
       p.ready = true;
       return;
+    }
     default:
       throw new RuleError("badAction");
   }
 }
 
-// ---------------------------------------------------------------- bots
+// ---------------------------------------------------------------- phases
 
-function strength(q: Piece): number {
-  const def = unitDef(q.id);
-  return def ? def.cost * [0, 1, 3, 9][q.star] + (q.items?.length ?? 0) : 0;
-}
-
-// Fills empty board seats from the bench, strongest first (also what a human's idle board gets).
-function autoFill(p: PlayerState): void {
-  while (boardCount(p.board) < boardCap(p)) {
-    let best = -1;
-    for (let i = 0; i < p.bench.length; i++) {
-      const q = p.bench[i];
-      if (q && (best < 0 || strength(q) > strength(p.bench[best] as Piece))) best = i;
-    }
-    if (best < 0) return;
-    const def = unitDef((p.bench[best] as Piece).id) as UnitDef;
-    const seat = seatFor(p, def);
-    if (seat === null) return;
-    p.board[seat] = p.bench[best];
-    p.bench[best] = null;
+function seatBots(m: MatchState): void {
+  const used = new Set(m.players.map((p) => p.name));
+  const rng = new Rng(hash(m.seed, 7));
+  const names = BOT_NAMES.filter((n) => !used.has(n));
+  while (m.players.length < MAX_PLAYERS) {
+    const name = names.splice(rng.int(names.length), 1)[0] ?? `Bot ${m.players.length + 1}`;
+    m.players.push(blankPlayer(`bot-${m.players.length}`, name, true, m.players.length < 2 ? 0 : 1));
   }
 }
 
-// Melee in the front columns, shooters at the back, middle rows first.
-export function seatFor(p: PlayerState, def: UnitDef): number | null {
-  const ranged = def.range > MELEE_REACH;
-  const cols = ranged ? [3, 2, 1, 0] : [0, 1, 2, 3];
-  for (const col of cols) {
-    for (const row of [1, 0, 2]) {
-      const slot = row * BOARD_COLS + col;
-      if (!p.board[slot]) return slot;
-    }
-  }
-  return null;
+function setPhase(m: MatchState, phase: Phase, now: number, ms: number): void {
+  m.phase = phase;
+  m.phaseStart = now;
+  m.endsAt = now + ms;
+  for (const p of m.players) p.ready = p.bot || p.gone;
 }
 
-function botTurn(m: MatchState, p: PlayerState): void {
-  const rng = new Rng(hash(hash(m.seed, hashText(p.id)), m.round * 977));
-  const owned = new Map<string, number>();
-  for (const q of [...p.board, ...p.bench]) if (q) owned.set(q.id, (owned.get(q.id) ?? 0) + 1);
-  const origins = new Map<string, number>();
-  for (const q of p.board) {
-    const def = q ? unitDef(q.id) : undefined;
-    if (def) origins.set(def.origin, (origins.get(def.origin) ?? 0) + 1);
-  }
-  const favourite = [...origins.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const reserve = Math.min(50, Math.floor(m.round / 4) * 10);
-  const wantLevel = Math.min(MAX_LEVEL, 2 + Math.floor(m.round / 3));
-  const tryAct = (action: Action) => {
-    try {
-      act(m, p.id, action);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  for (let guard = 0; guard < 30; guard++) {
-    if (p.level < wantLevel && p.gold - XP_COST >= Math.min(reserve, 10) && tryAct({ t: "xp" })) continue;
-    let bought = false;
-    for (let slot = 0; slot < SHOP_SLOTS; slot++) {
-      const id = p.shop[slot];
-      const def = id ? unitDef(id) : undefined;
-      if (!id || !def || p.gold - def.cost < reserve) continue;
-      const wanted = owned.has(id) || def.origin === favourite || boardCount(p.board) + p.bench.filter(Boolean).length < p.level + 2 || rng.int(4) === 0;
-      if (wanted && tryAct({ t: "buy", slot })) {
-        owned.set(id, (owned.get(id) ?? 0) + 1);
-        bought = true;
-      }
-    }
-    if (bought) continue;
-    if (p.gold - REROLL_COST >= reserve + 10 && p.level >= 6 && rng.int(3) > 0 && tryAct({ t: "reroll" })) continue;
-    break;
-  }
-  // Sell the weakest bench units when the bench is nearly full.
-  while (p.bench.filter(Boolean).length > BENCH_SLOTS - 2) {
-    let worst = -1;
-    p.bench.forEach((q, i) => {
-      if (q && (worst < 0 || strength(q) < strength(p.bench[worst] as Piece))) worst = i;
-    });
-    if (worst < 0 || !tryAct({ t: "sell", from: { zone: "bench", i: worst } })) break;
-  }
-  // Swap the weakest board unit for a stronger bench one.
-  for (let pass = 0; pass < 3; pass++) {
-    let weakSeat = -1;
-    p.board.forEach((q, i) => {
-      if (q && (weakSeat < 0 || strength(q) < strength(p.board[weakSeat] as Piece))) weakSeat = i;
-    });
-    let strongBench = -1;
-    p.bench.forEach((q, i) => {
-      if (q && (strongBench < 0 || strength(q) > strength(p.bench[strongBench] as Piece))) strongBench = i;
-    });
-    if (weakSeat < 0 || strongBench < 0) break;
-    if (strength(p.bench[strongBench] as Piece) <= strength(p.board[weakSeat] as Piece)) break;
-    tryAct({ t: "move", from: { zone: "bench", i: strongBench }, to: { zone: "board", i: weakSeat } });
-  }
-  autoFill(p);
-  // Items go onto the strongest unit that can take them.
-  for (let guard = 0; guard < 10 && p.items.length > 0; guard++) {
-    const seats = p.board.map((q, i) => ({ q, i })).filter((s) => s.q).sort((a, b) => strength(b.q as Piece) - strength(a.q as Piece));
-    if (!seats.some((s) => tryAct({ t: "equip", item: 0, to: { zone: "board", i: s.i } }))) break;
-  }
+function start(m: MatchState, now: number): void {
+  seatBots(m);
+  m.round = 0;
+  setPhase(m, "ban", now, BAN_MS);
 }
 
-// ---------------------------------------------------------------- battle
-
-function stageDamage(round: number): number {
-  if (round <= 6) return 1;
-  if (round <= 11) return 2;
-  if (round <= 16) return 5;
-  if (round <= 20) return 8;
-  return 12;
+function beginPicks(m: MatchState, now: number): void {
+  for (const p of m.players) if (!p.ban && (p.bot || p.gone)) botBan(m, p);
+  m.pickTurn = 0;
+  setPhase(m, "pick", now, PICK_MS);
 }
 
-// Monsters for a monster round: more and tougher as the match goes on.
-export function monsterTeam(round: number): Team {
-  const team: Team = new Array<Piece | null>(BOARD_SLOTS).fill(null);
-  const plan: [string, number][] =
-    round <= 1 ? [["jelly_spirit_leaf", 1], ["boar_club", 1]]
-    : round <= 2 ? [["jelly_spirit_warrior", 1], ["ogre_club", 1], ["scarecrow_doll", 1]]
-    : round <= 3 ? [["boar_club", 1], ["lizard_warrior_spear", 1], ["ogre_archer", 1], ["jelly_spirit_leaf", 1]]
-    : round <= 9 ? [["boar_hammer", 2], ["lizard_warrior_horned", 2], ["ogre_bomber", 2], ["jelly_spirit_priestess", 2], ["ghost_knight_greatsword", 1]]
-    : round <= 15 ? [["boar_chief", 2], ["ogre_chief", 2], ["scarecrow_yeti", 2], ["ogre_witch", 2], ["jelly_spirit_ice_plant", 2], ["fox_warrior_hookaxe", 2]]
-    : [["valkyrie", 2], ["white_lion_knight", 2], ["ogre_chief", 3], ["scarecrow_dark_witch", 2], ["wing_knight", 2], ["boar_chief", 3], ["sea_god_ran", 2]];
-  const front = [4, 0, 8, 5, 1, 9];
-  const back = [7, 3, 11, 6, 2, 10];
-  let f = 0;
-  let b = 0;
-  for (const [id, star] of plan) {
-    const ranged = (unitDef(id)?.range ?? 0) > MELEE_REACH;
-    const slot = ranged ? back[b++] : front[f++];
-    team[slot] = { id, star, items: [] };
+function nextPick(m: MatchState, now: number): void {
+  m.pickTurn++;
+  if (m.pickTurn >= PICK_ORDER.length) {
+    beginPlan(m, now);
+    return;
   }
-  return team;
+  m.phaseStart = now;
+  m.endsAt = now + PICK_MS;
 }
 
-function dropsFor(round: number, won: boolean, rng: Rng): string[] {
-  const count = round <= 3 ? 1 : won ? 2 : 1;
-  const out: string[] = [];
-  for (let i = 0; i < count; i++) out.push(COMPONENTS[rng.int(COMPONENTS.length)] as Component);
-  return out;
-}
-
-function copyTeam(team: Team): Team {
-  return team.map((q) => (q ? { id: q.id, star: q.star, items: (q.items ?? []).slice() } : null));
-}
-
-// Pairs the living players: nobody faces the same foe twice running if it can be helped; an odd one out
-// fights a copy of someone's board.
-function pairings(m: MatchState, rng: Rng): [PlayerState, PlayerState, boolean][] {
-  const list = alive(m).slice();
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = rng.int(i + 1);
-    [list[i], list[j]] = [list[j], list[i]];
+function beginPlan(m: MatchState, now: number): void {
+  m.round++;
+  setPhase(m, "plan", now, PLAN_MS);
+  for (const p of m.players) {
+    const rng = new Rng(hash(hash(m.seed, hashText(p.id)), 500 + m.round));
+    const pool = FINISHED_ITEMS.slice();
+    const offer: string[] = [];
+    for (let i = 0; i < ITEM_OFFER && pool.length; i++) offer.push(pool.splice(rng.int(pool.length), 1)[0]);
+    p.offer = p.gear.some((g) => g.length < MAX_ITEMS) ? offer : [];
   }
-  const out: [PlayerState, PlayerState, boolean][] = [];
-  const left = list.slice();
-  while (left.length >= 2) {
-    const a = left.shift() as PlayerState;
-    let k = left.findIndex((q) => q.id !== a.lastFoe);
-    if (k < 0) k = 0;
-    const [b] = left.splice(k, 1);
-    out.push([a, b, false]);
-  }
-  if (left.length === 1) {
-    const a = left[0];
-    const others = list.filter((q) => q.id !== a.id);
-    if (others.length > 0) out.push([a, others[rng.int(others.length)], true]);
-  }
-  return out;
 }
 
 function beginBattle(m: MatchState, now: number): void {
-  for (const p of alive(m)) {
-    if (p.offer.length > 0) pick(m, p, 0);
-    if (p.bot || p.gone) botTurn(m, p);
-    autoFill(p);
-    p.ready = false;
+  for (const p of m.players) {
+    if (p.offer.length === 0) continue;
+    // Bots take a random offer; anyone who let the clock run out gets their first one.
+    const i = p.bot || p.gone ? botRng(m, p, 900 + m.round).int(p.offer.length) : 0;
+    takeItem(p, i, leastGeared(p));
   }
-  const rng = new Rng(hash(m.seed, m.round * 7919));
-  const fights: Fight[] = [];
-  const pve = PVE_ROUNDS.includes(m.round);
-  const monsters = pve ? monsterTeam(m.round) : null;
-  if (monsters) {
-    for (const p of alive(m)) {
-      const seed = rng.int(4294967296);
-      const r = simulate(p.board, monsters, seed);
-      const won = r.winner === 0;
-      fights.push({
-        a: p.id, b: "pve", ghost: false, seed, left: copyTeam(p.board), right: copyTeam(monsters), winner: r.winner, ticks: r.ticks,
-        damage: won ? 0 : Math.min(6, 1 + r.survivors), drops: dropsFor(m.round, won, new Rng(seed)),
-      });
-    }
-  } else {
-    for (const [a, b, ghost] of pairings(m, rng)) {
-      const seed = rng.int(4294967296);
-      const r = simulate(a.board, b.board, seed);
-      fights.push({
-        a: a.id, b: b.id, ghost, seed, left: copyTeam(a.board), right: copyTeam(b.board), winner: r.winner, ticks: r.ticks,
-        damage: stageDamage(m.round) + r.survivors, drops: [],
-      });
-    }
-  }
-  m.fights = fights;
-  m.phase = "battle";
-  m.endsAt = now + battleLength(fights);
+  const left = teamBoard(m, 0);
+  const right = teamBoard(m, 1);
+  const seed = hash(m.seed, 1000 + m.round);
+  const r = simulate(left, right, seed);
+  m.fights.push({ seed, left, right, winner: r.winner, ticks: r.ticks });
+  setPhase(m, "battle", now, battleLength(r.ticks));
 }
 
-// How long a battle phase lasts: its longest fight, plus a pause to read the outcome.
-export function battleLength(fights: Fight[]): number {
-  const longest = fights.reduce((n, f) => Math.max(n, f.ticks), 0);
-  return Math.min(MAX_BATTLE_MS, BATTLE_HOLD_MS + Math.ceil((longest / 20) * 1000) + BATTLE_PAD_MS);
+export function battleLength(ticks: number): number {
+  return Math.min(MAX_BATTLE_MS, BATTLE_HOLD_MS + Math.ceil((ticks / 20) * 1000) + BATTLE_PAD_MS);
 }
 
-function settleBattle(m: MatchState): void {
-  for (const f of m.fights) {
-    const a = player(m, f.a);
-    if (!a) continue;
-    if (f.b === "pve") {
-      if (f.winner === 1) a.hp -= f.damage;
-      for (const it of f.drops) if (a.items.length < MAX_INVENTORY) a.items.push(it);
-      continue;
-    }
-    const b = player(m, f.b);
-    if (!b) continue;
-    const [winner, loser] = f.winner === 0 ? [a, b] : [b, a];
-    const loserIsGhost = f.ghost && loser === b;
-    const winnerIsGhost = f.ghost && winner === b;
-    if (!loserIsGhost) {
-      loser.hp -= f.damage;
-      loser.streak = loser.streak < 0 ? loser.streak - 1 : -1;
-    }
-    if (!winnerIsGhost) {
-      winner.gold += 1;
-      winner.streak = winner.streak > 0 ? winner.streak + 1 : 1;
-    }
-    a.lastFoe = b.id;
-    if (!f.ghost) b.lastFoe = a.id;
+function settleSet(m: MatchState, now: number): void {
+  const f = m.fights[m.fights.length - 1];
+  if (f) m.score[f.winner]++;
+  if (m.score[0] >= SETS_TO_WIN || m.score[1] >= SETS_TO_WIN) {
+    finish(m, m.score[0] > m.score[1] ? 0 : 1);
+    return;
   }
-  // The fallen leave the board; worst health first gets the worst place.
-  const fallen = alive(m).filter((p) => p.hp <= 0).sort((x, y) => x.hp - y.hp);
-  for (const p of fallen) eliminate(m, p);
+  beginPlan(m, now);
 }
 
-// ---------------------------------------------------------------- clock
+function finish(m: MatchState, winner: 0 | 1): void {
+  m.winner = winner;
+  for (const p of m.players) if (p.place === 0) p.place = p.team === winner ? 1 : 2;
+  m.phase = "over";
+}
 
 // Moves the match on as far as `now` allows. Answers whether anything changed.
 export function advance(m: MatchState, now: number): boolean {
+  if (m.phase === "over") return false;
+  if (m.phase === "lobby") {
+    if (humans(m).length === 0) return false;
+    if (now < m.endsAt && m.players.length < MAX_PLAYERS) return false;
+    start(m, now);
+    return true;
+  }
+  // No human left to coach: the score stands as it is.
+  if (humans(m).every((p) => p.gone)) {
+    finish(m, m.score[1] > m.score[0] ? 1 : 0);
+    return true;
+  }
   switch (m.phase) {
-    case "lobby":
-      if (humans(m).length === 0) return false;
-      if (now < m.endsAt && m.players.length < MAX_PLAYERS) return false;
-      start(m, now);
+    case "ban": {
+      let changed = false;
+      if (now >= m.phaseStart + BOT_THINK_MS) {
+        for (const p of m.players) {
+          if ((p.bot || p.gone) && !p.ban) {
+            botBan(m, p);
+            changed = true;
+          }
+        }
+      }
+      const waiting = m.players.some((p) => !p.ban);
+      if (now < m.endsAt && waiting) return changed;
+      beginPicks(m, now);
       return true;
-    case "shop": {
-      const waiting = alive(m).filter((p) => !p.bot && !p.gone && !p.ready);
-      if (now < m.endsAt && waiting.length > 0) return false;
-      if (alive(m).every((p) => p.bot || p.gone) && now < m.endsAt) return false;
+    }
+    case "pick": {
+      const p = picker(m);
+      if (!p) {
+        beginPlan(m, now);
+        return true;
+      }
+      if (p.champs.length > picksBefore(m.pickTurn)) {
+        nextPick(m, now);
+        return true;
+      }
+      if (((p.bot || p.gone) && now >= m.phaseStart + BOT_THINK_MS) || now >= m.endsAt) {
+        autoPick(m, p);
+        nextPick(m, now);
+        return true;
+      }
+      return false;
+    }
+    case "plan": {
+      const waiting = m.players.some((p) => !p.ready && !p.bot && !p.gone);
+      if (now < m.endsAt && waiting) return false;
       beginBattle(m, now);
       return true;
     }
     case "battle":
       if (now < m.endsAt) return false;
-      settleBattle(m);
-      // Once no human is left in it, the bots need not play it out.
-      if (alive(m).length <= 1 || (humans(m).length > 0 && humans(m).every((p) => p.place > 0 || p.gone))) {
-        finish(m);
-        return true;
-      }
-      beginShop(m, now);
+      settleSet(m, now);
       return true;
-    case "over":
-      return false;
   }
+  return false;
 }
 
-function finish(m: MatchState): void {
-  const left = alive(m).sort((a, b) => b.hp - a.hp);
-  let place = left.length;
-  for (let i = left.length - 1; i >= 0; i--) left[i].place = place--;
-  m.phase = "over";
-}
-
-// Rank points for a final place.
+// Rank points for a result: 1 = the team won, 2 = it lost (or the coach surrendered).
 export function rankDelta(place: number): number {
-  return [0, 40, 15, -10, -30][Math.max(1, Math.min(4, place))];
+  return place === 1 ? 30 : -20;
 }

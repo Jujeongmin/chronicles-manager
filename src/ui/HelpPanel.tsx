@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { getLang, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
 import { MAX_ITEMS } from "../game/rules/items";
-import { MAX_LEVEL, PVE_ROUNDS, REROLL_COST, SHOP_MS, START_HP, XP_COST, XP_PER_BUY, rankDelta, shopOdds, xpToNext } from "../game/rules/match";
-import { CLASSES, MELEE_REACH, ORIGINS, STAR_POWER, TRAIT_STEPS, UNITS, type Trait, type UnitDef } from "../game/rules/units";
+import { BAN_MS, CHAMP_BOOST, ITEM_OFFER, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, rankDelta } from "../game/rules/match";
+import { CLASSES, MELEE_REACH, ORIGINS, TRAIT_STEPS, UNITS, type Cost, type Trait, type UnitDef } from "../game/rules/units";
 import { itemIcon } from "../game/view/assets";
 import { Icon, Price } from "./Icons";
 import { Portrait } from "./Portrait";
@@ -16,57 +16,48 @@ type Tab = "rules" | "growth" | "traits" | "units";
 // Bilingual labels used only here.
 const L = {
   rules: ["기본 규칙", "Basics"],
-  growth: ["전투 및 성장", "Battle & Growth"],
+  growth: ["밴픽과 세트", "Draft & Sets"],
   traits: ["시너지", "Synergies"],
-  units: ["유닛 도감", "Unit Codex"],
-  live4: ["4인 실시간 대전", "4-player live match"],
-  botsFill: ["빈자리는 봇이 채웁니다", "Bots fill empty seats"],
+  units: ["챔피언 도감", "Champions"],
+  live4: ["2대2 감독 대전", "2v2 coaches' match"],
+  botsFill: ["감독 4명 · 빈자리는 봇이 채웁니다", "Four coaches · bots fill empty seats"],
   you: ["나", "You"],
-  bot: ["봇", "Bot"],
-  prep: ["준비", "Prepare"],
-  buy: ["유닛 구매", "Buy units"],
-  place: ["보드 배치", "Place"],
+  mate: ["팀원", "Mate"],
+  foe: ["상대", "Rival"],
+  ban: ["밴", "Ban"],
+  pick: ["픽", "Pick"],
+  supply: ["보급", "Supply"],
   fight: ["자동 전투", "Auto battle"],
-  prepSub: ["카드를 사고 배치할 시간", "Time to shop and place"],
-  buySub: ["상점 카드 5장, 새로고침", "5 shop cards, reroll"],
-  placeSub: ["끌어다 놓기 · 오른쪽이 전열", "Drag and drop · right column is the front"],
-  fightSub: ["손댈 것 없이 자동 진행", "Fights play out on their own"],
-  lastOne: ["최후의 1인 승리", "Last one standing wins"],
-  rankPts: ["순위별 랭크 점수", "Rank points by place"],
-  monster: ["몬스터 습격", "Monster rounds"],
-  monsterSub: ["모두 몬스터와 싸우고 아이템 재료를 얻습니다", "Everyone fights monsters and earns item parts"],
-  roundWord: ["라운드", "Round"],
-  merge: ["3개 모으면 합성", "Three of a kind merge"],
-  mergeSub: ["체력·공격력 배율", "HP and attack multiplier"],
-  goldTitle: ["골드와 이자", "Gold and interest"],
-  baseIncome: ["라운드 수입", "Round income"],
-  baseIncomeSub: ["1R 2 · 2~3R 3 · 이후 5", "R1 2 · R2-3 3 · then 5"],
-  interestSub: ["10골드마다 +1, 최대 +5", "+1 per 10 gold, up to +5"],
-  streakTitle: ["연승·연패 보너스", "Win and loss streaks"],
-  streakSub: ["연승이든 연패든 똑같이 받습니다", "Wins and losses count the same"],
-  inARow: ["연속", "in a row"],
-  levelTitle: ["레벨 = 출전 인원", "Level = units on the board"],
-  levelSub: ["라운드마다 경험치 +2 (2R부터)", "+2 XP every round (from round 2)"],
-  xpNeed: ["필요 경험치", "XP to next"],
-  odds: ["상점 등급 확률 (%)", "Shop odds by cost (%)"],
-  hpTitle: ["체력과 탈락", "HP and elimination"],
-  hpStart: ["시작 체력", "Starting HP"],
-  hpLose: ["패배 피해 = 라운드 피해 + 살아남은 적 유닛 수", "Damage on a loss = round damage + enemy units left standing"],
-  hpOut: ["체력 0이면 탈락", "Out at 0 HP"],
-  roundDmg: ["라운드 피해", "Round damage"],
-  itemsTitle: ["아이템", "Items"],
-  itemsSub: ["재료 2개를 한 유닛에 주면 완성 아이템", "Two parts on one unit make a finished item"],
-  itemsMax: ["유닛당 최대", "Per unit, up to"],
+  banSub: ["감독마다 1명 금지", "Each coach bans one"],
+  pickSub: ["감독마다 챔피언 2명", "Two champions per coach"],
+  supplySub: ["세트마다 아이템 1개", "One item each set"],
+  fightSub: ["4대4로 자동 진행", "Four against four, on its own"],
+  bestOf: ["3판 2선승", "Best of three"],
+  rankPts: ["승패별 랭크 점수", "Rank points"],
+  winWord: ["승리", "Win"],
+  loseWord: ["패배", "Loss"],
+  surrender: ["항복한 감독은 팀 결과와 관계없이 패배로 기록됩니다", "A coach who surrenders takes a loss whatever the team does"],
+  orderTitle: ["픽 순서", "Pick order"],
+  orderSub: ["블루1 → 레드1 → 레드2 → 블루2, 두 바퀴. 차례마다", "Blue 1, Red 1, Red 2, Blue 2, twice round. Each turn"],
+  seconds: ["초", "s"],
+  blue: ["블루", "Blue"],
+  red: ["레드", "Red"],
+  supplyTitle: ["보급 아이템", "Supply items"],
+  supplyText: ["세트 준비 시간마다 아이템 후보가 나옵니다. 하나를 골라 내 챔피언에게 장착하세요", "Before each set you are offered items. Take one and give it to one of your champions"],
+  perChamp: ["챔피언당 최대", "Per champion, up to"],
+  boostTitle: ["챔피언 보정", "Champion boost"],
+  boostText: ["싼 유닛도 챔피언이 되면 체력·공격력이 올라 비싼 유닛과 겨룰 수 있습니다", "Cheaper units get more health and attack, so any champion can stand with a dear one"],
+  lineTitle: ["자동 배치", "Line-up"],
+  lineText: ["근접 챔피언은 앞줄, 원거리 챔피언은 뒷줄에 자동으로 섭니다", "Melee champions stand in front, ranged ones behind"],
   origin: ["종족", "Origin"],
   cls: ["직업", "Class"],
-  members: ["해당 유닛", "Units"],
+  members: ["해당 챔피언", "Champions"],
   all: ["전체", "All"],
   cost: ["비용", "Cost"],
-  count: ["종", "units"],
+  count: ["명", "champions"],
   atkSpeed: ["공격 속도", "Attacks/s"],
   skill: ["스킬", "Skill"],
-  star: ["별", "Star"],
-  pickUnit: ["유닛을 누르면 자세히 볼 수 있습니다", "Tap a unit for details"],
+  pickUnit: ["챔피언을 누르면 자세히 볼 수 있습니다", "Tap a champion for details"],
 } as const;
 
 function l(key: keyof typeof L): string {
@@ -93,28 +84,24 @@ function Arrow() {
 
 function RulesTab() {
   const flow = [
-    { key: "prep" as const, sub: "prepSub" as const, art: <div className="mini-timer"><i /><span>{SHOP_MS / 1000}s</span></div> },
+    { key: "ban" as const, sub: "banSub" as const, art: <div className="mini-vs"><Portrait id="ogre_chief" width={52} height={48} scale={1} /><b className="mini-x">X</b></div> },
     {
-      key: "buy" as const,
-      sub: "buySub" as const,
+      key: "pick" as const,
+      sub: "pickSub" as const,
       art: (
-        <div className="mini-card c1">
-          <Portrait id="boar_club" width={52} height={42} scale={1} />
-          <span className="mini-price"><Price n={1} /></span>
+        <div className="mini-vs">
+          <Portrait id="valkyrie" width={44} height={48} scale={1} />
+          <Portrait id="fox_warrior_sword" width={44} height={48} scale={1} />
         </div>
       ),
     },
-    {
-      key: "place" as const,
-      sub: "placeSub" as const,
-      art: <div className="mini-board">{Array.from({ length: 12 }, (_, i) => <i key={i} className={i === 3 || i === 7 ? "on" : i % 4 === 3 ? "front" : ""} />)}</div>,
-    },
+    { key: "supply" as const, sub: "supplySub" as const, art: <div className="hp-items"><i className="done" style={itemIcon("bow+sword")} /></div> },
     {
       key: "fight" as const,
       sub: "fightSub" as const,
       art: (
         <div className="mini-vs">
-          <span className="flip"><Portrait id="fox_warrior_sword" width={40} height={44} scale={1} /></span>
+          <span className="flip"><Portrait id="white_lion_knight" width={40} height={44} scale={1} /></span>
           <b>VS</b>
           <Portrait id="ogre_club" width={40} height={44} scale={1} />
         </div>
@@ -125,9 +112,10 @@ function RulesTab() {
     <div className="hp-rules">
       <div className="hp-hero">
         <div className="hp-seats">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={`hp-seat${i === 0 ? " me" : ""}`}>{i === 0 ? l("you") : l("bot")}</span>
-          ))}
+          <span className="hp-seat me">{l("you")}</span>
+          <span className="hp-seat me">{l("mate")}</span>
+          <span className="hp-seat foe">{l("foe")}</span>
+          <span className="hp-seat foe">{l("foe")}</span>
         </div>
         <div>
           <div className="hp-big">{l("live4")}</div>
@@ -153,19 +141,20 @@ function RulesTab() {
         <div className="hp-box win">
           <div className="hp-crown">★</div>
           <div>
-            <b className="hp-big">{l("lastOne")}</b>
+            <b className="hp-big">{l("bestOf")}</b>
             <div className="hp-sub">{l("rankPts")}</div>
             <div className="hp-places">
-              {[1, 2, 3, 4].map((p) => (
-                <span key={p} className={rankDelta(p) > 0 ? "up" : "down"}>#{p} <b>{rankDelta(p) > 0 ? "+" : ""}{rankDelta(p)}</b></span>
-              ))}
+              <span className="up">{l("winWord")} <b>+{rankDelta(1)}</b></span>
+              <span className="down">{l("loseWord")} <b>{rankDelta(2)}</b></span>
             </div>
           </div>
         </div>
         <div className="hp-box">
-          <b>{l("monster")}</b>
-          <div className="hp-sub">{l("monsterSub")}</div>
-          <div className="hp-chips">{PVE_ROUNDS.map((r) => <span key={r}>{r}R</span>)}</div>
+          <b>{l("fight")}</b>
+          <div className="hp-sub">{l("surrender")}</div>
+          <div className="hp-chips">
+            {Array.from({ length: SETS_TO_WIN * 2 - 1 }, (_, i) => <span key={i}>{i + 1}{getLang() === "ko" ? "세트" : " set"}</span>)}
+          </div>
         </div>
       </div>
     </div>
@@ -173,97 +162,46 @@ function RulesTab() {
 }
 
 function GrowthTab() {
-  const levels = Array.from({ length: MAX_LEVEL }, (_, i) => i + 1);
+  const order = PICK_ORDER.map((seat) => (seat < 2 ? { team: "blue", n: seat + 1 } : { team: "red", n: seat - 1 }));
   return (
     <div className="hp-growth">
       <section className="hp-box">
-        <h3>{l("merge")}</h3>
-        <div className="hp-merge">
-          {[1, 2].map((star) => (
-            <div key={star} className="hp-merge-row">
-              {[0, 1, 2].map((k) => (
-                <span key={k} className="hp-unit">
-                  <Portrait id="lizard_warrior_spear" width={46} height={46} scale={1} />
-                  <i className="hp-star">{"★".repeat(star)}</i>
-                </span>
-              ))}
-              <Arrow />
-              <span className="hp-unit big">
-                <Portrait id="lizard_warrior_spear" width={66} height={62} scale={2} />
-                <i className="hp-star">{"★".repeat(star + 1)}</i>
-              </span>
-              <span className="hp-mult">×{STAR_POWER[star + 1]}</span>
-            </div>
+        <h3>{l("orderTitle")}</h3>
+        <div className="hp-order">
+          {order.map((o, i) => (
+            <span key={i} className={`hp-order-step ${o.team}`}>{l(o.team === "blue" ? "blue" : "red")}{o.n}</span>
           ))}
-          <div className="hp-sub">{l("mergeSub")}</div>
         </div>
+        <div className="hp-sub">{l("orderSub")} {PICK_MS / 1000}{l("seconds")} · {l("ban")} {BAN_MS / 1000}{l("seconds")}</div>
+        <h3 className="hp-gap">{l("lineTitle")}</h3>
+        <div className="hp-sub">{l("lineText")}</div>
       </section>
 
       <section className="hp-box">
-        <h3><Icon name="coin" size={16} /> {l("goldTitle")}</h3>
-        <div className="hp-kv"><span>{l("baseIncome")}</span><span className="hp-sub">{l("baseIncomeSub")}</span></div>
-        <div className="hp-interest">
-          {[10, 20, 30, 40, 50].map((g, i) => (
-            <div key={g}><span className="hp-coin"><Icon name="coin" size={14} />{g}</span><i className="on" /><b>+{i + 1}</b></div>
-          ))}
-        </div>
-        <div className="hp-sub">{l("interestSub")}</div>
-        <h3 className="hp-gap">{l("streakTitle")}</h3>
-        <div className="hp-streaks">
-          {[[2, 1], [4, 2], [5, 3]].map(([n, g]) => (
-            <span key={n}><b>{n}{n === 5 ? "+" : ""}</b> {l("inARow")} <Price n={g} plus /></span>
-          ))}
-        </div>
-        <div className="hp-sub">{l("streakSub")}</div>
-      </section>
-
-      <section className="hp-box">
-        <h3><Icon name="xp" size={16} /> {l("levelTitle")}</h3>
-        <div className="hp-chips">
-          <span><Icon name="xp" size={12} /> +{XP_PER_BUY} <Price n={XP_COST} /></span>
-          <span><Icon name="reroll" size={12} /> <Price n={REROLL_COST} /></span>
-        </div>
-        <div className="hp-sub">{l("levelSub")}</div>
-        <table className="hp-odds">
-          <thead>
-            <tr>
-              <th>Lv</th>
-              <th>{l("xpNeed")}</th>
-              {[1, 2, 3, 4, 5].map((c) => <th key={c} className={`cost-${c}`}><Price n={c} /></th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {levels.map((lv) => (
-              <tr key={lv}>
-                <td>{lv}</td>
-                <td>{xpToNext(lv) || "MAX"}</td>
-                {shopOdds(lv).map((p, c) => <td key={c} className={p ? `cost-${c + 1}` : "zero"}>{p || "·"}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="hp-sub">{l("odds")}</div>
-      </section>
-
-      <section className="hp-box">
-        <h3><Icon name="heart" size={16} /> {l("hpTitle")}</h3>
-        <div className="hp-kv"><span>{l("hpStart")}</span><b className="hp-hp">{START_HP}</b></div>
-        <div className="hp-sub">{l("hpLose")}</div>
-        <div className="hp-dmg">
-          {[["1-6", 1], ["7-11", 2], ["12-16", 5], ["17-20", 8], ["21+", 12]].map(([r, d]) => (
-            <div key={r}><span>{r}R</span><b>-{d}</b></div>
-          ))}
-        </div>
-        <div className="hp-sub">{l("roundDmg")} · {l("hpOut")}</div>
-        <h3 className="hp-gap">{l("itemsTitle")}</h3>
+        <h3>{l("supplyTitle")}</h3>
         <div className="hp-items">
-          <i style={itemIcon("sword")} />
-          <span>+</span>
-          <i style={itemIcon("bow")} />
-          <Arrow />
-          <i className="done" style={itemIcon("bow+sword")} />
+          {["sword+sword", "bow+vest", "rod+tear"].slice(0, ITEM_OFFER).map((id) => <i key={id} className="done" style={itemIcon(id)} />)}
         </div>
-        <div className="hp-sub">{l("itemsSub")} · {l("itemsMax")} {MAX_ITEMS}</div>
+        <div className="hp-sub">{l("supplyText")} · {PLAN_MS / 1000}{l("seconds")} · {l("perChamp")} {MAX_ITEMS}</div>
+      </section>
+
+      <section className="hp-box">
+        <h3>{l("boostTitle")}</h3>
+        <div className="hp-dmg">
+          {([1, 2, 3, 4, 5] as Cost[]).map((c) => (
+            <div key={c}><span className={`cost-${c}`}><Price n={c} /></span><b className="boost">×{CHAMP_BOOST[c]}</b></div>
+          ))}
+        </div>
+        <div className="hp-sub">{l("boostText")}</div>
+      </section>
+
+      <section className="hp-box">
+        <h3>{l("rankPts")}</h3>
+        <div className="hp-places">
+          <span className="up">{l("winWord")} <b>+{rankDelta(1)}</b></span>
+          <span className="down">{l("loseWord")} <b>{rankDelta(2)}</b></span>
+        </div>
+        <div className="hp-sub">{l("surrender")}</div>
       </section>
     </div>
   );
@@ -328,12 +266,9 @@ function UnitDetail({ def, onClose }: { def: UnitDef; onClose(): void }) {
           <span>{def.range > MELEE_REACH ? t("ranged") : t("melee")}</span>
         </div>
         <table className="hp-stats">
-          <thead>
-            <tr><th />{[1, 2, 3].map((s) => <th key={s} className="hp-star">{"★".repeat(s)}</th>)}</tr>
-          </thead>
           <tbody>
-            <tr><td>{t("hp")}</td>{[1, 2, 3].map((s) => <td key={s}>{Math.floor(def.hp * STAR_POWER[s])}</td>)}</tr>
-            <tr><td>{t("attack")}</td>{[1, 2, 3].map((s) => <td key={s}>{Math.floor(def.atk * STAR_POWER[s])}</td>)}</tr>
+            <tr><td>{t("hp")}</td><td>{Math.floor(def.hp * CHAMP_BOOST[def.cost])}</td></tr>
+            <tr><td>{t("attack")}</td><td>{Math.floor(def.atk * CHAMP_BOOST[def.cost])}</td></tr>
           </tbody>
         </table>
         <div className="hp-kv"><span>{t("armor")}</span><b>{def.armor}</b></div>

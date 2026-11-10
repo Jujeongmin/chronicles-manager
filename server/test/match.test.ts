@@ -33,7 +33,7 @@ describe("matchmaking", () => {
     expect(a.roomId).toBe(b.roomId);
   });
 
-  test("four players in a room start the match at once and can shop", async (server) => {
+  test("four players in a room start the 2v2 draft at once and can ban", async (server) => {
     const room = "room-full";
     for (const account of ["p1", "p2", "p3", "p4"]) {
       await server.simulateJoin(room, account);
@@ -42,12 +42,12 @@ describe("matchmaking", () => {
       expect(answer.ok).toBe(true);
     }
     server.connect({ account: "p1", roomId: room });
-    const m = await server.act({ t: "lock" });
-    expect(m.phase).toBe("shop");
+    const m = await server.act({ t: "ban", id: "valkyrie" });
+    expect(m.phase).toBe("ban");
     expect(m.players.length).toBe(4);
     expect(m.players.every((p: any) => !p.bot)).toBe(true);
-    const me = m.players.find((p: any) => p.id === "p1");
-    expect(me.locked).toBe(true);
+    expect(m.players.map((p: any) => p.team)).toEqual([0, 0, 1, 1]);
+    expect(m.bans).toContain("valkyrie");
     // A fifth player is turned away.
     await server.simulateJoin(room, "p5");
     server.connect({ account: "p5", roomId: room });
@@ -64,9 +64,9 @@ describe("matchmaking", () => {
     }
     server.connect({ account: "k1", roomId: room });
     const first = await server.peek();
-    expect(first.phase).toBe("shop");
+    expect(first.phase).toBe("ban");
     expect(first.players.length).toBe(4);
-    const after = await server.act({ t: "lock" });
+    const after = await server.act({ t: "ban", id: "verdandi" });
     expect(after.rev).toBeGreaterThan(first.rev);
     const again = await server.peek();
     expect(again.rev).toBe(after.rev);
@@ -80,13 +80,14 @@ describe("matchmaking", () => {
       await server.arrive();
     }
     server.connect({ account: "q1", roomId: room });
-    expect(await errorOf(server.act({ t: "sell", from: { zone: "bench", i: 7 } }))).toContain("noUnit");
+    expect(await errorOf(server.act({ t: "pick", id: "valkyrie" }))).toContain("notNow");
+    expect(await errorOf(server.act({ t: "ban", id: "no_such_unit" }))).toContain("badAction");
     expect(await errorOf(server.act({ t: "nonsense" }))).toContain("badAction");
     server.connect({ account: "stranger", roomId: room });
-    expect(await errorOf(server.act({ t: "reroll" }))).toContain("notInMatch");
+    expect(await errorOf(server.act({ t: "ban", id: "valkyrie" }))).toContain("notInMatch");
   });
 
-  test("a player who quits is out in last place and a tick moves the match on", async (server) => {
+  test("a coach who surrenders takes a loss and the match goes on", async (server) => {
     const room = "room-quit";
     for (const account of ["r1", "r2", "r3", "r4"]) {
       await server.simulateJoin(room, account);
@@ -96,15 +97,17 @@ describe("matchmaking", () => {
     server.connect({ account: "r4", roomId: room });
     const m = await server.quit();
     const r4 = m.players.find((p: any) => p.id === "r4");
-    expect(r4.place).toBe(4);
-    for (const account of ["r1", "r2", "r3"]) {
+    expect(r4.place).toBe(2);
+    expect(r4.surrendered).toBe(true);
+    for (const [account, id] of [["r1", "valkyrie"], ["r2", "verdandi"], ["r3", "sea_god_ran"]]) {
       server.connect({ account, roomId: room });
-      await server.act({ t: "ready" });
+      await server.act({ t: "ban", id });
     }
     await server.simulateTick(room, 200);
     server.connect({ account: "r1", roomId: room });
-    const after = await server.act({ t: "lock" }).catch(() => null);
-    // Everyone was ready: the shop ended and the round's fights were made.
-    expect(after === null || after.phase === "battle" || after.round >= 1).toBe(true);
+    const after = await server.peek();
+    // Everyone has banned (the surrendered seat by its bot): the picks began.
+    expect(after.phase === "pick" || after.phase === "ban").toBe(true);
+    expect(after.bans.length).toBeGreaterThanOrEqual(3);
   });
 });

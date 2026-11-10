@@ -1,23 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { BOARD_SLOTS, simulate, traits } from "../src/game/rules/battle";
-import { equip } from "../src/game/rules/items";
+import { simulate, traits } from "../src/game/rules/battle";
 import {
-  BENCH_SLOTS, MAX_PLAYERS, RuleError, act, advance, alive, boardCount, forfeit, join, newMatch, player, type MatchState,
+  CHAMP_BOOST, MAX_PLAYERS, PICK_ORDER, RuleError, act, advance, forfeit, join, lineUp, newMatch, picker, player, taken, teamBoard,
+  type MatchState,
 } from "../src/game/rules/match";
-import { POOL_COPIES, UNITS } from "../src/game/rules/units";
+import { UNITS } from "../src/game/rules/units";
 
-const HOUR = 3_600_000;
-
-// Runs a match with the given humans (who never act, so a bot plays for nobody: they just get
-// auto-filled boards) until it ends, jumping the clock to each phase end.
-function playOut(m: MatchState, maxSteps = 400): number {
-  let now = 0;
+// Moves the clock to each phase end (or a bot's thinking time) until the match is over.
+function playOut(m: MatchState, start = 0, maxSteps = 600): number {
+  let now = start;
   let steps = 0;
   while (m.phase !== "over" && steps++ < maxSteps) {
-    now = Math.max(now, m.endsAt);
+    now = Math.max(now + 1500, Math.min(m.endsAt, now + 1500));
     advance(m, now);
   }
-  return steps;
+  return now;
 }
 
 function code(fn: () => void): string {
@@ -29,154 +26,122 @@ function code(fn: () => void): string {
   }
 }
 
-function totalCopies(m: MatchState): Record<string, number> {
-  const out: Record<string, number> = { ...m.pool };
-  for (const p of m.players) {
-    for (const id of p.shop) if (id) out[id]++;
-    for (const id of p.offer) out[id]++;
-    for (const q of [...p.board, ...p.bench]) if (q) out[q.id] += q.star >= 3 ? 9 : q.star === 2 ? 3 : 1;
-  }
-  return out;
+function started(humansIn = 1, seed = 42): MatchState {
+  const m = newMatch("t", seed, 0);
+  for (let i = 0; i < humansIn; i++) join(m, `h${i}`, `Human${i}`);
+  advance(m, 20_000);
+  return m;
 }
 
-describe("match", () => {
-  it("fills a lobby with bots and plays to a single winner", () => {
-    const m = newMatch("t1", 1234, 0);
-    expect(join(m, "alice", "Alice")).toBe(true);
-    playOut(m);
+describe("2v2 coaches' match", () => {
+  it("fills empty seats with bots into two teams of two", () => {
+    const m = started(1);
+    expect(m.phase).toBe("ban");
+    expect(m.players.length).toBe(MAX_PLAYERS);
+    expect(m.players.map((p) => p.team)).toEqual([0, 0, 1, 1]);
+    expect(m.players.filter((p) => p.bot).length).toBe(3);
+  });
+
+  it("a lone human's match runs to the end with a winner and four champions a side", () => {
+    const m = started(1);
+    playOut(m, 20_000);
     expect(m.phase).toBe("over");
-    expect(m.players).toHaveLength(MAX_PLAYERS);
-    expect(m.players.map((p) => p.place).sort()).toEqual([1, 2, 3, 4]);
-    expect(m.round).toBeGreaterThan(8);
+    expect(m.winner === 0 || m.winner === 1).toBe(true);
+    expect(Math.max(...m.score)).toBe(2);
+    for (const p of m.players) {
+      expect(p.champs.length).toBe(2);
+      expect(p.place).toBe(p.team === m.winner ? 1 : 2);
+    }
+    // Every champion is distinct and none was banned.
+    const all = m.players.flatMap((p) => p.champs);
+    expect(new Set(all).size).toBe(8);
+    for (const id of all) expect(m.bans).not.toContain(id);
   });
 
-  it("never creates or loses unit copies", () => {
-    const m = newMatch("t2", 99, 0);
-    join(m, "alice", "Alice");
-    let now = 0;
-    for (let i = 0; i < 40 && m.phase !== "over"; i++) {
-      now = Math.max(now, m.endsAt);
+  it("bans once, picks only on your turn, and never takes a taken champion", () => {
+    const m = started(2);
+    const [a, b] = m.players;
+    const first = UNITS[0].id;
+    act(m, a.id, { t: "ban", id: first });
+    expect(code(() => act(m, a.id, { t: "ban", id: UNITS[1].id }))).toBe("alreadyBanned");
+    expect(code(() => act(m, b.id, { t: "ban", id: first }))).toBe("taken");
+    act(m, b.id, { t: "ban", id: UNITS[1].id });
+    advance(m, 20_000 + 15_001);
+    expect(m.phase).toBe("pick");
+    expect(picker(m)?.id).toBe(m.players[PICK_ORDER[0]].id);
+    // Seat 1 (b) is not first to pick.
+    expect(code(() => act(m, b.id, { t: "pick", id: UNITS[5].id }))).toBe("notYourTurn");
+    expect(code(() => act(m, a.id, { t: "pick", id: first }))).toBe("taken");
+    act(m, a.id, { t: "pick", id: UNITS[5].id });
+    // A second pick before the turn moves on is refused.
+    expect(code(() => act(m, a.id, { t: "pick", id: UNITS[6].id }))).toBe("notYourTurn");
+    advance(m, 20_000 + 15_002);
+    expect(m.pickTurn).toBe(1);
+    expect(taken(m).has(UNITS[5].id)).toBe(true);
+  });
+
+  it("gives a supply item to the chosen champion and caps it", () => {
+    const m = started(1);
+    let now = 20_000;
+    while (m.phase !== "plan") {
+      now += 1500;
       advance(m, now);
-      const copies = totalCopies(m);
-      for (const def of UNITS) expect(copies[def.id], def.id).toBe(POOL_COPIES[def.cost]);
     }
+    const me = m.players[0];
+    expect(me.offer.length).toBe(3);
+    const item = me.offer[1];
+    act(m, me.id, { t: "item", i: 1, champ: 1 });
+    expect(me.gear[1]).toEqual([item]);
+    expect(me.offer.length).toBe(0);
+    expect(code(() => act(m, me.id, { t: "item", i: 0, champ: 0 }))).toBe("badAction");
+    expect(code(() => act(m, me.id, { t: "buy" } as never))).toBe("badAction");
   });
 
-  it("is the same match from the same seed", () => {
-    const a = newMatch("t3", 7, 0);
-    const b = newMatch("t3", 7, 0);
-    join(a, "alice", "Alice");
-    join(b, "alice", "Alice");
-    playOut(a);
-    playOut(b);
-    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  it("a coach who surrenders loses even if the team wins", () => {
+    const m = started(2);
+    forfeit(m, "h1");
+    playOut(m, 20_000);
+    expect(player(m, "h1")?.place).toBe(2);
+    expect(player(m, "h1")?.surrendered).toBe(true);
+    expect(player(m, "h0")?.place).toBe(m.winner === 0 ? 1 : 2);
   });
 
-  it("checks shopping actions", () => {
-    const m = newMatch("t4", 5, 0);
-    join(m, "alice", "Alice");
-    join(m, "bob", "Bob");
-    advance(m, HOUR);
-    expect(m.phase).toBe("shop");
-    const p = player(m, "alice")!;
-    expect(p.offer).toHaveLength(3);
-    act(m, "alice", { t: "pick", i: 2 });
-    expect(p.offer).toHaveLength(0);
-    expect(code(() => act(m, "alice", { t: "pick", i: 0 }))).toBe("badAction");
-    expect(code(() => act(m, "nobody", { t: "reroll" }))).toBe("notInMatch");
-    p.gold = 0;
-    expect(code(() => act(m, "alice", { t: "reroll" }))).toBe("noGold");
-    expect(code(() => act(m, "alice", { t: "buy", slot: 0 }))).toBe("noGold");
-    p.gold = 50;
-    act(m, "alice", { t: "buy", slot: 0, to: { zone: "bench", i: 3 } });
-    expect(p.bench[3]).toBeTruthy();
-    // Level 1 holds one unit, already placed at the start.
-    expect(boardCount(p.board)).toBe(1);
-    expect(code(() => act(m, "alice", { t: "move", from: { zone: "bench", i: 3 }, to: { zone: "board", i: 5 } }))).toBe("boardFull");
-    act(m, "alice", { t: "xp" });
-    expect(p.level).toBe(3);
-    act(m, "alice", { t: "move", from: { zone: "bench", i: 3 }, to: { zone: "board", i: 5 } });
-    expect(boardCount(p.board)).toBe(2);
-    const gold = p.gold;
-    act(m, "alice", { t: "sell", from: { zone: "board", i: 5 } });
-    expect(p.gold).toBeGreaterThan(gold);
-    expect(code(() => act(m, "alice", { t: "move", from: { zone: "bench", i: BENCH_SLOTS }, to: { zone: "board", i: 0 } }))).toBe("badPlace");
+  it("the same seed gives the same match", () => {
+    const a = started(1, 7);
+    const b = started(1, 7);
+    playOut(a, 20_000);
+    playOut(b, 20_000);
+    expect(a.score).toEqual(b.score);
+    expect(a.players.map((p) => p.champs)).toEqual(b.players.map((p) => p.champs));
   });
 
-  it("merges three of a kind with their items", () => {
-    const m = newMatch("t5", 11, 0);
-    join(m, "alice", "Alice");
-    advance(m, HOUR);
-    const p = player(m, "alice")!;
-    p.bench[0] = { id: "boar_club", star: 1, items: ["sword"] };
-    p.bench[1] = { id: "boar_club", star: 1, items: [] };
-    p.shop[0] = "boar_club";
-    p.gold = 10;
-    act(m, "alice", { t: "buy", slot: 0 });
-    const merged = [...p.board, ...p.bench].filter((q) => q?.id === "boar_club");
-    expect(merged).toEqual([{ id: "boar_club", star: 2, items: ["sword"] }]);
-  });
-
-  it("combines two components into a finished item", () => {
-    expect(equip(["sword"], "vest")).toEqual(["sword+vest"]);
-    expect(equip(["bow+sword", "rod+rod", "vest+vest"], "belt+belt")).toBeNull();
-    expect(equip(["bow+sword"], "tear")).toEqual(["bow+sword", "tear"]);
-  });
-
-  it("lets everyone shop until the timer, and ends the shop early when every human is ready", () => {
-    const m = newMatch("t6", 3, 0);
-    join(m, "alice", "Alice");
-    join(m, "bob", "Bob");
-    advance(m, HOUR);
-    const t = HOUR + 1000;
-    expect(advance(m, t)).toBe(false);
-    act(m, "alice", { t: "ready" });
-    expect(advance(m, t)).toBe(false);
-    act(m, "bob", { t: "ready" });
-    expect(advance(m, t)).toBe(true);
-    expect(m.phase).toBe("battle");
-  });
-
-  it("gives items on monster rounds and hands a leaver's seat to a bot", () => {
-    const m = newMatch("t7", 21, 0);
-    join(m, "alice", "Alice");
-    join(m, "bob", "Bob");
-    advance(m, HOUR);
-    advance(m, m.endsAt); // to battle (round 1 is a monster round)
-    expect(m.fights.every((f) => f.b === "pve")).toBe(true);
-    advance(m, m.endsAt); // settle, shop 2
-    expect(player(m, "alice")!.items.length).toBeGreaterThan(0);
-    forfeit(m, "bob");
-    expect(player(m, "bob")!.place).toBe(MAX_PLAYERS);
-    expect(alive(m)).toHaveLength(3);
-  });
-
-  it("counts traits once per distinct unit", () => {
-    const team = new Array(BOARD_SLOTS).fill(null);
-    team[0] = { id: "boar_club", star: 1 };
-    team[1] = { id: "boar_club", star: 1 };
-    team[2] = { id: "boar_hammer", star: 1 };
-    const boar = traits(team).find((t) => t.trait === "boar")!;
-    expect(boar.count).toBe(2);
-    expect(boar.level).toBe(1);
-  });
-
-  it("keeps fights from stalling and higher-cost teams ahead", () => {
-    let expensiveWins = 0;
-    const games = 60;
-    for (let s = 0; s < games; s++) {
-      const cheap = new Array(BOARD_SLOTS).fill(null);
-      const dear = new Array(BOARD_SLOTS).fill(null);
-      const ones = UNITS.filter((d) => d.cost === 1);
-      const fours = UNITS.filter((d) => d.cost === 4);
-      for (let i = 0; i < 5; i++) {
-        cheap[i] = { id: ones[(s + i) % ones.length].id, star: 2 };
-        dear[i] = { id: fours[(s + i) % fours.length].id, star: 1 };
-      }
-      const r = simulate(cheap, dear, s);
-      expect(r.ticks).toBeLessThanOrEqual(1400);
-      if (r.winner === 1) expensiveWins++;
+  it("a match takes about five minutes or less", () => {
+    const lengths: number[] = [];
+    for (let s = 1; s <= 20; s++) {
+      const m = started(1, s);
+      lengths.push(playOut(m, 20_000) - 20_000);
     }
-    expect(expensiveWins / games).toBeGreaterThan(0.5);
+    const avg = lengths.reduce((n, x) => n + x, 0) / lengths.length;
+    expect(avg).toBeLessThan(330_000);
+  });
+
+  it("lines up melee in front and ranged behind, raised by cost", () => {
+    const melee = UNITS.find((u) => u.range <= 80 && u.cost === 1)!;
+    const ranged = UNITS.find((u) => u.range > 80 && u.cost === 5)!;
+    const board = lineUp([{ id: ranged.id, items: [] }, { id: melee.id, items: [] }]);
+    const front = board.findIndex((p) => p?.id === melee.id);
+    const back = board.findIndex((p) => p?.id === ranged.id);
+    expect(front % 4).toBeLessThan(back % 4);
+    expect(board[front]?.boost).toBe(CHAMP_BOOST[1]);
+  });
+
+  it("team boards fight and synergies count across both coaches", () => {
+    const m = started(1);
+    playOut(m, 20_000);
+    const left = teamBoard(m, 0);
+    expect(left.filter(Boolean).length).toBe(4);
+    expect(Array.isArray(traits(left))).toBe(true);
+    const r = simulate(left, teamBoard(m, 1), 99);
+    expect(r.winner === 0 || r.winner === 1).toBe(true);
   });
 });

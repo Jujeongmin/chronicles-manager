@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText, getLang, setLang, t, tierOf, type Lang } from "../game/i18n";
-import { LOBBY_MS, alive, rankDelta, type MatchState } from "../game/rules/match";
+import { LOBBY_MS, rankDelta, type MatchState } from "../game/rules/match";
 import type { LadderRow, MatchResult, Profile } from "../game/rules/service";
 import type { AccountsApi } from "../net/client";
 import { errorCode } from "../net/client";
@@ -161,21 +161,29 @@ export function LobbyScreen({ match, me, now, onCancel }: { match: MatchState; m
 
 export function EndScreen({ match, me, result, onBack, onLadder }: { match: MatchState; me: string; result: MatchResult | null; onBack(): void; onLadder(): void }) {
   const mine = match.players.find((p) => p.id === me);
-  const place = mine?.place || alive(match).length || 1;
-  const order = [...match.players].sort((a, b) => a.place - b.place);
+  const place = mine?.place || 2;
+  const myTeam = mine?.team ?? 0;
   const delta = result?.delta ?? rankDelta(place);
+  const won = place === 1;
+  const column = (team: 0 | 1) => (
+    <div className={`end-team ${team === myTeam ? "us" : "them"}${match.winner === team ? " won" : ""}`}>
+      <div className="end-team-title">{team === myTeam ? t("ourTeam") : t("theirTeam")} <b>{match.score[team]}</b></div>
+      {match.players.filter((p) => p.team === team).map((p) => (
+        <div key={p.id} className={`end-coach${p.id === me ? " mine" : ""}`}>
+          <span className="end-name">{p.name}{p.surrendered && <em className="end-out">{t("surrenderedWord")}</em>}</span>
+          <span className="end-champs">{p.champs.map((id) => <Portrait key={id} id={id} width={44} height={40} scale={1} />)}</span>
+        </div>
+      ))}
+    </div>
+  );
   return (
     <div className="modal">
-      <div className="panel">
-        <h2>{place === 1 ? t("champion") : `${t("place")} #${place}`}</h2>
-        <div className="final">
-          {order.map((p) => (
-            <div key={p.id} className={`final-row${p.id === me ? " mine" : ""}`}>
-              <b>#{p.place}</b>
-              <span>{p.name}</span>
-              <em>Lv{p.level}</em>
-            </div>
-          ))}
+      <div className="panel end-panel">
+        <h2 className={won ? "end-win" : "end-lose"}>{mine?.surrendered ? t("surrenderedWord") : won ? t("matchWon") : t("matchLost")}</h2>
+        <div className="end-score">{match.score[myTeam]} : {match.score[myTeam === 0 ? 1 : 0]}</div>
+        <div className="end-teams">
+          {column(myTeam)}
+          {column(myTeam === 0 ? 1 : 0)}
         </div>
         {!match.id.startsWith("local-") && (
           <div className={`delta ${delta >= 0 ? "up" : "down"}`}>{t("rankChange")} {delta >= 0 ? "+" : ""}{delta}{result ? ` (${result.rating})` : ""}</div>

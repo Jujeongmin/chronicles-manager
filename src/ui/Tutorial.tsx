@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { getLang, t } from "../game/i18n";
 
-// A guided first shop: dims the screen except one part at a time and says what it is for.
+// A guided first draft: dims the screen except one part at a time and says what it is for.
 // Targets are elements marked data-tut="…". The practice match is paused meanwhile.
 
 interface Step {
@@ -11,15 +11,11 @@ interface Step {
 }
 
 const STEPS: Step[] = [
-  { target: null, ko: "오토배틀 크로니클에 오신 걸 환영합니다! 4명이 각자 몬스터 팀을 꾸려 자동 전투로 겨루고, 마지막까지 살아남는 1명이 승리합니다.", en: "Welcome to Auto Battle Chronicles! Four players build monster teams that fight on their own. The last one standing wins." },
-  { target: "shop", ko: "상점입니다. 카드를 보드나 대기석으로 끌어다 놓거나 눌러서 고용하세요. 오른쪽 위 숫자가 비용입니다. 카드 아래는 종족과 직업입니다.", en: "This is the shop. Drag a card onto the board or bench, or tap it, to hire. The corner number is its cost; below are its origin and class." },
-  { target: "board", ko: "보드에 놓인 유닛만 싸웁니다. 오른쪽 열이 적과 가까운 전열입니다. 근접 유닛은 앞에, 원거리 유닛은 뒤에 두세요. 유닛은 끌어서 옮깁니다.", en: "Only units on the board fight. The right column faces the enemy: melee in front, ranged behind. Drag units to move them." },
-  { target: "bench", ko: "대기석입니다. 같은 유닛을 3개 모으면 자동으로 합쳐져 별이 오르고 훨씬 강해집니다. 필요 없는 유닛은 상점으로 끌어 팔 수 있습니다.", en: "The bench. Three copies of a unit merge into a stronger ★2. Drag units you do not need onto the shop to sell them." },
-  { target: "traits", ko: "같은 종족이나 직업을 모으면 시너지가 켜집니다. 2/4/6명에서 단계가 오릅니다. 마우스를 올리면 효과가 보입니다.", en: "Field units sharing an origin or class to switch on traits, stronger at 2/4/6. Hover a trait to read it." },
-  { target: "level", ko: "레벨만큼 유닛을 출전시킵니다. 골드로 경험치를 사면 레벨이 오르고 비싼 카드도 잘 나옵니다. 골드 10마다 이자 1골드가 붙으니 모아두는 것도 전략입니다.", en: "You field as many units as your level. Buy XP with gold to level up and see pricier cards. Every 10 gold saved earns 1 interest." },
-  { target: "items", ko: "몬스터 습격 라운드에서 아이템 재료를 얻습니다. 유닛에게 끌어다 주세요. 재료 2개를 한 유닛에 주면 완성 아이템이 됩니다.", en: "Monster rounds drop item parts. Drag them onto a unit; two parts on one unit combine into a finished item." },
-  { target: "players", ko: "함께하는 플레이어들입니다. 누르면 그 사람의 보드를 정찰할 수 있습니다. 전투에서 지면 체력을 잃고, 0이 되면 탈락합니다.", en: "The other players. Tap one to scout their board. Losing a fight costs HP; at 0 you are out." },
-  { target: "timer", ko: "시간이 끝나거나 모두 '준비 완료'를 누르면 전투가 시작됩니다. 전투 직전에 상대 팀이 잠시 보입니다. 행운을 빕니다!", en: "When time runs out or everyone is ready, the fight begins; you see the enemy team just before it starts. Good luck!" },
+  { target: null, ko: "크로니클 매니저에 오신 걸 환영합니다! 당신은 감독입니다. 감독 2명이 한 팀이 되어 각자 챔피언 2명을 고르고, 4대4 자동 전투로 3판 2선승을 겨룹니다.", en: "Welcome to Chronicle Manager! You are a coach. Two coaches make a team, each picks two champions, and the teams' four champions fight on their own, best of three." },
+  { target: "score", ko: "세트 점수입니다. 먼저 2세트를 이긴 팀이 승리합니다. 이기면 랭크 점수가 오르고, 지면 내려갑니다.", en: "The set score. The first team to win two sets wins the match and gains rank points." },
+  { target: "draft-call", ko: "지금은 밴 단계입니다. 감독마다 상대가 쓰지 못하게 챔피언 1명을 금지합니다. 그다음 블루1 → 레드1 → 레드2 → 블루2 순서로 두 바퀴 돌며 고릅니다.", en: "This is the ban phase: each coach bans one champion. Then picks go Blue 1, Red 1, Red 2, Blue 2, twice round." },
+  { target: "champs", ko: "챔피언을 누르고 아래 버튼으로 확정하세요. 아이콘은 종족과 직업입니다. 팀원과 같은 종족·직업을 모으면 시너지가 켜집니다. 싼 유닛도 챔피언이 되면 강하게 보정됩니다.", en: "Tap a champion and confirm below. The icons are origin and class; share them with your teammate to switch on synergies. Cheaper units are raised to champion strength." },
+  { target: "timer", ko: "시간이 끝나면 자동으로 골라집니다. 세트마다 준비 시간에 보급 아이템 하나를 챔피언에게 장착하면 전투가 시작됩니다. 행운을 빕니다, 감독님!", en: "When time runs out, a pick is made for you. Before each set, give one supply item to a champion, then the fight begins. Good luck, coach!" },
 ];
 
 interface Rect {

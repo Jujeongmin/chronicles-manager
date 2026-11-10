@@ -11,6 +11,7 @@ import "@kfonts/neodgm/index.css";
 import "./index.css";
 import "./game-screen.css";
 import "./polish.css";
+import "./duel.css";
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

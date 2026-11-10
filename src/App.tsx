@@ -160,20 +160,17 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [client]);
 
-  // The first practice shop teaches the screen; its clock waits meanwhile.
+  // The first practice draft teaches the screen; its clock waits meanwhile.
   useEffect(() => {
-    if (!client || !match || match.phase !== "shop" || match.round !== 1) return;
+    if (!client || !match || match.phase !== "ban") return;
     if (!(client instanceof LocalMatch)) return;
-    // After the opening draft, which explains itself.
-    if ((player(match, client.me)?.offer.length ?? 0) > 0) return;
     if (forceTutorial || !tutorialSeen()) setTutorial(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, match?.phase, match?.round, client && match ? player(match, client.me)?.offer.length : 0]);
+  }, [client, match?.phase]);
 
-  const drafting = Boolean(client && match && match.phase === "shop" && (player(match, client.me)?.offer.length ?? 0) > 0);
   useEffect(() => {
-    if (client instanceof LocalMatch) client.setPaused(tutorial || drafting);
-  }, [client, tutorial, drafting]);
+    if (client instanceof LocalMatch) client.setPaused(tutorial);
+  }, [client, tutorial]);
 
   // Rank points come back from the server once it has settled the match.
   const overId = match?.phase === "over" ? match.id : "";

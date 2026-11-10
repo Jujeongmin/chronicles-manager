@@ -1,7 +1,10 @@
-# Auto Battle Chronicles (오토배틀 크로니클)
+# Chronicle Manager (크로니클 매니저)
 
-Verse8 web game for the Nine Chronicles game jam: a live 4-player pixel auto-battler (bots fill empty
-seats) with a season ladder (Vite + React + TypeScript + Canvas 2D, server in `server/src/server.ts`).
+Verse8 web game for the Nine Chronicles game jam: a live 2v2 coaches' match in pixel art. Four coaches
+(bots fill empty seats) in two teams ban and pick two champions each, give them supply items, and the
+teams' four champions auto-battle, best of three sets. Season ladder. (Vite + React + TypeScript +
+Canvas 2D, server in `server/src/server.ts`.) Champions are the 49 units of `units.ts`, raised by
+`CHAMP_BOOST` per cost and `CHAMP_FURY` (balanced by simulation, see git history).
 
 - A match is `MatchState` in `src/game/rules/match.ts`, stored as JSON in room state (`match`). The
   server's `$roomTick` calls `advance()`; player calls `act()`. Offline practice runs the same functions

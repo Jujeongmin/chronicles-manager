@@ -9,6 +9,10 @@ export interface Piece {
   id: string;
   star: number;
   items?: string[];
+  // Extra health and attack multiplier (champions of cheaper units are raised to stand with dearer ones).
+  boost?: number;
+  // Extra attack multiplier on top (champion fights run faster than shop fights).
+  fury?: number;
 }
 
 export type Team = (Piece | null)[];
@@ -196,9 +200,11 @@ export class Battle {
         if (s.special) specials.add(s.special);
       }
       const mine = (trait: Trait, values: number[]) => (def.origin === trait || def.cls === trait ? step(levels, trait, values) : 0);
-      const power = STAR_POWER[star];
+      const boost = typeof piece.boost === "number" && piece.boost > 0 && piece.boost <= 5 ? piece.boost : 1;
+      const power = STAR_POWER[star] * boost;
       const hp = Math.floor((def.hp * power + bonus.hp) * (1 + mine("boar", [15, 30, 50]) / 100));
-      const atk = Math.floor(def.atk * power * (1 + (bonus.atkPct + mine("ogre", [15, 30, 50])) / 100));
+      const fury = typeof piece.fury === "number" && piece.fury > 0 && piece.fury <= 4 ? piece.fury : 1;
+      const atk = Math.floor(def.atk * power * fury * (1 + (bonus.atkPct + mine("ogre", [15, 30, 50])) / 100));
       const speed = 1 + (bonus.speedPct + mine("lizard", [15, 35, 60]) + mine("ranger", [25, 60])) / 100;
       const { x, y } = slotPosition(side, slot);
       const shieldPct = mine("scarecrow", [15, 30, 50]) + (specials.has("ward") ? 25 : 0);

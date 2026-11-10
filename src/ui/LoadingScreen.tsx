@@ -78,8 +78,8 @@ export function LoadingScreen({ progress, ready, leaving, onStart }: { progress:
       <div className="letterbox top" />
       <div className="letterbox bottom" />
       <div className="loading-title">
-        <div className="logo">오토배틀 크로니클</div>
-        <div className="logo-sub">AUTO BATTLE CHRONICLES</div>
+        <div className="logo">크로니클 매니저</div>
+        <div className="logo-sub">CHRONICLE MANAGER</div>
       </div>
       <div className="loading-foot">
         <div className="tip" key={tip}>{TIPS[tip][ko]}</div>
