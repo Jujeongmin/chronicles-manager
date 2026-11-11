@@ -6,7 +6,8 @@
     <meta name="theme-color" content="#0b0806" />
     <title>Chronicles Manager</title>
     <style>
-      /* The layout the game needs even before (or without) src/index.css: a fixed 16:9 stage. */
+      /* The layout the game needs even before (or without) src/index.css: the root fills the frame;
+         the stage inside it (App.tsx) is 540 high and as wide as the screen allows, 16:9 to 20:9. */
       html,
       body {
         margin: 0;
@@ -23,8 +24,8 @@
       }
       #root {
         position: relative;
-        width: min(100vw, calc(100vh * 16 / 9));
-        height: min(100vh, calc(100vw * 9 / 16));
+        width: 100vw;
+        height: 100vh;
         overflow: hidden;
       }
       /* Mobile browsers count their own toolbars in 100vh; the dynamic unit is what is really visible. */
@@ -34,8 +35,7 @@
           height: 100dvh;
         }
         #root {
-          width: min(100vw, calc(100dvh * 16 / 9));
-          height: min(100dvh, calc(100vw * 9 / 16));
+          height: 100dvh;
         }
       }
       /* The game is played sideways. A phone held upright gets asked to turn instead of a sliver. */

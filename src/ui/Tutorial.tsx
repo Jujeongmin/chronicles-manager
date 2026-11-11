@@ -44,6 +44,12 @@ const STEPS: Step[] = [
   { phase: ["battle"], target: null, ko: "전투는 자동이에요. 2세트를 먼저 이기면 승리! 연습이 끝나면 타이틀에서 '원정'에 도전해 보세요.", en: "Battles play themselves. Win two sets to win! After practice, take on the Expedition from the title." },
 ];
 
+// The stage's width in its own pixels: 960 at 16:9, more on a wider screen (App.tsx).
+function stageWidth(): number {
+  const el = document.querySelector(".stage");
+  return el instanceof HTMLElement && el.offsetWidth > 0 ? el.offsetWidth : 960;
+}
+
 interface Rect {
   x: number;
   y: number;
@@ -92,7 +98,7 @@ export function Tutorial({ match, me, onPause, onDone }: { match: MatchState; me
         return;
       }
       const r = el.getBoundingClientRect();
-      const k = stage.width / 960;
+      const k = stage.width / stageWidth();
       setRect({ x: (r.left - stage.left) / k - 6, y: (r.top - stage.top) / k - 6, w: r.width / k + 12, h: r.height / k + 12 });
     };
     measure();
@@ -106,19 +112,20 @@ export function Tutorial({ match, me, onPause, onDone }: { match: MatchState; me
 
   // Text box below the hole when there is room, else above, else beside; centred with no hole.
   const box = { w: step.dock ? 560 : 440, h: 172 };
-  let bx = 260;
+  const SW = stageWidth();
+  let bx = Math.round((SW - box.w) / 2);
   let by = 184;
   if (rect && step.dock) {
     bx = Math.max(12, rect.x + rect.w / 2 - box.w / 2);
     by = rect.y + 4;
   } else if (rect) {
-    bx = Math.max(12, Math.min(960 - box.w - 12, rect.x + rect.w / 2 - box.w / 2));
+    bx = Math.max(12, Math.min(SW - box.w - 12, rect.x + rect.w / 2 - box.w / 2));
     if (rect.y + rect.h + 10 + box.h < 540) by = rect.y + rect.h + 10;
     else if (rect.y - box.h - 10 > 0) by = rect.y - box.h - 10;
-    else if (rect.x + rect.w + 10 + box.w < 960 || rect.x - box.w - 10 > 0) {
+    else if (rect.x + rect.w + 10 + box.w < SW || rect.x - box.w - 10 > 0) {
       // Beside a tall target, where there is room.
       by = Math.max(12, Math.min(540 - box.h - 12, rect.y + 20));
-      bx = rect.x + rect.w + 10 + box.w < 960 ? rect.x + rect.w + 10 : rect.x - box.w - 10;
+      bx = rect.x + rect.w + 10 + box.w < SW ? rect.x + rect.w + 10 : rect.x - box.w - 10;
     } else {
       // No room around it: over the bottom of the target, away from what sits at its top.
       by = Math.max(12, Math.min(540 - box.h - 12, rect.y + rect.h - box.h - 8));
@@ -131,10 +138,10 @@ export function Tutorial({ match, me, onPause, onDone }: { match: MatchState; me
     <div className={`tut${action ? " acting" : ""}`}>
       {rect ? (
         <>
-          <div className="tut-shade" style={{ left: 0, top: 0, width: 960, height: Math.max(0, rect.y) }} />
-          <div className="tut-shade" style={{ left: 0, top: rect.y + rect.h, width: 960, height: Math.max(0, 540 - rect.y - rect.h) }} />
+          <div className="tut-shade" style={{ left: 0, top: 0, width: SW, height: Math.max(0, rect.y) }} />
+          <div className="tut-shade" style={{ left: 0, top: rect.y + rect.h, width: SW, height: Math.max(0, 540 - rect.y - rect.h) }} />
           <div className="tut-shade" style={{ left: 0, top: rect.y, width: Math.max(0, rect.x), height: rect.h }} />
-          <div className="tut-shade" style={{ left: rect.x + rect.w, top: rect.y, width: Math.max(0, 960 - rect.x - rect.w), height: rect.h }} />
+          <div className="tut-shade" style={{ left: rect.x + rect.w, top: rect.y, width: Math.max(0, SW - rect.x - rect.w), height: rect.h }} />
           <div className="tut-hole" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} />
         </>
       ) : (

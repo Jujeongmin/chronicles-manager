@@ -154,6 +154,12 @@ export class FieldView {
   private readonly ctx: CanvasRenderingContext2D;
   // The finer canvas for names (see TEXT_SCALE), in field pixels through its transform.
   private readonly text: CanvasRenderingContext2D | null;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly over: HTMLCanvasElement;
+  // The field's width in its pixels (VIEW_W at 16:9, more on a wider screen), and how far the
+  // 16:9 battle area is moved in from the left so it stays in the middle.
+  private w = VIEW_W;
+  private ox = 0;
   private raf = 0;
   private lastFrame = 0;
   private background: BackgroundName = "title";
@@ -205,6 +211,7 @@ export class FieldView {
   speed = 1;
 
   constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
     canvas.width = VIEW_W;
     canvas.height = VIEW_H;
     this.ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
@@ -216,7 +223,20 @@ export class FieldView {
     over.width = VIEW_W * TEXT_SCALE;
     over.height = VIEW_H * TEXT_SCALE;
     if (over !== next) canvas.after(over);
+    this.over = over;
     this.text = over.getContext("2d");
+  }
+
+  // A wider (or narrower) field: the background fills it, the battle stays centred.
+  setWidth(width: number): void {
+    const w = Math.max(VIEW_W, Math.round(width));
+    if (w === this.w) return;
+    this.w = w;
+    this.ox = Math.round((w - VIEW_W) / 2);
+    this.canvas.width = w;
+    this.over.width = w * TEXT_SCALE;
+    this.ctx.imageSmoothingEnabled = false;
+    this.motesFor = null;
   }
 
   start(): void {
@@ -227,7 +247,7 @@ export class FieldView {
   destroy(): void {
     cancelAnimationFrame(this.raf);
     this.text?.setTransform(1, 0, 0, 1, 0, 0);
-    this.text?.clearRect(0, 0, VIEW_W * TEXT_SCALE, VIEW_H * TEXT_SCALE);
+    this.text?.clearRect(0, 0, this.w * TEXT_SCALE, VIEW_H * TEXT_SCALE);
     this.battle = null;
     this.visuals = [];
     this.drawOrder = [];
@@ -318,7 +338,7 @@ export class FieldView {
     if (this.motesFor !== this.background) {
       this.motesFor = this.background;
       this.motes = Array.from({ length: mote.count }, (_, i) => ({
-        x: (i * 97) % VIEW_W, y: (i * 61) % VIEW_H, phase: i * 1.7, color: mote.colors[i % mote.colors.length],
+        x: (i * 97) % this.w, y: (i * 61) % VIEW_H, phase: i * 1.7, color: mote.colors[i % mote.colors.length],
       }));
     }
     const { ctx } = this;
@@ -625,27 +645,36 @@ export class FieldView {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (text) {
       text.setTransform(1, 0, 0, 1, 0, 0);
-      text.clearRect(0, 0, VIEW_W * TEXT_SCALE, VIEW_H * TEXT_SCALE);
-      text.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, 0, 0);
+      text.clearRect(0, 0, this.w * TEXT_SCALE, VIEW_H * TEXT_SCALE);
     }
+    let dx = 0;
+    let dy = 0;
     if (now < this.shakeUntil) {
-      const dx = Math.round(Math.sin(now * 0.09) * this.shakePower);
-      const dy = Math.round(Math.cos(now * 0.11) * this.shakePower * 0.6);
-      ctx.setTransform(1, 0, 0, 1, dx, dy);
-      text?.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, dx * TEXT_SCALE, dy * TEXT_SCALE);
+      dx = Math.round(Math.sin(now * 0.09) * this.shakePower);
+      dy = Math.round(Math.cos(now * 0.11) * this.shakePower * 0.6);
     } else this.shakePower = 2;
+    ctx.setTransform(1, 0, 0, 1, dx, dy);
+    // The background covers the whole width (cropped top and bottom on a wide field).
     const bg = image(backgroundUrl(this.background));
-    if (bg) ctx.drawImage(bg, 0, 0, VIEW_W, VIEW_H);
-    else {
+    if (bg) {
+      const k = Math.max(this.w / bg.width, VIEW_H / bg.height);
+      const bw = bg.width * k;
+      const bh = bg.height * k;
+      ctx.drawImage(bg, Math.round((this.w - bw) / 2), Math.round((VIEW_H - bh) / 2), Math.round(bw), Math.round(bh));
+    } else {
       ctx.fillStyle = "#14100c";
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.fillRect(0, 0, this.w, VIEW_H);
     }
     if (this.dim > 0) {
       ctx.fillStyle = `rgba(10,7,5,${this.dim})`;
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.fillRect(0, 0, this.w, VIEW_H);
     }
+    // Boards and battles in the middle 16:9.
+    ctx.setTransform(1, 0, 0, 1, dx + this.ox, dy);
+    text?.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, (dx + this.ox) * TEXT_SCALE, dy * TEXT_SCALE);
     if (this.scene) this.drawScene(this.scene, now);
     if (this.battle) this.drawBattle(this.battle, now);
+    ctx.setTransform(1, 0, 0, 1, dx, dy);
     this.drawMotes(now, dt);
   }
 
@@ -731,7 +760,8 @@ export class FieldView {
       const inK = Math.min(1, age / 150);
       const outK = Math.min(1, Math.max(0, (CUTIN_MS - age) / 150));
       const k = Math.round(Math.min(inK, outK) * 6) / 6;
-      const x = mine ? Math.round(-bandW + k * (bandW + 8)) : Math.round(VIEW_W - k * (bandW + 8));
+      // From the field's real edges (the battle area is moved in by ox on a wide field).
+      const x = mine ? Math.round(-this.ox - bandW + k * (bandW + 8)) : Math.round(VIEW_W + this.ox - k * (bandW + 8));
       // The band: dark plate, team-coloured edge and stripes.
       ctx.fillStyle = "rgba(10, 6, 4, 0.88)";
       ctx.fillRect(x, top, bandW, bandH);
@@ -948,7 +978,7 @@ export class FieldView {
     this.drawCutins(now);
     if (battle.tick >= OVERTIME_TICK && !battle.over) {
       ctx.fillStyle = `rgba(180,30,20,${0.1 + 0.05 * Math.sin(now * 0.008)})`;
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.fillRect(-this.ox, 0, this.w, VIEW_H);
     }
   }
 
@@ -998,8 +1028,10 @@ export class FieldView {
     // Measured every time: a width taken before the web font arrived would stay wrong.
     const width = Math.ceil(ctx.measureText(name).width) + 6;
     const left = x - Math.floor(width / 2);
-    const top = bottom - 12;
+    let top = bottom - 12;
     if (!own && this.tagCovers(left, top, width, 12)) return;
+    // Two of the viewer's champions side by side: the later name steps up above the earlier.
+    for (let i = 0; own && i < 3 && this.tagCovers(left - 1, top - 6, width + 2, 20); i++) top -= 15;
     this.tagBoxes.push(left, top, width, 12);
     ctx.textAlign = "center";
     ctx.textBaseline = "top";

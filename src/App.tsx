@@ -17,7 +17,11 @@ import { EndScreen, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels"
 import { ExpeditionIntro, TitleScreen } from "./ui/TitleScreen";
 import { Tutorial } from "./ui/Tutorial";
 
-const STAGE_W = 960;
+// The stage is 540 high; its width follows the screen, from 16:9 (960) up to 20:9 (1200), so a
+// phone's wide screen is filled instead of left with black bars at the sides.
+const STAGE_H = 540;
+const STAGE_MIN_W = 960;
+const STAGE_MAX_W = 1200;
 const MIN_LOADING_MS = 1200;
 const VERSE_AVAILABLE = Boolean(import.meta.env.VITE_AGENT8_VERSE);
 const FORCE_OFFLINE = new URLSearchParams(window.location.search).has("offline");
@@ -63,7 +67,8 @@ export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<FieldView | null>(null);
-  const [scale, setScale] = useState(1);
+  const [fit, setFit] = useState({ scale: 1, width: STAGE_MIN_W, left: 0, top: 0 });
+  const scale = fit.scale;
   const [loaded, setLoaded] = useState(0);
   const [ready, setReady] = useState(false);
   const [started, setStarted] = useState(false);
@@ -96,7 +101,11 @@ export function App() {
     // game's frame without always firing a resize event, so the box itself is watched.
     const measure = () => {
       const el = rootRef.current?.parentElement;
-      if (el) setScale(Math.min(el.clientWidth / STAGE_W, el.clientHeight / 540));
+      if (!el || el.clientWidth === 0 || el.clientHeight === 0) return;
+      const wide = Math.round((STAGE_H * el.clientWidth) / el.clientHeight / 2) * 2;
+      const width = Math.max(STAGE_MIN_W, Math.min(STAGE_MAX_W, wide));
+      const k = Math.min(el.clientWidth / width, el.clientHeight / STAGE_H);
+      setFit({ scale: k, width, left: Math.round((el.clientWidth - width * k) / 2), top: Math.round((el.clientHeight - STAGE_H * k) / 2) });
     };
     measure();
     window.addEventListener("resize", measure);
@@ -128,6 +137,11 @@ export function App() {
     };
   }, []);
 
+  // The battle field is half the stage's size in pixels: as wide as the stage, always.
+  useEffect(() => {
+    viewRef.current?.setWidth(fit.width / 2);
+  }, [fit.width]);
+
   useEffect(() => {
     if (!canvasRef.current) return;
     const view = new FieldView(canvasRef.current);
@@ -135,6 +149,7 @@ export function App() {
     view.start();
     if (import.meta.env.DEV) (window as unknown as { __view: FieldView }).__view = view;
     view.showBackdrop("title", 0.05);
+    view.setWidth(fit.width / 2);
     return () => {
       view.destroy();
       viewRef.current = null;
@@ -375,7 +390,7 @@ export function App() {
   }, [screen]);
 
   return (
-    <div className={`stage${scale < 0.8 ? " compact" : ""}`} ref={rootRef} style={{ transform: `scale(${scale})` }}>
+    <div className={`stage${scale < 0.8 ? " compact" : ""}`} ref={rootRef} style={{ width: fit.width, left: fit.left, top: fit.top, transform: `scale(${scale})` }}>
       <canvas ref={canvasRef} className="field" width={VIEW_W} height={VIEW_H} />
       {/* Names over the field, drawn finer by FieldView (it takes the canvas right after its own). */}
       <canvas className="field field-text" />
