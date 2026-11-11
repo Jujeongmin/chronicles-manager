@@ -65,8 +65,12 @@ export const STARTER_CHAMPIONS: string[] = [
 // Expedition: one set per stage; the enemy coaches' champions grow stronger with each stage, and from
 // the fourth stage on they also carry items.
 export const EXPEDITION_LIVES = 3;
-const EXPEDITION_POWER_STEP = 0.08;
-const EXPEDITION_ITEMS_FROM = 4;
+// The enemy's strength in an expedition: well below an even match at stage 1, a little more each
+// stage (an even match around stage 8).
+const EXPEDITION_POWER_START = 0.6;
+const EXPEDITION_POWER_STEP = 0.04;
+const EXPEDITION_ITEMS_FROM = 6;
+const EXPEDITION_ITEMS_EVERY = 6;
 // The enemy's strength in the tutorial match (see `easy`).
 const TUTORIAL_POWER = 0.45;
 // Bots own the starters and a few more, so the draft board stays short: in a ranked or practice match
@@ -219,11 +223,12 @@ export function setsToWin(m: MatchState): number {
   return m.mode === "expedition" ? 1 : SETS_TO_WIN;
 }
 
-// How much stronger a team's champions are than usual: the enemy in a later expedition stage.
+// How much stronger (or weaker) a team's champions are than usual: the enemy in an expedition stage,
+// or in the tutorial match.
 export function teamPower(m: MatchState, team: 0 | 1): number {
   if (m.easy && team === 1) return TUTORIAL_POWER;
   if (m.mode !== "expedition" || team !== 1) return 1;
-  return 1 + EXPEDITION_POWER_STEP * ((m.stage ?? 1) - 1);
+  return EXPEDITION_POWER_START + EXPEDITION_POWER_STEP * ((m.stage ?? 1) - 1);
 }
 
 // Whether this coach may pick this champion now: one they own, or any while none they own is open
@@ -638,7 +643,8 @@ function beginBattle(m: MatchState, now: number): void {
   }
   // A later expedition stage: the enemy coaches' champions come with items of their own.
   if (m.mode === "expedition" && (m.stage ?? 1) >= EXPEDITION_ITEMS_FROM) {
-    const want = Math.min(MAX_ITEMS, (m.stage ?? 1) - EXPEDITION_ITEMS_FROM + 1);
+    // One more item every EXPEDITION_ITEMS_EVERY stages.
+    const want = Math.min(MAX_ITEMS, Math.floor(((m.stage ?? 1) - EXPEDITION_ITEMS_FROM) / EXPEDITION_ITEMS_EVERY) + 1);
     for (const p of teamOf(m, 1)) {
       const rng = botRng(m, p, 1300 + m.round);
       p.gear = p.gear.map((g) => {

@@ -176,17 +176,17 @@ describe("expedition", () => {
     expect(Math.max(...m.score)).toBe(1);
   });
 
-  it("makes the enemy stronger stage by stage, and from the fourth stage gives it items", () => {
+  it("starts the enemy weak, makes it stronger stage by stage, and from the sixth stage gives it items", () => {
     const early = newMatch("x2", 4, 0, "expedition", 1);
     const late = newMatch("x3", 4, 0, "expedition", 6);
-    expect(teamPower(early, 1)).toBe(1);
-    expect(teamPower(late, 1)).toBeCloseTo(1.4);
+    expect(teamPower(early, 1)).toBeCloseTo(0.6);
+    expect(teamPower(late, 1)).toBeCloseTo(0.8);
     expect(teamPower(late, 0)).toBe(1);
     join(late, "me", "Me");
     playOut(late, 0);
     const enemy = late.fights[0].right.filter(Boolean);
-    // Stage 6: three items each beyond nothing (the set's own offer is one more).
-    for (const q of enemy) expect((q?.items ?? []).length).toBeGreaterThanOrEqual(3);
+    // Stage 6: one item each beyond nothing (the set's own offer is one more).
+    for (const q of enemy) expect((q?.items ?? []).length).toBeGreaterThanOrEqual(1);
     const ours = teamBoard(late, 0).filter(Boolean);
     const theirs = teamBoard(late, 1).filter(Boolean);
     expect(theirs[0]?.boost ?? 0).toBeGreaterThan(0);
