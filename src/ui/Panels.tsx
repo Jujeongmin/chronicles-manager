@@ -47,7 +47,7 @@ export function LadderPanel({ api, profile, onEditName, onClose }: { api: Accoun
           <div className="ladder-cols">
             <span>{t("rankCol")}</span>
             <span>{t("nameCol")}</span>
-            <span>{t("bestPlace")}</span>
+            <span>{t("gamesCol")}</span>
             <span>{t("rankPoints")}</span>
           </div>
         )}
@@ -59,7 +59,7 @@ export function LadderPanel({ api, profile, onEditName, onClose }: { api: Accoun
             <div key={i} className={`ladder-row${i < 3 ? ` top r${i + 1}` : ""}${r.mine ? " mine" : ""}`}>
               <span className="pos">{i < 3 ? <i className="medal">{i + 1}</i> : i + 1}</span>
               <span className="name">{r.name}{r.mine && <em className="me-tag">{t("you")}</em>}</span>
-              <span className="best">{r.bestPlace > 0 ? `#${r.bestPlace}` : "—"}</span>
+              <span className="best">{r.games}</span>
               <b className="tier" style={{ color: tierOf(r.rating).color }}>{r.rating}</b>
             </div>
           ))}

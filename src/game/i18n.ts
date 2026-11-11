@@ -250,7 +250,7 @@ const TEXT = {
   myRank: ["내 순위", "My rank"],
   notRanked: ["순위 밖", "Unranked"],
   fewRecords: ["아직 기록이 적습니다. 대전에 참가해 순위에 올라보세요", "Few records yet. Play a match to get on the board"],
-  gamesCol: ["판", "games"],
+  gamesCol: ["판수", "Games"],
   players: ["참가자", "Players"],
   bot: ["봇", "Bot"],
   // Shop
