@@ -8,12 +8,15 @@ export type SfxName = "hit" | "crit" | "magic" | "cast" | "die" | "buy" | "merge
 const MIN_GAP_MS = 45;
 const MUTE_KEY = "valhalla-draft-mute";
 
+// The title's sound on/off switch is gone (the volume sliders in Settings replace it), so a mute saved
+// by it is dropped: otherwise a player who once muted would have no way back to sound.
 function readMuted(): boolean {
   try {
-    return localStorage.getItem(MUTE_KEY) === "1";
+    localStorage.removeItem(MUTE_KEY);
   } catch {
-    return false;
+    // Nothing saved, then.
   }
+  return false;
 }
 
 class Sfx {

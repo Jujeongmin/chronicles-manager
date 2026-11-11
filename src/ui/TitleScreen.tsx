@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { music } from "../game/audio/music";
 import { sfx } from "../game/audio/sfx";
 import { getLang, onLangChange, setLang, stageLabel, t, tierOf, type Lang } from "../game/i18n";
 import type { LadderRow, Profile } from "../game/rules/service";
@@ -25,17 +24,11 @@ interface Props {
 }
 
 export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onExpedition, onExpeditionHelp, onChampions, onLadder, onHelp, onSettings }: Props) {
-  const [muted, setMuted] = useState(sfx.muted);
   const [lang, setLangState] = useState<Lang>(getLang());
   useEffect(() => onLangChange(() => setLangState(getLang())), []);
   const pickLang = (l: Lang) => {
     sfx.play("click");
     setLang(l);
-  };
-  const toggleMute = () => {
-    sfx.setMuted(!muted);
-    music.setMuted(!muted);
-    setMuted(!muted);
   };
   const run = profile?.expedition;
   const click = (fn: () => void) => () => {
@@ -113,7 +106,6 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
           <button className={`btn small${lang === "en" ? " on" : ""}`} onClick={() => pickLang("en")}>EN</button>
         </div>
         <button className="btn small" onClick={click(onSettings)}>{t("settings")}</button>
-        <button className="btn small" onClick={toggleMute}>{muted ? t("soundOff") : t("soundOn")}</button>
       </div>
       <div className="hall">
         <div className="hall-title">{t("top3")}</div>
