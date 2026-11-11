@@ -525,3 +525,9 @@
 .modal {
   z-index: 30;
 }
+
+/* The names layer over the battle field: smooth, finer text; clicks go through. */
+.field.field-text {
+  image-rendering: auto;
+  pointer-events: none;
+}

@@ -377,6 +377,8 @@ export function App() {
   return (
     <div className={`stage${scale < 0.8 ? " compact" : ""}`} ref={rootRef} style={{ transform: `scale(${scale})` }}>
       <canvas ref={canvasRef} className="field" width={VIEW_W} height={VIEW_H} />
+      {/* Names over the field, drawn finer by FieldView (it takes the canvas right after its own). */}
+      <canvas className="field field-text" />
       {ready && screen === "title" && (
         <TitleScreen
           profile={profile}

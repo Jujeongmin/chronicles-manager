@@ -8,6 +8,9 @@ import { FX, SPRITES, assetUrl, backgroundUrl, image, unitUrl, type BackgroundNa
 
 export const VIEW_W = 480;
 export const VIEW_H = 270;
+// Names are drawn on a second, finer canvas laid over the field: text at the field's 480x270 comes out
+// broken once a phone stretches it by an uneven factor (4.3x on an iPhone 12 Pro). This many times finer.
+const TEXT_SCALE = 4;
 
 // Where the board stands while shopping: a plain grid on the left half, wider than the battle line so no
 // unit hides another. Slots 0-2 are the front column, 3-5 the back one.
@@ -149,6 +152,8 @@ export interface BoardScene {
 
 export class FieldView {
   private readonly ctx: CanvasRenderingContext2D;
+  // The finer canvas for names (see TEXT_SCALE), in field pixels through its transform.
+  private readonly text: CanvasRenderingContext2D | null;
   private raf = 0;
   private lastFrame = 0;
   private background: BackgroundName = "title";
@@ -182,7 +187,6 @@ export class FieldView {
   // The champions the viewer coaches (their own two of the team's four).
   private mine = new Set<string>();
   // Measured widths of the name tags, by name.
-  private tagWidths = new Map<string, number>();
   // Boxes of the tags drawn this frame (x, y, width, height, flat), reused from frame to frame.
   private tagBoxes: number[] = [];
   private holdUntil = 0;
@@ -205,6 +209,14 @@ export class FieldView {
     canvas.height = VIEW_H;
     this.ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
     this.ctx.imageSmoothingEnabled = false;
+    // The names layer: the canvas right after the field's in the page (App renders it), else one made here.
+    const next = canvas.nextElementSibling;
+    const over = next instanceof HTMLCanvasElement && next.classList.contains("field-text") ? next : document.createElement("canvas");
+    over.className = "field field-text";
+    over.width = VIEW_W * TEXT_SCALE;
+    over.height = VIEW_H * TEXT_SCALE;
+    if (over !== next) canvas.after(over);
+    this.text = over.getContext("2d");
   }
 
   start(): void {
@@ -214,6 +226,8 @@ export class FieldView {
 
   destroy(): void {
     cancelAnimationFrame(this.raf);
+    this.text?.setTransform(1, 0, 0, 1, 0, 0);
+    this.text?.clearRect(0, 0, VIEW_W * TEXT_SCALE, VIEW_H * TEXT_SCALE);
     this.battle = null;
     this.visuals = [];
     this.drawOrder = [];
@@ -607,10 +621,19 @@ export class FieldView {
   }
 
   private draw(now: number, dt: number): void {
-    const { ctx } = this;
+    const { ctx, text } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (now < this.shakeUntil) ctx.setTransform(1, 0, 0, 1, Math.round(Math.sin(now * 0.09) * this.shakePower), Math.round(Math.cos(now * 0.11) * this.shakePower * 0.6));
-    else this.shakePower = 2;
+    if (text) {
+      text.setTransform(1, 0, 0, 1, 0, 0);
+      text.clearRect(0, 0, VIEW_W * TEXT_SCALE, VIEW_H * TEXT_SCALE);
+      text.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, 0, 0);
+    }
+    if (now < this.shakeUntil) {
+      const dx = Math.round(Math.sin(now * 0.09) * this.shakePower);
+      const dy = Math.round(Math.cos(now * 0.11) * this.shakePower * 0.6);
+      ctx.setTransform(1, 0, 0, 1, dx, dy);
+      text?.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, dx * TEXT_SCALE, dy * TEXT_SCALE);
+    } else this.shakePower = 2;
     const bg = image(backgroundUrl(this.background));
     if (bg) ctx.drawImage(bg, 0, 0, VIEW_W, VIEW_H);
     else {
@@ -969,13 +992,11 @@ export class FieldView {
 
   // A fighter's name above its bars; the viewer's own champions also get a bobbing arrow on top.
   private drawTag(name: string, x: number, bottom: number, color: string, own: boolean, now: number): void {
-    const { ctx } = this;
+    // On the finer canvas when there is one (crisp letters on a phone), else on the field itself.
+    const ctx = this.text ?? this.ctx;
     ctx.font = TAG_FONT;
-    let width = this.tagWidths.get(name);
-    if (width === undefined) {
-      width = Math.ceil(ctx.measureText(name).width) + 6;
-      this.tagWidths.set(name, width);
-    }
+    // Measured every time: a width taken before the web font arrived would stay wrong.
+    const width = Math.ceil(ctx.measureText(name).width) + 6;
     const left = x - Math.floor(width / 2);
     const top = bottom - 12;
     if (!own && this.tagCovers(left, top, width, 12)) return;
