@@ -29,12 +29,10 @@ const STEPS: Step[] = [
   // ---- ban
   { phase: ["ban"], target: null, ko: "환영해요, 감독님! 연습 판이라 부담 없어요. 제가 말하는 동안은 시간이 멈춰요.", en: "Welcome, coach! This is practice, so relax. The clock stops while I talk." },
   { phase: ["ban"], target: "team-us", ko: "왼쪽이 우리 팀(나 + 팀원), 오른쪽이 상대 팀이에요.", en: "Your team (you and a mate) is on the left, the enemy on the right." },
-  { phase: ["ban"], target: "draft-call", ko: "먼저 '밴': 상대가 못 쓰게 챔피언 1명을 막아요.", en: "First, the ban: block one champion from the enemy." },
-  { phase: ["ban"], target: "draft-center", dock: true, until: (_m, me) => Boolean(me.ban), ko: "'추천' 카드를 누르고 빨간 '밴하기'를 누르세요.", en: "Tap a Tip card, then the red Ban button." },
+  { phase: ["ban"], target: "draft-center", dock: true, until: (_m, me) => Boolean(me.ban), ko: "먼저 '밴': 상대가 못 쓰게 1명을 막아요. '추천' 카드를 누르고 빨간 '밴하기'!", en: "First, the ban: block one champion from the enemy. Tap a Tip card, then the red Ban button." },
 
   // ---- pick
-  { phase: ["pick"], when: firstPick, target: "champs", ko: "이제 '픽'! 색 띠는 역할이에요. 수호자·전사는 앞에서 버티고, 나머지는 공격하거나 회복해요.", en: "Now pick! The strip is the role: guardians and warriors hold the front, the rest attack or heal." },
-  { phase: ["pick"], when: firstPick, target: "draft-center", dock: true, until: (_m, me) => me.champs.length >= 1, ko: "추천 카드를 누르고 '선택하기'!", en: "Tap a Tip card and press Pick!" },
+  { phase: ["pick"], when: firstPick, target: "draft-center", dock: true, until: (_m, me) => me.champs.length >= 1, ko: "이제 '픽'! 색 띠는 역할(수호자·전사는 앞에서 버팀). 추천 카드를 누르고 '선택하기'!", en: "Now pick! The strip is the role (guardians and warriors hold the front). Tap a Tip card and press Pick!" },
   { phase: ["pick"], when: secondPick, target: "draft-center", dock: true, until: (_m, me) => me.champs.length >= 2, ko: "두 번째 픽! 팀원과 종족·직업이 같으면 시너지가 켜져요.", en: "Second pick! Share an origin or class with your mate for a synergy." },
 
   // ---- set prep
@@ -117,9 +115,13 @@ export function Tutorial({ match, me, onPause, onDone }: { match: MatchState; me
     bx = Math.max(12, Math.min(960 - box.w - 12, rect.x + rect.w / 2 - box.w / 2));
     if (rect.y + rect.h + 10 + box.h < 540) by = rect.y + rect.h + 10;
     else if (rect.y - box.h - 10 > 0) by = rect.y - box.h - 10;
-    else {
+    else if (rect.x + rect.w + 10 + box.w < 960 || rect.x - box.w - 10 > 0) {
+      // Beside a tall target, where there is room.
       by = Math.max(12, Math.min(540 - box.h - 12, rect.y + 20));
-      bx = rect.x + rect.w + 10 + box.w < 960 ? rect.x + rect.w + 10 : Math.max(12, rect.x - box.w - 10);
+      bx = rect.x + rect.w + 10 + box.w < 960 ? rect.x + rect.w + 10 : rect.x - box.w - 10;
+    } else {
+      // No room around it: over the bottom of the target, away from what sits at its top.
+      by = Math.max(12, Math.min(540 - box.h - 12, rect.y + rect.h - box.h - 8));
     }
   }
   const ko = getLang() === "ko";

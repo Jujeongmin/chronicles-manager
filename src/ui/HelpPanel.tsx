@@ -5,7 +5,7 @@ import { BAN_MS, CHAMP_BOOST, CHAMP_TUNE, ITEM_OFFER, isChampion, PICK_MS, PICK_
 import { CLASSES, MELEE_REACH, ORIGINS, TRAIT_STEPS, UNITS, type Cost, type Trait, type UnitDef } from "../game/rules/units";
 import { GOLD_RANKED_LOSS, GOLD_RANKED_WIN } from "../game/rules/service";
 import { itemIcon } from "../game/view/assets";
-import { Icon, Price } from "./Icons";
+import { Icon } from "./Icons";
 import { Portrait } from "./Portrait";
 import "../help.css";
 
@@ -50,14 +50,14 @@ const L = {
   supplyText: ["세트 준비 시간마다 아이템 후보가 나옵니다. 하나를 골라 내 챔피언에게 장착하세요", "Before each set you are offered items. Take one and give it to one of your champions"],
   perChamp: ["챔피언당 최대", "Per champion, up to"],
   boostTitle: ["챔피언 보정", "Champion boost"],
-  boostText: ["싼 유닛도 챔피언이 되면 체력·공격력이 올라 비싼 유닛과 겨룰 수 있습니다", "Cheaper units get more health and attack, so any champion can stand with a dear one"],
+  boostText: ["등급이 낮은 챔피언일수록 체력·공격력이 더 올라, 높은 등급과 겨룰 수 있어요", "Lower-tier champions get more health and attack, so any champion can stand with a higher tier"],
   lineTitle: ["자동 배치", "Line-up"],
   lineText: ["근접 챔피언은 앞줄, 원거리 챔피언은 뒷줄에 자동으로 섭니다", "Melee champions stand in front, ranged ones behind"],
   origin: ["종족", "Origin"],
   cls: ["직업", "Class"],
   members: ["해당 챔피언", "Champions"],
   all: ["전체", "All"],
-  cost: ["비용", "Cost"],
+  cost: ["등급", "Tier"],
   count: ["명", "champions"],
   atkSpeed: ["공격 속도", "Attacks/s"],
   skill: ["스킬", "Skill"],
@@ -195,7 +195,7 @@ function GrowthTab() {
         <h3>{l("boostTitle")}</h3>
         <div className="hp-dmg">
           {([1, 2, 3, 4, 5] as Cost[]).map((c) => (
-            <div key={c}><span className={`cost-${c}`}><Price n={c} /></span><b className="boost">×{CHAMP_BOOST[c]}</b></div>
+            <div key={c}><span className={`cost-${c}`}>{c}</span><b className="boost">×{CHAMP_BOOST[c]}</b></div>
           ))}
         </div>
         <div className="hp-sub">{l("boostText")}</div>
@@ -266,7 +266,7 @@ function UnitDetail({ def, onClose }: { def: UnitDef; onClose(): void }) {
       <div className="hp-detail-body">
         <div className="hp-detail-name">
           <b>{unitName(def.id)}</b>
-          <span className={`hp-cost c${def.cost}`}><Price n={def.cost} /></span>
+          <span className={`hp-cost c${def.cost}`}>{def.cost}</span>
         </div>
         <div className="hp-tags">
           <span>{traitName(def.origin)}</span>
@@ -302,7 +302,7 @@ function UnitsTab({ trait, setTrait }: { trait: Trait | null; setTrait(t: Trait 
         <div className="hp-filter-row">
           <span className="hp-filter-label">{l("cost")}</span>
           {[0, 1, 2, 3, 4, 5].map((c) => (
-            <button key={c} className={`hp-fchip${cost === c ? " on" : ""}${c ? ` c${c}` : ""}`} onClick={() => setCost(c)}>{c ? <Price n={c} /> : l("all")}</button>
+            <button key={c} className={`hp-fchip${cost === c ? " on" : ""}${c ? ` c${c}` : ""}`} onClick={() => setCost(c)}>{c ? c : l("all")}</button>
           ))}
         </div>
         <div className="hp-filter-row">
@@ -320,7 +320,7 @@ function UnitsTab({ trait, setTrait }: { trait: Trait | null; setTrait(t: Trait 
         {list.map((u) => (
           <button key={u.id} className={`hp-ucard c${u.cost}${picked === u.id ? " on" : ""}`} onClick={() => setPicked(u.id)}>
             <span className="hp-ucard-art"><Portrait id={u.id} width={64} height={56} scale={1} /></span>
-            <span className={`hp-cost c${u.cost}`}><Price n={u.cost} /></span>
+            <span className={`hp-cost c${u.cost}`}>{u.cost}</span>
             <span className="hp-ucard-name">{unitName(u.id)}</span>
             <span className="hp-ucard-tags">{traitName(u.origin)} · {traitName(u.cls)}</span>
           </button>

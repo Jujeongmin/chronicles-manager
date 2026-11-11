@@ -3,7 +3,6 @@ import type { Team } from "../game/rules/battle";
 import { SPECIAL_TEXT, STAT_TEXT, itemStats, type ItemStats } from "../game/rules/items";
 import { MELEE_REACH, STAR_POWER, TRAIT_STEPS, UNITS, unitDef, type Trait } from "../game/rules/units";
 import { itemIcon } from "../game/view/assets";
-import { Price } from "./Icons";
 
 function statLines(stats: ItemStats): string[] {
   const ko = getLang() === "ko" ? 0 : 1;
@@ -35,7 +34,6 @@ export function UnitInfo({ id, star, items }: { id: string; star: number; items:
       <div className="info-head">
         <b>{unitName(id)}</b>
         {star > 1 && <span className="star">{"★".repeat(star)}</span>}
-        <span className="tag"><Price n={def.cost} /></span>
         <span className="tag">{traitName(def.origin)}</span>
         <span className="tag">{traitName(def.cls)}</span>
       </div>
