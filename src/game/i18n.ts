@@ -326,7 +326,7 @@ const TEXT = {
   save: ["저장", "Save"],
   language: ["언어", "Language"],
   quit: ["항복", "Surrender"],
-  quitConfirm: ["항복하면 이번 판에서 즉시 탈락하고, 남은 순위 중 가장 낮은 순위로 끝납니다", "Surrendering ends this game for you at once, in the lowest place still open"],
+  quitConfirm: ["항복하면 팀 결과와 관계없이 이번 판은 패배로 기록돼요", "Surrendering counts this match as a loss for you, whatever your team does"],
   keepPlaying: ["계속하기", "Keep playing"],
   seasonRanking: ["시즌 랭킹", "Season Ranking"],
   noRecords: ["아직 기록이 없습니다", "No records yet"],

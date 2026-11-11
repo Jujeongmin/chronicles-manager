@@ -520,3 +520,8 @@
   background: none !important;
   box-shadow: none !important;
 }
+
+/* Dialogs (surrender, shop, results...) above every board, the tutorial and the hover info. */
+.modal {
+  z-index: 30;
+}
