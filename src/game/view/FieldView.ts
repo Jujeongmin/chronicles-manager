@@ -32,6 +32,11 @@ export function itemColor(id: string): string {
 }
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
+// An assassin's leap behind the enemy: it crouches for a moment, then jumps in an arc over the line.
+// The rules move it in one tick; this only shows the way there.
+const LEAP_CROUCH_MS = 110;
+const LEAP_FLIGHT_MS = 330;
+const LEAP_TRAIL = 4;
 const END_PAUSE_MS = 1300;
 const CUTIN_MS = 950;
 
@@ -89,6 +94,19 @@ interface Visual {
   // Where the unit was last drawn, for the bars and name laid over all the sprites afterwards.
   sx: number;
   sy: number;
+  // A leap under way: where it took off and when (0: none).
+  leapX: number;
+  leapY: number;
+  leapAt: number;
+}
+
+// Where a leaping unit is drawn: on the ground between take-off and landing (for its shadow), and how
+// high above it (for the sprite). `t` is how far it is (0 crouching, 1 landed).
+interface LeapPose {
+  x: number;
+  y: number;
+  lift: number;
+  t: number;
 }
 
 // Name tags over the fighters. The viewer's own champions: gold, on a plate with a gold edge and an
@@ -354,7 +372,7 @@ export class FieldView {
     this.visuals = this.battle.fighters.map((f) => ({
       f, meta: SPRITES[f.def.id], prevX: f.x, prevY: f.y,
       anim: "Idle", animStart: now - f.uid * 90, animLength: 0, shakeUntil: 0, bodyH: SPRITES[f.def.id]?.top ?? 50, diedAt: 0, faceRight: f.side === 0,
-      flashUntil: 0, kickUntil: 0, kickDir: 0, kickPower: 0, sx: f.x, sy: f.y,
+      flashUntil: 0, kickUntil: 0, kickDir: 0, kickPower: 0, sx: f.x, sy: f.y, leapX: 0, leapY: 0, leapAt: 0,
     }));
     this.hitStopUntil = 0;
     this.hitStopSpent = 0;
@@ -422,7 +440,8 @@ export class FieldView {
   // zone keeps a unit straight above or below its target from flipping every tick.
   private settleFacing(v: Visual, battle: Battle): void {
     const { f } = v;
-    if (!f.alive) return;
+    // In the air it faces where it lands.
+    if (!f.alive || v.leapAt) return;
     const target = f.target >= 0 ? battle.fighters[f.target] : null;
     const dx = target && target.alive ? target.x - f.x : f.x - v.prevX;
     if (dx > 2) v.faceRight = true;
@@ -458,6 +477,17 @@ export class FieldView {
 
   // The sheet in plain white, for the flash on a hit. One per unit sheet.
   private flashSheet(img: CanvasImageSource, key: string): HTMLCanvasElement {
+    return this.tintSheet(img, key, "#ffffff");
+  }
+
+  // The sheet as a dark violet silhouette, for the shadow trail of a leap.
+  private shadowSheet(img: CanvasImageSource, key: string): HTMLCanvasElement {
+    return this.tintSheet(img, key, "#3a1f66");
+  }
+
+  // The sheet filled with one colour, kept per unit and colour (a handful of small canvases).
+  private tintSheet(img: CanvasImageSource, id: string, color: string): HTMLCanvasElement {
+    const key = `${id}|${color}`;
     let sheet = this.flashSheets.get(key);
     if (sheet) return sheet;
     sheet = document.createElement("canvas");
@@ -467,7 +497,7 @@ export class FieldView {
     const c = sheet.getContext("2d") as CanvasRenderingContext2D;
     c.drawImage(img, 0, 0);
     c.globalCompositeOperation = "source-in";
-    c.fillStyle = "#ffffff";
+    c.fillStyle = color;
     c.fillRect(0, 0, sheet.width, sheet.height);
     this.flashSheets.set(key, sheet);
     return sheet;
@@ -542,9 +572,18 @@ export class FieldView {
         break;
       case "leap": {
         const v = this.visuals[e.u];
+        // prevX/prevY still hold where it stood before this tick: the take-off point.
+        v.leapX = v.prevX;
+        v.leapY = v.prevY;
+        v.leapAt = now;
         v.prevX = v.f.x;
         v.prevY = v.f.y;
-        this.addFx("slash", v.f.x, v.f.y - v.bodyH / 2, now);
+        v.faceRight = v.f.x > v.leapX;
+        this.play(v, "Casting", LEAP_CROUCH_MS + LEAP_FLIGHT_MS, now);
+        // Dust where it pushes off, the slash where it lands.
+        this.addFx("spark", v.leapX, v.leapY - 6, now);
+        this.fx.push({ name: "slash", x: v.f.x, y: v.f.y - v.bodyH / 2, start: now + LEAP_CROUCH_MS + LEAP_FLIGHT_MS - 40 });
+        sfx.play("cast");
         break;
       }
       case "rally":
@@ -792,6 +831,27 @@ export class FieldView {
     for (let i = 0; i < star; i++) ctx.fillRect(Math.round(x - width / 2) + i * 6, y, 5, 4);
   }
 
+  // The pose of a unit in the middle of a leap, or null when it is not leaping.
+  private leapPose(v: Visual, now: number): LeapPose | null {
+    if (!v.leapAt) return null;
+    const age = now - v.leapAt;
+    if (age >= LEAP_CROUCH_MS + LEAP_FLIGHT_MS || !v.f.alive) {
+      v.leapAt = 0;
+      return null;
+    }
+    const raw = Math.max(0, (age - LEAP_CROUCH_MS) / LEAP_FLIGHT_MS);
+    // Eased, and stepped like the sprites' own frames.
+    const t = Math.round((raw < 0.5 ? 2 * raw * raw : 1 - 2 * (1 - raw) * (1 - raw)) * 12) / 12;
+    const dist = Math.hypot(v.f.x - v.leapX, v.f.y - v.leapY);
+    const height = Math.min(70, 18 + dist * 0.28);
+    return {
+      x: v.leapX + (v.f.x - v.leapX) * t,
+      y: v.leapY + (v.f.y - v.leapY) * t,
+      lift: Math.round(4 * height * t * (1 - t)) - (age < LEAP_CROUCH_MS ? -2 : 0),
+      t,
+    };
+  }
+
   private drawBattle(battle: Battle, now: number): void {
     const { ctx } = this;
     const alpha = battle.over ? 1 : this.accumulator / TICK_MS;
@@ -799,7 +859,9 @@ export class FieldView {
     for (const v of this.drawOrder) {
       if (!v.meta || (!v.f.alive && now - v.diedAt > 1100)) continue;
       const fade = v.f.alive ? 1 : Math.max(0, 1 - (now - v.diedAt) / 1100);
-      this.drawShadow(v.meta, v.prevX + (v.f.x - v.prevX) * alpha, v.prevY + (v.f.y - v.prevY) * alpha, fade);
+      const pose = this.leapPose(v, now);
+      if (pose) this.drawShadow(v.meta, pose.x, pose.y, 1 - Math.min(0.6, pose.lift / 80));
+      else this.drawShadow(v.meta, v.prevX + (v.f.x - v.prevX) * alpha, v.prevY + (v.f.y - v.prevY) * alpha, fade);
     }
     for (const v of this.drawOrder) {
       const { f, meta } = v;
@@ -815,8 +877,26 @@ export class FieldView {
         frame = Math.min(clip.count - 1, Math.floor(((now - v.animStart) / Math.max(1, v.animLength)) * clip.count));
       }
       const kick = now < v.kickUntil ? Math.round(v.kickDir * v.kickPower * ((v.kickUntil - now) / 160)) : 0;
-      const x = v.prevX + (f.x - v.prevX) * alpha + (now < v.shakeUntil ? Math.round(Math.sin(now * 0.14) * 2) : 0) + kick;
-      const y = v.prevY + (f.y - v.prevY) * alpha;
+      let x = v.prevX + (f.x - v.prevX) * alpha + (now < v.shakeUntil ? Math.round(Math.sin(now * 0.14) * 2) : 0) + kick;
+      let y = v.prevY + (f.y - v.prevY) * alpha;
+      const pose = this.leapPose(v, now);
+      if (pose) {
+        x = Math.round(pose.x);
+        y = Math.round(pose.y - pose.lift);
+        // A fading trail of afterimages behind it while it is in the air.
+        if (pose.t > 0 && pose.t < 1) {
+          for (let i = LEAP_TRAIL; i >= 1; i--) {
+            const back = Math.max(0, pose.t - i * 0.09);
+            const dist = Math.hypot(f.x - v.leapX, f.y - v.leapY);
+            const height = Math.min(70, 18 + dist * 0.28);
+            const tx = v.leapX + (f.x - v.leapX) * back;
+            const ty = v.leapY + (f.y - v.leapY) * back - 4 * height * back * (1 - back);
+            ctx.globalAlpha = 0.62 - i * 0.12;
+            this.drawFrame(this.shadowSheet(img, f.def.id), meta, clip.start + frame, Math.round(tx), Math.round(ty), v.faceRight);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
       this.drawFrame(img, meta, clip.start + frame, x, y, v.faceRight);
       if (now < v.flashUntil && f.alive) {
         // Half-strength white over the frame: the blow lands visibly without hiding the sprite.
@@ -953,6 +1033,8 @@ export class FieldView {
       const e = this.fx[i];
       const meta = FX[e.name];
       const img = image(assetUrl(`fx/${e.name}.png`));
+      // An effect timed for later (a leap's landing) waits.
+      if (now < e.start) continue;
       const frame = meta ? Math.floor(((now - e.start) / 1000) * meta.fps * this.speed) : 0;
       if (!meta || !img || frame >= meta.count) {
         this.fx[i] = this.fx[this.fx.length - 1];
