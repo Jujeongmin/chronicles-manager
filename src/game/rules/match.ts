@@ -14,7 +14,8 @@ export const SETS_TO_WIN = 2;
 export const LOBBY_MS = 20_000;
 export const BAN_MS = 15_000;
 export const PICK_MS = 12_000;
-export const PLAN_MS = 15_000;
+// Set prep ends early once every coach is ready, so the clock can be generous.
+export const PLAN_MS = 30_000;
 // A bot takes this long over its ban or pick, so people can see it happen.
 const BOT_THINK_MS = 1_400;
 // A battle phase lasts as long as its fight plays, plus a pause to read the outcome.
@@ -120,6 +121,8 @@ export interface MatchState {
   settled: boolean;
   // Raised by the server on every save, so a client can tell an older copy from a newer one.
   rev?: number;
+  // The server keeps a copy of this match outside its room (see keepCopy in server.ts).
+  saved?: boolean;
 }
 
 export type Action =
