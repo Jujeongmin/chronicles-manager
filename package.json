@@ -30,7 +30,7 @@
     "puppeteer-core": "^24.43.1",
     "sharp": "^0.34.5",
     "typescript": "^6.0.3",
-    "vite": "^8.3.7",
+    "vite": "^8.3.8",
     "vitest": "^3.2.7"
   }
 }
