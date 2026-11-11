@@ -18,12 +18,14 @@ const EXPEDITIONS = "expeditions";
 // One recorded coach per account (its latest ranked match), for others to meet in empty seats.
 export const RECORDS = "records";
 
-// Gold for a ranked match (win, loss) and for an expedition stage (per stage reached on a win, and a loss).
-export const GOLD_RANKED_WIN = 100;
-export const GOLD_RANKED_LOSS = 40;
-const GOLD_STAGE_BASE = 30;
-const GOLD_STAGE_STEP = 10;
-const GOLD_STAGE_LOSS = 10;
+// Gold for a ranked match (win, loss) and for an expedition stage won (base + per stage; a lost stage
+// pays nothing). Kept slow on purpose: about eight ranked matches buy a first champion, some 190 all
+// twelve; an expedition pays about as much per minute as ranked play.
+export const GOLD_RANKED_WIN = 50;
+export const GOLD_RANKED_LOSS = 20;
+export const GOLD_STAGE_BASE = 10;
+export const GOLD_STAGE_STEP = 5;
+const GOLD_STAGE_LOSS = 0;
 
 // Price of a champion by its unit's cost.
 const PRICE: Record<Cost, number> = { 1: 300, 2: 300, 3: 400, 4: 550, 5: 700 };
@@ -330,9 +332,9 @@ export class AccountService {
       if (m.mode === "expedition") {
         const stage = m.stage ?? 1;
         const run = expeditionOf(u);
-        gold = won ? GOLD_STAGE_BASE + GOLD_STAGE_STEP * stage : GOLD_STAGE_LOSS;
-        // Only the stage the run is at moves it on (an old stage played again moves nothing).
+        // Only the stage the run is at moves it on and pays (an old stage played again does neither).
         if (run.stage === stage && run.lives > 0) {
+          gold = won ? GOLD_STAGE_BASE + GOLD_STAGE_STEP * stage : GOLD_STAGE_LOSS;
           if (won) {
             run.stage = stage + 1;
             if (stage > run.best) {

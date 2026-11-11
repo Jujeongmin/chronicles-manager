@@ -5,7 +5,7 @@ import {
 } from "../src/game/rules/match";
 import { hashText } from "../src/game/rules/rng";
 import { MemoryStore } from "../src/game/rules/memoryStore";
-import { AccountService, championPrice, GOLD_RANKED_LOSS, GOLD_RANKED_WIN, masteryLevel, MASTERY_STEPS, RECORDS, START_RATING } from "../src/game/rules/service";
+import { AccountService, championPrice, GOLD_RANKED_LOSS, GOLD_RANKED_WIN, GOLD_STAGE_BASE, GOLD_STAGE_STEP, masteryLevel, MASTERY_STEPS, RECORDS, START_RATING } from "../src/game/rules/service";
 
 function playOut(m: MatchState, start = 0, maxSteps = 800): number {
   let now = start;
@@ -218,6 +218,8 @@ describe("accounts: gold, champions, mastery, expedition, records", () => {
       return m;
     };
     await accounts.settle(stage("s1", 1, true));
+    // A stage won pays base + per stage; a stage lost pays nothing.
+    expect((await accounts.profile("ann")).gold).toBe(GOLD_STAGE_BASE + GOLD_STAGE_STEP);
     let run = (await accounts.profile("ann")).expedition;
     expect(run).toEqual({ stage: 2, lives: EXPEDITION_LIVES, best: 1 });
     // A stage played again that is not the run's stage moves nothing.
@@ -226,6 +228,8 @@ describe("accounts: gold, champions, mastery, expedition, records", () => {
     for (let i = 0; i < EXPEDITION_LIVES; i++) await accounts.settle(stage(`l${i}`, 2, false));
     run = (await accounts.profile("ann")).expedition;
     expect(run).toEqual({ stage: 0, lives: 0, best: 1 });
+    // The replayed stage paid nothing.
+    expect((await accounts.profile("ann")).gold).toBe(GOLD_STAGE_BASE + GOLD_STAGE_STEP);
     expect((await accounts.expeditionLadder("ann"))[0]).toMatchObject({ best: 1, mine: true });
     // Expedition matches do not move the rank points.
     expect((await accounts.profile("ann")).rating).toBe(START_RATING);

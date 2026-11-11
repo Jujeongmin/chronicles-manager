@@ -3,6 +3,7 @@ import { getLang, skillText, t, traitEffect, traitName, unitName } from "../game
 import { MAX_ITEMS } from "../game/rules/items";
 import { BAN_MS, CHAMP_BOOST, CHAMP_TUNE, ITEM_OFFER, isChampion, PICK_MS, PICK_ORDER, PLAN_MS, rankDelta } from "../game/rules/match";
 import { CLASSES, MELEE_REACH, ORIGINS, TRAIT_STEPS, UNITS, type Cost, type Trait, type UnitDef } from "../game/rules/units";
+import { GOLD_RANKED_LOSS, GOLD_RANKED_WIN } from "../game/rules/service";
 import { itemIcon } from "../game/view/assets";
 import { Icon, Price } from "./Icons";
 import { Portrait } from "./Portrait";
@@ -59,7 +60,8 @@ const L = {
   count: ["명", "champions"],
   atkSpeed: ["공격 속도", "Attacks/s"],
   skill: ["스킬", "Skill"],
-  goldShop: ["승리 100 · 패배 40 골드. 기본 챔피언 8명 외에는 상점에서 골드로 구매해요", "Win 100 · lose 40 gold. Beyond your 8 starters, buy champions with gold"],
+  goldShop: ["기본 챔피언 8명 외에는 상점에서 골드로 구매해요", "Beyond your 8 starters, buy champions with gold"],
+  goldWord: ["골드", "gold"],
   expeditionText: ["원정: 혼자서 단판 승부를 이어가요. 단계마다 적이 강해지고 목숨은 3개", "Expedition: solo one-set fights; foes grow stronger each stage, 3 lives"],
   recordText: ["빈자리에는 다른 유저의 실제 플레이 기록이 '기록' 코치로 들어와요", "Empty seats take other players' recorded play as Record coaches"],
   pickUnit: ["챔피언을 누르면 자세히 볼 수 있습니다", "Tap a champion for details"],
@@ -204,7 +206,7 @@ function GrowthTab() {
           <span className="up">{l("winWord")} <b>+{rankDelta(1)}</b></span>
           <span className="down">{l("loseWord")} <b>{rankDelta(2)}</b></span>
         </div>
-        <div className="hp-sub">{l("goldShop")}</div>
+        <div className="hp-sub">{l("winWord")} {GOLD_RANKED_WIN} · {l("loseWord")} {GOLD_RANKED_LOSS} {l("goldWord")}. {l("goldShop")}</div>
         <div className="hp-sub">{l("expeditionText")}</div>
         <div className="hp-sub">{l("recordText")}</div>
       </section>
