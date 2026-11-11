@@ -190,7 +190,8 @@ export function GameScreen({ client, match, view, profile, onToast, onQuit }: Pr
           <span className="sb-team them">{t("theirTeam")}</span>
         </div>
         {match.phase === "plan" && me && (
-          <button className={`btn small${me.ready ? " on" : ""}`} data-tut="ready" onClick={() => send({ t: "ready" })} disabled={me.ready}>
+          // The item given: nothing left to do, so Ready calls for a press.
+          <button className={`btn small ready-btn${me.ready ? " on" : me.offer.length === 0 ? " gold go" : ""}`} data-tut="ready" onClick={() => send({ t: "ready" })} disabled={me.ready}>
             {me.ready ? t("waiting") : t("ready")}
           </button>
         )}
@@ -419,7 +420,7 @@ function PlanBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Play
   };
   return (
     <div className="plan-board">
-      <section className="plan-mine">
+      <section className="plan-mine" data-tut="equip">
         <div className="plan-title">{t("myChamps")}</div>
         <div className="plan-champs">
           {me.champs.map((id, i) => {

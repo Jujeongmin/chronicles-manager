@@ -293,6 +293,8 @@ export interface LocalOptions {
   expedition?: { stage: number };
   // The champions the player owns (practice: all of them).
   own?: string[];
+  // The tutorial match: a weak enemy, so the first match is won.
+  easy?: boolean;
 }
 
 // Practice: the match runs here, against three bots, on the same clock rules as the server.
@@ -312,6 +314,7 @@ export class LocalMatch implements MatchClient {
       ? newMatch(`localx-${Date.now().toString(36)}`, seed, Date.now(), "expedition", stage)
       : newMatch(`local-${Date.now().toString(36)}`, seed, Date.now());
     this.paid = stage > 0;
+    if (options.easy) this.m.easy = true;
     join(this.m, ME, name, options.own);
     // No one else is coming: start right away.
     this.m.endsAt = Date.now();

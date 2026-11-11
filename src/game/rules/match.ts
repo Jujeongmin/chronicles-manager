@@ -67,6 +67,8 @@ export const STARTER_CHAMPIONS: string[] = [
 export const EXPEDITION_LIVES = 3;
 const EXPEDITION_POWER_STEP = 0.08;
 const EXPEDITION_ITEMS_FROM = 4;
+// The enemy's strength in the tutorial match (see `easy`).
+const TUTORIAL_POWER = 0.45;
 // Bots own the starters and a few more, so the draft board stays short: in a ranked or practice match
 // a fixed few, in an expedition more with every stage (the enemy's roster grows as the run goes on).
 const BOT_EXTRA = 4;
@@ -172,6 +174,8 @@ export interface MatchState {
   mode?: Mode;
   // The expedition stage this match is (1-based).
   stage?: number;
+  // The tutorial match: the enemy team is weak enough that a first match is always won.
+  easy?: boolean;
   // Recorded coaches waiting to fill empty seats when the match starts, before plain bots do.
   ghosts?: Ghost[];
 }
@@ -217,6 +221,7 @@ export function setsToWin(m: MatchState): number {
 
 // How much stronger a team's champions are than usual: the enemy in a later expedition stage.
 export function teamPower(m: MatchState, team: 0 | 1): number {
+  if (m.easy && team === 1) return TUTORIAL_POWER;
   if (m.mode !== "expedition" || team !== 1) return 1;
   return 1 + EXPEDITION_POWER_STEP * ((m.stage ?? 1) - 1);
 }
@@ -412,6 +417,18 @@ function bestOpen(m: MatchState, p: PlayerState, salt: number): string {
   return best;
 }
 
+// The champions this coach may ban, the most worth banning first: the strongest in simulations, then
+// the dearest.
+export function banOrder(m: MatchState, p: PlayerState): string[] {
+  const gone = taken(m);
+  const open = CHAMPIONS.filter((id) => !gone.has(id) && mayBan(m, p, id));
+  const rank = (id: string) => {
+    const strong = BAN_SUGGEST.indexOf(id);
+    return strong >= 0 ? strong - 100 : -(unitDef(id)?.cost ?? 0);
+  };
+  return open.sort((a, b) => rank(a) - rank(b) || CHAMPIONS.indexOf(a) - CHAMPIONS.indexOf(b));
+}
+
 function botBan(m: MatchState, p: PlayerState): void {
   if (p.ban) return;
   const gone = taken(m);
@@ -423,11 +440,10 @@ function botBan(m: MatchState, p: PlayerState): void {
     return;
   }
   const rng = botRng(m, p, 11);
-  let dear = BAN_SUGGEST.filter((id) => !gone.has(id) && mayBan(m, p, id)).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
-  // None of the strong ones is open to ban: any champion the enemy could pick.
-  if (dear.length === 0) dear = CHAMPIONS.filter((id) => !gone.has(id) && mayBan(m, p, id)).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
+  // One of the three most worth banning.
+  const dear = banOrder(m, p).slice(0, 3);
   if (dear.length === 0) return;
-  const id = dear[rng.int(dear.length)].id;
+  const id = dear[rng.int(dear.length)];
   p.ban = id;
   m.bans.push(id);
 }
@@ -749,7 +765,7 @@ const DAMAGE = new Set(["ranger", "mage", "assassin"]);
 export function suggest(m: MatchState, p: PlayerState): { id: string; reason: SuggestReason }[] {
   const gone = taken(m);
   if (m.phase === "ban") {
-    return BAN_SUGGEST.filter((id) => !gone.has(id) && mayBan(m, p, id)).slice(0, 3).map((id) => ({ id, reason: "strong" as const }));
+    return banOrder(m, p).slice(0, 3).map((id) => ({ id, reason: "strong" as const }));
   }
   // Only champions this coach may pick.
   const open = CHAMPIONS.filter((id) => !gone.has(id) && mayPick(m, p, id));

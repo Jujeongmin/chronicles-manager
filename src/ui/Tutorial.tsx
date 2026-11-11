@@ -39,7 +39,7 @@ const STEPS: Step[] = [
 
   // ---- set prep
   { phase: ["plan"], target: "tactic", until: (_m, me) => me.tactic !== "none", ko: "작전은 가위바위보: 돌격은 집중을, 집중은 수비를, 수비는 돌격을 이겨요. 하나 골라 보세요.", en: "Orders are rock-paper-scissors: Assault beats Hunt, Hunt beats Guard, Guard beats Assault. Choose one." },
-  { phase: ["plan"], target: "supply", until: (_m, me) => me.offer.length === 0, ko: "아이템을 누르고, 내 챔피언 카드를 눌러 장착하세요.", en: "Tap an item, then one of your champions to equip it." },
+  { phase: ["plan"], target: "equip", until: (_m, me) => me.offer.length === 0, ko: "아이템을 누르고, 내 챔피언 카드를 눌러 장착하세요.", en: "Tap an item, then one of your champions to equip it." },
   { phase: ["plan"], target: "ready", until: (_m, me) => me.ready, ko: "다 됐으면 '준비 완료'!", en: "All set? Press Ready!" },
 
   // ---- battle

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  act, advance, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayBan, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, teamBoard, teamPower,
+  act, advance, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayBan, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, suggest, teamBoard, teamPower,
   type Ghost, type MatchState,
 } from "../src/game/rules/match";
 import { hashText } from "../src/game/rules/rng";
@@ -38,8 +38,10 @@ describe("recorded coaches", () => {
       record("r1", "someone", "Ann", ["wing_knight", "verdandi"], "sea_god_ran"),
       record("r2", "other", "Bob", ["ghost_knight_rider", "white_lion_knight"], "fox_warrior_chief"),
     ];
-    join(m, "me", "Me");
+    // Me owns only the starters, so nobody else takes the records' champions first.
+    join(m, "me", "Me", STARTER_CHAMPIONS);
     advance(m, 20_000);
+    act(m, "me", { t: "ban", id: "ogre_chief" });
     const ann = m.players.find((p) => p.name === "Ann");
     const bob = m.players.find((p) => p.name === "Bob");
     expect(ann?.rec?.id).toBe("r1");
@@ -51,7 +53,9 @@ describe("recorded coaches", () => {
     expect(m.bans).toContain("sea_god_ran");
     expect(m.bans).toContain("fox_warrior_chief");
     expect(ann?.champs).toEqual(["wing_knight", "verdandi"]);
-    expect(bob?.champs).toEqual(["ghost_knight_rider", "white_lion_knight"]);
+    // Bob's second champion may have been banned by the other team; his first was open.
+    expect(bob?.champs[0]).toBe("ghost_knight_rider");
+    if (!m.bans.includes("white_lion_knight")) expect(bob?.champs[1]).toBe("white_lion_knight");
     // Their orders, set by set.
     const fight = m.fights[0];
     const annSide = ann?.team === 0 ? fight.left : fight.right;
@@ -122,6 +126,13 @@ describe("owning champions", () => {
     expect(bots[0].own?.length).toBe(STARTER_CHAMPIONS.length + 4);
     // Every bot still bans, from what the other team owns.
     expect(ranked.phase).toBe("ban");
+    // Tips always name three champions the enemy can pick, even with none of the strongest among them.
+    const stage1 = newMatch("bx0", 5, 0, "expedition", 1);
+    join(stage1, "me", "Me", STARTER_CHAMPIONS);
+    advance(stage1, stage1.endsAt);
+    const tips = suggest(stage1, player(stage1, "me")!);
+    expect(tips.length).toBe(3);
+    for (const tip of tips) expect(STARTER_CHAMPIONS).toContain(tip.id);
     act(ranked, "me", { t: "ban", id: STARTER_CHAMPIONS[0] });
     advance(ranked, ranked.endsAt);
     expect(ranked.bans.length).toBe(4);
@@ -133,6 +144,20 @@ describe("owning champions", () => {
     playOut(m, 0);
     const me = player(m, "me")!;
     for (const id of me.champs) expect(STARTER_CHAMPIONS).toContain(id);
+  });
+});
+
+describe("tutorial match", () => {
+  it("is always won: the enemy team is weak", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const m = newMatch(`t${seed}`, seed, 0);
+      m.easy = true;
+      join(m, "me", "Me", STARTER_CHAMPIONS);
+      advance(m, m.endsAt);
+      playOut(m, m.endsAt);
+      expect(m.phase).toBe("over");
+      expect(player(m, "me")?.place).toBe(1);
+    }
   });
 });
 

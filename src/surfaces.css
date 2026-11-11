@@ -356,3 +356,28 @@
 .tut-box {
   pointer-events: auto;
 }
+
+/* The hover info (item, champion) stays readable above the tutorial shade. */
+.focus {
+  z-index: 25;
+}
+
+/* Title steps: room for a 1:1 head crop and a full-size item icon. */
+.exp-pic {
+  width: 48px;
+  height: 44px;
+  overflow: hidden;
+  position: relative;
+}
+
+.exp-pic .exp-item {
+  width: 36px;
+  height: 36px;
+  background-size: cover;
+}
+
+/* Ready, once there is nothing left to prepare: bigger, gold, pulsing. */
+.btn.ready-btn.go {
+  transform: scale(1.12);
+  animation: find-glow 1.2s ease-in-out infinite;
+}

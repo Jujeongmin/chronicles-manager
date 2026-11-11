@@ -9,7 +9,8 @@ const MARGIN = 8;
 // below 1:1 (smaller would smear the pixels).
 // `bust`: for a box too small for the whole body, the whole body shrunk to fit (in quarter steps,
 // never under a third) and centred, instead of a 1:1 crop that cuts it off.
-export function Portrait({ id, width, height, scale, bust }: { id: string; width: number; height: number; scale: number; bust?: boolean }) {
+// `head`: at 1:1 in a small box, the top of the body (head and shoulders) instead of its middle.
+export function Portrait({ id, width, height, scale, bust, head }: { id: string; width: number; height: number; scale: number; bust?: boolean; head?: boolean }) {
   const meta = SPRITES[id];
   if (!meta) return <div style={{ width, height }} />;
   const box = meta.idle ?? { left: meta.ax, right: meta.w - meta.ax, top: meta.top, bottom: 0 };
@@ -19,7 +20,7 @@ export function Portrait({ id, width, height, scale, bust }: { id: string; width
   const k = bust && fit < 1 ? Math.max(0.33, Math.floor(fit * 4) / 4) : Math.max(1, Math.floor(fit * 2) / 2);
   // Body box centred; the feet anchor follows from it.
   const footX = Math.round(width / 2 - ((box.right - box.left) / 2) * k);
-  const footY = Math.round(height / 2 + ((box.top - box.bottom) / 2) * k);
+  const footY = head ? Math.round(3 + box.top * k) : Math.round(height / 2 + ((box.top - box.bottom) / 2) * k);
   return (
     <div className="portrait" style={{ width, height }}>
       <div

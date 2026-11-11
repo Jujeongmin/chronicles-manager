@@ -257,7 +257,7 @@ export function App() {
   useEffect(() => {
     if (!firstRun.current || !started || !profile || client) return;
     firstRun.current = false;
-    enter(new LocalMatch(profile.name, { own: profile.owned }));
+    enter(new LocalMatch(profile.name, { own: profile.owned, easy: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started, profile, client]);
 
@@ -295,9 +295,10 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online, profile, client]);
 
-  const practice = () => {
+  // Practice; with the tutorial (asked for, or never seen) the enemy is weak, so it is won.
+  const practice = (tutorial = false) => {
     if (!profile) return;
-    enter(new LocalMatch(profile.name, { own: profile.owned }));
+    enter(new LocalMatch(profile.name, { own: profile.owned, easy: tutorial || !tutorialSeen() }));
   };
 
   // The next expedition stage (a new run if none is under way): a private room on the server, or
@@ -384,7 +385,7 @@ export function App() {
           online={online}
           busy={busy}
           onFind={() => void find()}
-          onPractice={practice}
+          onPractice={() => practice()}
           onExpedition={() => (expIntroSeen() ? void expedition() : setPanel("expIntro"))}
           onExpeditionHelp={() => setPanel("expIntro")}
           onChampions={() => setPanel("champions")}
@@ -421,7 +422,7 @@ export function App() {
             markExpIntroSeen();
             setPanel(null);
             setForceTutorial(true);
-            practice();
+            practice(true);
           }}
           onGo={() => {
             markExpIntroSeen();
@@ -437,7 +438,7 @@ export function App() {
           onTutorial={() => {
             setPanel(null);
             setForceTutorial(true);
-            practice();
+            practice(true);
           }}
         />
       )}

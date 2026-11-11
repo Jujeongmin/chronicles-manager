@@ -61,7 +61,7 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
             </div>
             <div className="exp-flow">
               <span className="exp-step">
-                <span className="exp-pic"><Portrait id="valkyrie" width={34} height={34} scale={1} /></span>
+                <span className="exp-pic"><Portrait id="valkyrie" width={48} height={44} scale={1} head /></span>
                 <em><b>1</b>{t("expStepDraft")}</em>
               </span>
               <i>›</i>
@@ -71,7 +71,7 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
               </span>
               <i>›</i>
               <span className="exp-step">
-                <span className="exp-pic"><Portrait id="ogre_club" width={34} height={34} scale={1} /></span>
+                <span className="exp-pic"><Portrait id="white_lion_knight" width={48} height={44} scale={1} head /></span>
                 <em><b>3</b>{t("expStepFight")}</em>
               </span>
             </div>

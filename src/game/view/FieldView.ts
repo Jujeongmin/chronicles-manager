@@ -909,9 +909,13 @@ export class FieldView {
     }
     // Bars and names after every sprite, so a unit standing in front never hides them. The viewer's
     // own champions first, so their tags always find room.
+    // Every bar first, then names above them, so no bar cuts through a name. Only the viewer's own
+    // champions are named on the field (the side lists name everyone); more names were a jumble.
+    for (const v of this.drawOrder) if (v.f.alive && v.meta) this.drawBars(v, v.sx, v.sy, now);
     this.tagBoxes.length = 0;
-    for (const own of [true, false]) {
-      for (const v of this.drawOrder) if (v.f.alive && v.meta && this.owns(v.f) === own) this.drawBars(v, v.sx, v.sy, now);
+    for (const v of this.drawOrder) {
+      if (!v.f.alive || !v.meta || !this.owns(v.f)) continue;
+      this.drawTag(unitName(v.f.def.id), Math.round(v.sx), Math.round(v.sy - v.bodyH - 6) - 2, TAG_OWN, true, now);
     }
     ctx.textAlign = "left";
     this.drawShots(battle, now);
@@ -938,7 +942,6 @@ export class FieldView {
     }
     ctx.fillStyle = "#120c0a";
     ctx.fillRect(left - 1, top - 1, width + 2, 7);
-    this.drawTag(unitName(f.def.id), Math.round(x), top - 2, own ? TAG_OWN : f.side === this.mySide ? TAG_MATE : TAG_FOE, own, now);
     const hp = Math.ceil((f.hp / f.maxHp) * width);
     ctx.fillStyle = f.side === this.mySide ? "#5fd35a" : "#e8483a";
     ctx.fillRect(left, top, hp, 3);
@@ -986,10 +989,13 @@ export class FieldView {
       ctx.fillText(name, x, top + 1);
       return;
     }
+    // The plate a little see-through, so the sprite behind it still shows; the letters solid.
+    ctx.globalAlpha = 0.8;
     ctx.fillStyle = TAG_OWN;
     ctx.fillRect(left - 1, top - 1, width + 2, 14);
     ctx.fillStyle = "#241606";
     ctx.fillRect(left, top, width, 12);
+    ctx.globalAlpha = 1;
     ctx.fillStyle = color;
     ctx.fillText(name, x, top + 1);
     const tip = top - 3 + (Math.floor(now / 300) % 2);
