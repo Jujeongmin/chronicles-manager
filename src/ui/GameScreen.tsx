@@ -214,7 +214,8 @@ export function GameScreen({ client, match, view, profile, onToast, onQuit }: Pr
           {view.finished && (
             <div className={`verdict ${fight.winner === myTeam ? "won" : "lost"}`}>
               {fight.winner === myTeam ? t("setWin") : t("setLose")}
-              <small className="verdict-score">{match.score[myTeam]} : {match.score[myTeam === 0 ? 1 : 0]}</small>
+              {/* The score counts this set only once its hold is over; the verdict shows it already. */}
+              <small className="verdict-score">{match.score[myTeam] + (fight.winner === myTeam ? 1 : 0)} : {match.score[myTeam === 0 ? 1 : 0] + (fight.winner === myTeam ? 0 : 1)}</small>
             </div>
           )}
           {view.finished && <DamageBoard view={view} />}

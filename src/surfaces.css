@@ -381,3 +381,78 @@
   transform: scale(1.12);
   animation: find-glow 1.2s ease-in-out infinite;
 }
+
+/* Expedition intro: room for whole champions. */
+.exp-steps li {
+  grid-template-columns: 22px 150px 1fr;
+}
+
+/* ---------------------------------------------------------------- title: PvP arena button */
+/* Its own colour next to the crimson expedition: cold arena steel, with a live dot. */
+.menu .btn.pvp-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #e4f1ff;
+  background: linear-gradient(180deg, #2c4f7c, #16294a);
+  box-shadow: inset 0 2px 0 #5b8cc8, inset 0 -3px 0 #0b1426, 0 0 0 2px var(--ink);
+}
+
+.menu .btn.pvp-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #35609a, #1c3460);
+}
+
+.menu .btn.pvp-btn:disabled {
+  color: #8ea3bf;
+  background: linear-gradient(180deg, #24324a, #151d2c);
+}
+
+.pvp-swords {
+  color: #9fd0ff;
+}
+
+.pvp-live {
+  width: 6px;
+  height: 6px;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--ink);
+  animation: live-dot 1.2s steps(2) infinite;
+}
+
+.pvp-btn:disabled .pvp-live {
+  background: #556;
+  animation: none;
+}
+
+/* ---------------------------------------------------------------- scrollbars, everywhere */
+/* No browser-default scrollbar anywhere in the game: a thin gold bar on a dark track, square ends,
+   no arrows. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-lo) rgba(0, 0, 0, 0.35);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--gold-lo);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold);
+}
+
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-corner {
+  display: none;
+  background: transparent;
+}

@@ -230,7 +230,7 @@ function TraitsTab({ onPick }: { onPick(trait: Trait): void }) {
               <span className="hp-trait-icon"><Portrait id={members[members.length - 1]?.id ?? members[0].id} width={44} height={44} scale={1} /></span>
               <span className="hp-trait-name">
                 <b>{traitName(trait)}</b>
-                <em>{isOrigin ? l("origin") : l("cls")} · {members.length}{getLang() === "ko" ? l("count") : ` ${l("count")}`}</em>
+                <em>{isOrigin ? l("origin") : l("cls")} · {l("members")} {members.length}{getLang() === "ko" ? l("count") : ""}</em>
               </span>
               <span className="hp-steps">
                 {TRAIT_STEPS[trait].map((n, i) => (
