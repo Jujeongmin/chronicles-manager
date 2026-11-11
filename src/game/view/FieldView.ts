@@ -86,7 +86,18 @@ interface Visual {
   kickUntil: number;
   kickDir: number;
   kickPower: number;
+  // Where the unit was last drawn, for the bars and name laid over all the sprites afterwards.
+  sx: number;
+  sy: number;
 }
+
+// Name tags over the fighters, each on a dark plate: the viewer's own champions in gold with a gold
+// edge and an arrow on top, team mates and foes in their side's tint.
+const TAG_FONT = `10px "Neo둥근모", "NeoDunggeunmo", monospace`;
+const TAG_PLATE = "rgba(18, 12, 10, 0.84)";
+const TAG_OWN = "#ffe08a";
+const TAG_MATE = "#bff0b4";
+const TAG_FOE = "#ffb9ac";
 
 interface FxSprite {
   name: string;
@@ -149,6 +160,10 @@ export class FieldView {
   private motesFor: BackgroundName | null = null;
   // Which side of the fight is the viewer's own team (green), and when the fight may start moving.
   private mySide: 0 | 1 = 0;
+  // The champions the viewer coaches (their own two of the team's four).
+  private mine = new Set<string>();
+  // Measured widths of the name tags, by name.
+  private tagWidths = new Map<string, number>();
   private holdUntil = 0;
   // Per fighter: damage dealt and kills, for the post-fight board. Reset per fight.
   private dealt: number[] = [];
@@ -312,11 +327,12 @@ export class FieldView {
   // Plays the fight between `left` and `right` exactly as the server computed it. The two teams stand
   // still for `holdMs` first, so the viewer can size up the other side; `skipMs` jumps into a fight
   // that is already under way (a page reload mid-battle).
-  playBattle(background: BackgroundName, left: Team, right: Team, seed: number, onFinished: () => void, mySide: 0 | 1 = 0, holdMs = 0, skipMs = 0): void {
+  playBattle(background: BackgroundName, left: Team, right: Team, seed: number, onFinished: () => void, mySide: 0 | 1 = 0, holdMs = 0, skipMs = 0, mine: string[] = []): void {
     this.background = background;
     this.dim = 0;
     this.scene = null;
     this.mySide = mySide;
+    this.mine = new Set(mine);
     this.holdUntil = performance.now() + Math.max(0, holdMs - skipMs);
     this.battle = new Battle(left, right, seed);
     this.dealt = this.battle.fighters.map(() => 0);
@@ -335,7 +351,7 @@ export class FieldView {
     this.visuals = this.battle.fighters.map((f) => ({
       f, meta: SPRITES[f.def.id], prevX: f.x, prevY: f.y,
       anim: "Idle", animStart: now - f.uid * 90, animLength: 0, shakeUntil: 0, bodyH: SPRITES[f.def.id]?.top ?? 50, diedAt: 0, faceRight: f.side === 0,
-      flashUntil: 0, kickUntil: 0, kickDir: 0, kickPower: 0,
+      flashUntil: 0, kickUntil: 0, kickDir: 0, kickPower: 0, sx: f.x, sy: f.y,
     }));
     this.hitStopUntil = 0;
     this.hitStopSpent = 0;
@@ -805,8 +821,15 @@ export class FieldView {
         this.drawFrame(this.flashSheet(img, f.def.id), meta, clip.start + frame, x, y, v.faceRight);
         this.ctx.globalAlpha = 1;
       }
-      if (f.alive) this.drawBars(v, x, y, now);
+      v.sx = x;
+      v.sy = y;
     }
+    // Bars and names after every sprite, so a unit standing in front never hides them.
+    // The viewer's own champions last, so their tags lie on top in a crowd.
+    for (const own of [false, true]) {
+      for (const v of this.drawOrder) if (v.f.alive && v.meta && this.owns(v.f) === own) this.drawBars(v, v.sx, v.sy, now);
+    }
+    ctx.textAlign = "left";
     this.drawShots(battle, now);
     this.drawFx(now);
     this.drawNumbers(now);
@@ -824,8 +847,14 @@ export class FieldView {
     const width = 26;
     const left = Math.round(x - width / 2);
     const top = Math.round(y - v.bodyH - 6);
+    const own = this.owns(f);
+    if (own) {
+      ctx.fillStyle = TAG_OWN;
+      ctx.fillRect(left - 2, top - 2, width + 4, 9);
+    }
     ctx.fillStyle = "#120c0a";
     ctx.fillRect(left - 1, top - 1, width + 2, 7);
+    this.drawTag(unitName(f.def.id), Math.round(x), top - 2, own ? TAG_OWN : f.side === this.mySide ? TAG_MATE : TAG_FOE, own, now);
     const hp = Math.ceil((f.hp / f.maxHp) * width);
     ctx.fillStyle = f.side === this.mySide ? "#5fd35a" : "#e8483a";
     ctx.fillRect(left, top, hp, 3);
@@ -844,6 +873,41 @@ export class FieldView {
     if (f.rally > 0) {
       ctx.fillStyle = "#ff8a3c";
       ctx.fillRect(left + width + 2, top, 2, 5);
+    }
+  }
+
+  private owns(f: Fighter): boolean {
+    return f.side === this.mySide && this.mine.has(f.def.id);
+  }
+
+  // A fighter's name above its bars; the viewer's own champions also get a bobbing arrow on top.
+  private drawTag(name: string, x: number, bottom: number, color: string, own: boolean, now: number): void {
+    const { ctx } = this;
+    ctx.font = TAG_FONT;
+    let width = this.tagWidths.get(name);
+    if (width === undefined) {
+      width = Math.ceil(ctx.measureText(name).width) + 6;
+      this.tagWidths.set(name, width);
+    }
+    const left = x - Math.floor(width / 2);
+    const top = bottom - 12;
+    if (own) {
+      ctx.fillStyle = TAG_OWN;
+      ctx.fillRect(left - 1, top - 1, width + 2, 14);
+    }
+    ctx.fillStyle = own ? "#241606" : TAG_PLATE;
+    ctx.fillRect(left, top, width, 12);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = color;
+    ctx.fillText(name, x, top + 1);
+    if (!own) return;
+    const tip = top - 3 + (Math.floor(now / 300) % 2);
+    for (let row = 0; row < 5; row++) {
+      ctx.fillStyle = "#120c0a";
+      ctx.fillRect(x - 5 + row, tip - 5 + row, 11 - row * 2, 2);
+      ctx.fillStyle = TAG_OWN;
+      ctx.fillRect(x - 4 + row, tip - 5 + row, 9 - row * 2, 1);
     }
   }
 

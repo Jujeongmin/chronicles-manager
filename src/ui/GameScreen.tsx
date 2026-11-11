@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { sfx } from "../game/audio/sfx";
 import { errorText, itemName, t, traitEffect, traitName, unitName } from "../game/i18n";
 import { TACTICS, traits, type Tactic } from "../game/rules/battle";
@@ -32,6 +32,25 @@ export function realmForRound(round: number): BackgroundName {
 }
 
 type Focus = { kind: "unit"; id: string; items: string[] } | { kind: "item"; id: string } | null;
+
+// For info that shows only while the pointer is on something: a mouse hovering over it, or a finger
+// held down on it. Lifting the finger (or moving the mouse away) puts the info away again; a touch
+// screen has no hover to leave, so plain mouse-enter handlers would leave the info up.
+function whilePointed(show: () => void, hide: () => void) {
+  return {
+    onPointerEnter: (e: PointerEvent) => {
+      if (e.pointerType === "mouse") show();
+    },
+    onPointerDown: (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") show();
+    },
+    onPointerUp: (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") hide();
+    },
+    onPointerCancel: hide,
+    onPointerLeave: hide,
+  };
+}
 
 function phaseTotal(m: MatchState): number {
   if (m.phase === "ban") return BAN_MS / 1000;
@@ -119,7 +138,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     const skip = Math.max(0, client.now() - startedAt);
     // Everyone watches the fight at the server's pace: no speed-up, or one player's replay would end early.
     view.speed = 1;
-    view.playBattle(realmForRound(m.round), fight.left, fight.right, fight.seed, () => undefined, myTeam, BATTLE_HOLD_MS, skip);
+    view.playBattle(realmForRound(m.round), fight.left, fight.right, fight.seed, () => undefined, myTeam, BATTLE_HOLD_MS, skip, player(m, client.me)?.champs ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [battleKey, view, client]);
 
@@ -181,8 +200,8 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
             <em>{t("vs")}</em>
             <span className="them"><TacticTags players={teamOf(match, myTeam === 0 ? 1 : 0)} /> {t("theirTeam")}</span>
           </div>
-          <BattleTraits match={match} team={myTeam} hidden={view.finished} side="us" />
-          <BattleTraits match={match} team={myTeam === 0 ? 1 : 0} hidden={view.finished} side="them" />
+          <BattleSide match={match} team={myTeam} me={client.me} hidden={view.finished} side="us" />
+          <BattleSide match={match} team={myTeam === 0 ? 1 : 0} me={client.me} hidden={view.finished} side="them" />
           {view.finished && (
             <div className={`verdict ${fight.winner === myTeam ? "won" : "lost"}`}>
               {fight.winner === myTeam ? t("setWin") : t("setLose")}
@@ -325,8 +344,8 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
                 key={u.id}
                 className={`champ role-${u.cls}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}${tip ? " tip" : ""}`}
                 disabled={isBanned || isTaken}
-                onClick={() => { setChosen(u.id); onFocus({ kind: "unit", id: u.id, items: [] }); sfx.play("click"); }}
-                onMouseEnter={() => onFocus({ kind: "unit", id: u.id, items: [] })}
+                onClick={() => { setChosen(u.id); sfx.play("click"); }}
+                {...whilePointed(() => onFocus({ kind: "unit", id: u.id, items: [] }), () => onFocus(null))}
               >
                 <span className="champ-art"><Portrait id={u.id} width={78} height={60} scale={1} /></span>
                 <span className={`champ-name${unitName(u.id).length > 7 ? " long" : ""}`}>{unitName(u.id)}</span>
@@ -350,7 +369,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
             <span className="dc-who dim">
               {canAct && tips.length > 0 ? (
                 <span className="dc-tips">
-                  {t(isBan ? "recommendBan" : "recommendPick")}: {tips.map((x) => <button key={x.id} className="dc-tip-btn" onClick={() => { setChosen(x.id); onFocus({ kind: "unit", id: x.id, items: [] }); }}>{unitName(x.id)} <em>{t(`reason_${x.reason}` as never)}</em></button>)}
+                  {t(isBan ? "recommendBan" : "recommendPick")}: {tips.map((x) => <button key={x.id} className="dc-tip-btn" onClick={() => setChosen(x.id)} {...whilePointed(() => onFocus({ kind: "unit", id: x.id, items: [] }), () => onFocus(null))}>{unitName(x.id)} <em>{t(`reason_${x.reason}` as never)}</em></button>)}
                 </span>
               ) : canAct ? (isBan ? t("yourBan") : t("yourPick")) : ""}
             </span>
@@ -480,16 +499,16 @@ function TacticTags({ players }: { players: PlayerState[] }) {
   );
 }
 
-// A team's active synergies during the fight; hovering one shows what it does.
-function BattleTraits({ match, team, hidden, side }: { match: MatchState; team: 0 | 1; hidden: boolean; side: "us" | "them" }) {
+// One team beside the fight: its active synergies (hovering one shows what it does), then its four
+// champions with the items each carries. The viewer's own champions are marked.
+function BattleSide({ match, team, me, hidden, side }: { match: MatchState; team: 0 | 1; me: string; hidden: boolean; side: "us" | "them" }) {
   const [open, setOpen] = useState<Trait | null>(null);
   if (hidden) return null;
   const active = traits(teamBoard(match, team)).filter((s) => s.level > 0);
-  if (active.length === 0) return null;
   return (
     <aside className={`traits battle-traits ${side}`}>
       <div className={`side-title ${side}`}>{side === "us" ? t("ourTeam") : t("theirTeam")}</div>
-      {active.slice(0, 6).map((s) => (
+      {active.slice(0, 4).map((s) => (
         <div
           key={s.trait}
           className={`trait lv${Math.min(3, s.level)}${open === s.trait ? " on" : ""}`}
@@ -503,6 +522,23 @@ function BattleTraits({ match, team, hidden, side }: { match: MatchState; team: 
           {open === s.trait && <span className="trait-pop">{traitEffect(s.trait)}</span>}
         </div>
       ))}
+      <div className="roster">
+        {teamOf(match, team).map((p) => p.champs.map((id, i) => (
+          <div key={id} className={`roster-row${p.id === me ? " mine" : ""}`}>
+            <span className="roster-face"><Portrait id={id} width={30} height={28} scale={1} bust /></span>
+            <span className="roster-text">
+              <span className="roster-name">
+                <FitName text={unitName(id)} width={p.id === me ? 68 : 90} max={12} min={9} />
+                {p.id === me && <em className="pl-me">{t("you")}</em>}
+              </span>
+              <span className="roster-gear">
+                {(p.gear[i] ?? []).map((g, k) => <i key={k} style={itemIcon(g)} />)}
+                {(p.gear[i] ?? []).length === 0 && <small>—</small>}
+              </span>
+            </span>
+          </div>
+        )))}
+      </div>
     </aside>
   );
 }

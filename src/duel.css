@@ -1765,3 +1765,94 @@
 .stage.compact .dc-tip-btn em {
   display: none;
 }
+
+/* ---------------------------------------------------------------- who carries what */
+/* Beside the fight: each team's champions with their items; the viewer's own are framed in gold. */
+.roster {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.roster-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 3px 2px 2px;
+  background: rgba(12, 8, 5, 0.82);
+  box-shadow: inset 0 0 0 1px #3a2819;
+}
+
+.roster-row.mine {
+  background: rgba(46, 32, 10, 0.92);
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+
+.roster-face {
+  flex: none;
+  width: 30px;
+  height: 28px;
+  overflow: hidden;
+  background: #0c0805;
+}
+
+.roster-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.roster-name {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  line-height: 13px;
+  white-space: nowrap;
+  color: var(--paper);
+}
+
+.roster-row.mine .roster-name {
+  color: var(--gold-hi);
+}
+
+.roster-gear {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+}
+
+.roster-gear i {
+  width: 16px;
+  height: 16px;
+  background-color: #0c0805;
+  background-size: cover;
+  box-shadow: 0 0 0 1px var(--gold-lo);
+}
+
+.roster-gear small {
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+/* Set prep: the items a champion carries, large enough to tell apart. */
+.plan-art {
+  height: 56px;
+}
+
+.plan-gear i {
+  width: 26px;
+  height: 26px;
+}
+
+.plan-gear i.has {
+  box-shadow: 0 0 0 1px var(--gold), 0 0 0 2px var(--ink);
+}
+
+.team-gear i {
+  width: 13px;
+  height: 13px;
+}
