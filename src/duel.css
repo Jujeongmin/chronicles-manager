@@ -937,7 +937,7 @@
   background: #a02a50;
 }
 
-.champ.tip:not(.on) {
+.champ.rec:not(.on) {
   box-shadow: inset 0 0 0 2px var(--gold);
 }
 
@@ -1855,4 +1855,121 @@
 .team-gear i {
   width: 13px;
   height: 13px;
+}
+
+/* ---------------------------------------------------------------- lighter battle sides */
+/* Synergies as one row of small badges (tap or hover for the effect), champions one slim line each. */
+.battle-traits {
+  gap: 3px;
+}
+
+.syn-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.syn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px 1px 2px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--muted);
+  background: rgba(12, 8, 5, 0.78);
+  box-shadow: inset 0 0 0 1px #3a2819;
+  cursor: default;
+}
+
+.syn-chip b {
+  font-weight: normal;
+}
+
+.syn-chip.lv1 { color: #e0b080; box-shadow: inset 0 0 0 1px #8a5a2c; }
+.syn-chip.lv2 { color: #e6eef5; box-shadow: inset 0 0 0 1px #9aa8b4; }
+.syn-chip.lv3 { color: var(--gold-hi); box-shadow: inset 0 0 0 1px var(--gold); }
+.syn-chip.on { background: rgba(60, 42, 14, 0.95); }
+
+.syn-row .trait-pop b {
+  color: var(--gold-hi);
+  font-weight: normal;
+}
+
+.roster {
+  gap: 1px;
+  margin-top: 2px;
+}
+
+.roster-row {
+  gap: 3px;
+  padding: 1px 3px 1px 1px;
+  background: rgba(12, 8, 5, 0.66);
+  box-shadow: none;
+}
+
+.roster-row.mine {
+  background: rgba(46, 32, 10, 0.86);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.roster-face {
+  width: 24px;
+  height: 22px;
+}
+
+.roster-name {
+  line-height: 12px;
+}
+
+.roster-gear {
+  flex: none;
+  gap: 1px;
+  height: 14px;
+}
+
+.roster-gear i {
+  width: 14px;
+  height: 14px;
+}
+
+.stage.compact .syn-chip {
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* Short labels never break inside a word (the stage lets long text break anywhere, which split
+   English words such as "Guardia-n" and "Bann-ed"). */
+.champ-role,
+.champ-x,
+.champ-tip,
+.pl-me,
+.syn-chip,
+.tactic-tag,
+.coach-bot,
+.phase-chip {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* Long (English) champion names on draft cards: a size smaller, so two lines always fit. */
+.champ-name.xlong {
+  font-size: 10px;
+  line-height: 12px;
+}
+
+.stage.compact .champ-name.xlong {
+  font-size: 11px;
+  line-height: 13px;
+}
+
+/* The viewer's own champions in the battle roster: a small gold arrow before the name. */
+.roster-mark {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--gold-hi);
 }

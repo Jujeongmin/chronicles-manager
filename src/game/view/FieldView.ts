@@ -91,13 +91,14 @@ interface Visual {
   sy: number;
 }
 
-// Name tags over the fighters, each on a dark plate: the viewer's own champions in gold with a gold
-// edge and an arrow on top, team mates and foes in their side's tint.
+// Name tags over the fighters. The viewer's own champions: gold, on a plate with a gold edge and an
+// arrow on top, always shown. The others: plain tinted text with a thin outline, and left out where
+// they would cover a tag already drawn (the viewer's own are drawn first), so a crowd stays readable.
 const TAG_FONT = `10px "Neo둥근모", "NeoDunggeunmo", monospace`;
-const TAG_PLATE = "rgba(18, 12, 10, 0.84)";
 const TAG_OWN = "#ffe08a";
 const TAG_MATE = "#bff0b4";
 const TAG_FOE = "#ffb9ac";
+const TAG_EDGE: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 
 interface FxSprite {
   name: string;
@@ -164,6 +165,8 @@ export class FieldView {
   private mine = new Set<string>();
   // Measured widths of the name tags, by name.
   private tagWidths = new Map<string, number>();
+  // Boxes of the tags drawn this frame (x, y, width, height, flat), reused from frame to frame.
+  private tagBoxes: number[] = [];
   private holdUntil = 0;
   // Per fighter: damage dealt and kills, for the post-fight board. Reset per fight.
   private dealt: number[] = [];
@@ -824,9 +827,10 @@ export class FieldView {
       v.sx = x;
       v.sy = y;
     }
-    // Bars and names after every sprite, so a unit standing in front never hides them.
-    // The viewer's own champions last, so their tags lie on top in a crowd.
-    for (const own of [false, true]) {
+    // Bars and names after every sprite, so a unit standing in front never hides them. The viewer's
+    // own champions first, so their tags always find room.
+    this.tagBoxes.length = 0;
+    for (const own of [true, false]) {
       for (const v of this.drawOrder) if (v.f.alive && v.meta && this.owns(v.f) === own) this.drawBars(v, v.sx, v.sy, now);
     }
     ctx.textAlign = "left";
@@ -891,17 +895,23 @@ export class FieldView {
     }
     const left = x - Math.floor(width / 2);
     const top = bottom - 12;
-    if (own) {
-      ctx.fillStyle = TAG_OWN;
-      ctx.fillRect(left - 1, top - 1, width + 2, 14);
-    }
-    ctx.fillStyle = own ? "#241606" : TAG_PLATE;
-    ctx.fillRect(left, top, width, 12);
+    if (!own && this.tagCovers(left, top, width, 12)) return;
+    this.tagBoxes.push(left, top, width, 12);
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
+    if (!own) {
+      ctx.fillStyle = "#120c0a";
+      for (const [dx, dy] of TAG_EDGE) ctx.fillText(name, x + dx, top + 1 + dy);
+      ctx.fillStyle = color;
+      ctx.fillText(name, x, top + 1);
+      return;
+    }
+    ctx.fillStyle = TAG_OWN;
+    ctx.fillRect(left - 1, top - 1, width + 2, 14);
+    ctx.fillStyle = "#241606";
+    ctx.fillRect(left, top, width, 12);
     ctx.fillStyle = color;
     ctx.fillText(name, x, top + 1);
-    if (!own) return;
     const tip = top - 3 + (Math.floor(now / 300) % 2);
     for (let row = 0; row < 5; row++) {
       ctx.fillStyle = "#120c0a";
@@ -909,6 +919,15 @@ export class FieldView {
       ctx.fillStyle = TAG_OWN;
       ctx.fillRect(x - 4 + row, tip - 5 + row, 9 - row * 2, 1);
     }
+  }
+
+  // Whether a tag at this box would cover one already drawn this frame.
+  private tagCovers(left: number, top: number, width: number, height: number): boolean {
+    const b = this.tagBoxes;
+    for (let i = 0; i < b.length; i += 4) {
+      if (left < b[i] + b[i + 2] && b[i] < left + width && top < b[i + 1] + b[i + 3] && b[i + 1] < top + height) return true;
+    }
+    return false;
   }
 
   private drawShots(battle: Battle, now: number): void {

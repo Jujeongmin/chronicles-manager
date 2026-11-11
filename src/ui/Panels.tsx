@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorText, getLang, setLang, t, tierOf, unitName, type Lang } from "../game/i18n";
+import { errorText, getLang, setLabel, setLang, t, tierOf, unitName, type Lang } from "../game/i18n";
 import { fightStats } from "../game/rules/battle";
 import { LOBBY_MS, rankDelta, type MatchState } from "../game/rules/match";
 import type { LadderRow, MatchResult, Profile } from "../game/rules/service";
@@ -234,7 +234,7 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
         </div>
         <div className="end-sets">
           {match.fights.map((f, i) => (
-            <span key={i} className={f.winner === myTeam ? "won" : "lost"}>{i + 1}{t("setWord")} {f.winner === myTeam ? t("victory") : t("defeat")}</span>
+            <span key={i} className={f.winner === myTeam ? "won" : "lost"}>{setLabel(i + 1)} {f.winner === myTeam ? t("victory") : t("defeat")}</span>
           ))}
         </div>
         {mvp && (
@@ -243,7 +243,7 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
             <Portrait id={mvp.id} width={64} height={56} scale={1} bust />
             <span className="end-mvp-text">
               <b>{unitName(mvp.id)}</b>
-              <span>{mvpCoach?.name} · {t("damageDealt")} {mvp.damage} · {mvp.kills}K</span>
+              <span>{mvpCoach?.name} · {t("damageDealt")} {mvp.damage} · {t("killsWord")} {mvp.kills}</span>
             </span>
           </div>
         )}

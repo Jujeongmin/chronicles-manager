@@ -342,13 +342,13 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
             return (
               <button
                 key={u.id}
-                className={`champ role-${u.cls}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}${tip ? " tip" : ""}`}
+                className={`champ role-${u.cls}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}${tip ? " rec" : ""}`}
                 disabled={isBanned || isTaken}
                 onClick={() => { setChosen(u.id); sfx.play("click"); }}
                 {...whilePointed(() => onFocus({ kind: "unit", id: u.id, items: [] }), () => onFocus(null))}
               >
                 <span className="champ-art"><Portrait id={u.id} width={78} height={60} scale={1} /></span>
-                <span className={`champ-name${unitName(u.id).length > 7 ? " long" : ""}`}>{unitName(u.id)}</span>
+                <span className={`champ-name${unitName(u.id).length > 7 ? " long" : ""}${unitName(u.id).length > 13 ? " xlong" : ""}`}>{unitName(u.id)}</span>
                 <span className="champ-role"><Emblem trait={u.cls} size={11} />{traitName(u.cls)}</span>
                 <span className="champ-origin"><Emblem trait={u.origin} size={11} /></span>
                 {tip && <span className={`champ-tip${isBan ? " ban" : ""}`}>{t("recommend")}</span>}
@@ -508,33 +508,39 @@ function BattleSide({ match, team, me, hidden, side }: { match: MatchState; team
   return (
     <aside className={`traits battle-traits ${side}`}>
       <div className={`side-title ${side}`}>{side === "us" ? t("ourTeam") : t("theirTeam")}</div>
-      {active.slice(0, 4).map((s) => (
-        <div
-          key={s.trait}
-          className={`trait lv${Math.min(3, s.level)}${open === s.trait ? " on" : ""}`}
-          onMouseEnter={() => setOpen(s.trait)}
-          onMouseLeave={() => setOpen(null)}
-          onClick={() => setOpen(open === s.trait ? null : s.trait)}
-        >
-          <span className="trait-badge"><Emblem trait={s.trait} size={16} /></span>
-          <span className="trait-name">{traitName(s.trait)}</span>
-          <b>{s.count}</b>
-          {open === s.trait && <span className="trait-pop">{traitEffect(s.trait)}</span>}
+      {active.length > 0 && (
+        <div className="syn-row">
+          {active.slice(0, 6).map((s) => (
+            <span
+              key={s.trait}
+              className={`syn-chip lv${Math.min(3, s.level)}${open === s.trait ? " on" : ""}`}
+              onMouseEnter={() => setOpen(s.trait)}
+              onMouseLeave={() => setOpen(null)}
+              onClick={() => setOpen(open === s.trait ? null : s.trait)}
+            >
+              <Emblem trait={s.trait} size={12} />
+              <b>{s.count}</b>
+            </span>
+          ))}
+          {open && (
+            <span className="trait-pop">
+              <b>{traitName(open)}</b> {traitEffect(open)}
+            </span>
+          )}
         </div>
-      ))}
+      )}
       <div className="roster">
         {teamOf(match, team).map((p) => p.champs.map((id, i) => (
           <div key={id} className={`roster-row${p.id === me ? " mine" : ""}`}>
-            <span className="roster-face"><Portrait id={id} width={30} height={28} scale={1} bust /></span>
+            <span className="roster-face"><Portrait id={id} width={24} height={22} scale={1} bust /></span>
             <span className="roster-text">
               <span className="roster-name">
-                <FitName text={unitName(id)} width={p.id === me ? 68 : 90} max={12} min={9} />
-                {p.id === me && <em className="pl-me">{t("you")}</em>}
+                {p.id === me && <i className="roster-mark" />}
+                <FitName text={unitName(id)} width={p.id === me ? 70 : 76} max={11} min={9} />
               </span>
-              <span className="roster-gear">
-                {(p.gear[i] ?? []).map((g, k) => <i key={k} style={itemIcon(g)} />)}
-                {(p.gear[i] ?? []).length === 0 && <small>—</small>}
-              </span>
+            </span>
+            <span className="roster-gear">
+              {(p.gear[i] ?? []).map((g, k) => <i key={k} style={itemIcon(g)} />)}
             </span>
           </div>
         )))}

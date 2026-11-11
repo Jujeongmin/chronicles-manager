@@ -239,6 +239,7 @@ const TEXT = {
   speed: ["배속", "Speed"],
   scout: ["정찰", "Scout"],
   firstBlood: ["퍼스트 블러드!", "First Blood!"],
+  killsWord: ["처치", "Kills"],
   doubleKill: ["더블 킬!", "Double Kill!"],
   tripleKill: ["트리플 킬!", "Triple Kill!"],
   rampage: ["학살!", "Rampage!"],
@@ -285,6 +286,11 @@ export type TextKey = keyof typeof TEXT;
 
 export function t(key: TextKey): string {
   return TEXT[key][lang === "ko" ? 0 : 1];
+}
+
+// "1세트" / "Set 1": the number goes before the word in Korean and after it in English.
+export function setLabel(n: number): string {
+  return lang === "ko" ? `${n}${TEXT.setWord[0]}` : `${TEXT.setWord[1]} ${n}`;
 }
 
 // Rule errors arrive as codes (from the client rules or the server) and are put into words here.
