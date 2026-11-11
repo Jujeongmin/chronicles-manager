@@ -67,6 +67,10 @@ export const STARTER_CHAMPIONS: string[] = [
 export const EXPEDITION_LIVES = 3;
 const EXPEDITION_POWER_STEP = 0.08;
 const EXPEDITION_ITEMS_FROM = 4;
+// Bots own the starters and a few more, so the draft board stays short: in a ranked or practice match
+// a fixed few, in an expedition more with every stage (the enemy's roster grows as the run goes on).
+const BOT_EXTRA = 4;
+const BOT_EXTRA_PER_STAGE = 2;
 
 export function isChampion(id: string): boolean {
   return CHAMPIONS.includes(id);
@@ -419,7 +423,9 @@ function botBan(m: MatchState, p: PlayerState): void {
     return;
   }
   const rng = botRng(m, p, 11);
-  const dear = BAN_SUGGEST.filter((id) => !gone.has(id) && mayBan(m, p, id)).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
+  let dear = BAN_SUGGEST.filter((id) => !gone.has(id) && mayBan(m, p, id)).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
+  // None of the strong ones is open to ban: any champion the enemy could pick.
+  if (dear.length === 0) dear = CHAMPIONS.filter((id) => !gone.has(id) && mayBan(m, p, id)).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
   if (dear.length === 0) return;
   const id = dear[rng.int(dear.length)].id;
   p.ban = id;
@@ -511,8 +517,20 @@ export function act(m: MatchState, id: string, action: Action): void {
 
 // ---------------------------------------------------------------- phases
 
+// The champions a bot owns: the starters plus a seeded handful of the others (the same for every bot
+// of the match, so the enemy team's roster reads as one).
+function botRoster(m: MatchState): string[] {
+  const extra = m.mode === "expedition" ? BOT_EXTRA_PER_STAGE * ((m.stage ?? 1) - 1) : BOT_EXTRA;
+  const rest = CHAMPIONS.filter((id) => !STARTER_CHAMPIONS.includes(id));
+  const rng = new Rng(hash(m.seed, 23));
+  const chosen: string[] = [];
+  while (chosen.length < extra && rest.length > 0) chosen.push(rest.splice(rng.int(rest.length), 1)[0]);
+  return CHAMPIONS.filter((id) => STARTER_CHAMPIONS.includes(id) || chosen.includes(id));
+}
+
 // Fills the empty seats: recorded coaches first (never anyone's own record), then plain bots.
 function seatBots(m: MatchState): void {
+  const roster = botRoster(m);
   const used = new Set(m.players.map((p) => p.name));
   const mine = new Set(humans(m).map((p) => hashText(p.id)));
   const records = (m.ghosts ?? []).filter((g) => !mine.has(g.key) && !used.has(g.name));
@@ -525,12 +543,16 @@ function seatBots(m: MatchState): void {
     if (rec) {
       const p = blankPlayer(`rec-${seat}`, rec.name, true, team);
       p.rec = rec;
+      // A recorded coach also owns what its player took.
+      p.own = [...roster, ...rec.champs.filter((c) => isChampion(c) && !roster.includes(c))];
       m.players.push(p);
       used.add(rec.name);
       continue;
     }
     const name = names.splice(rng.int(names.length), 1)[0] ?? `Bot ${seat + 1}`;
-    m.players.push(blankPlayer(`bot-${seat}`, name, true, team));
+    const bot = blankPlayer(`bot-${seat}`, name, true, team);
+    bot.own = [...roster];
+    m.players.push(bot);
   }
   // The records not seated are not needed any more.
   delete m.ghosts;

@@ -257,7 +257,7 @@ export function App() {
   useEffect(() => {
     if (!firstRun.current || !started || !profile || client) return;
     firstRun.current = false;
-    enter(new LocalMatch(profile.name));
+    enter(new LocalMatch(profile.name, { own: profile.owned }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started, profile, client]);
 
@@ -297,7 +297,7 @@ export function App() {
 
   const practice = () => {
     if (!profile) return;
-    enter(new LocalMatch(profile.name));
+    enter(new LocalMatch(profile.name, { own: profile.owned }));
   };
 
   // The next expedition stage (a new run if none is under way): a private room on the server, or

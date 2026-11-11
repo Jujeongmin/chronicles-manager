@@ -107,6 +107,26 @@ describe("owning champions", () => {
     expect(mayBan(m, player(m, "b")!, "ogre_bomber")).toBe(true);
   });
 
+  it("bots own the starters and a few more, more with each expedition stage", () => {
+    const seated = (m: MatchState) => {
+      join(m, "me", "Me", STARTER_CHAMPIONS);
+      advance(m, m.endsAt);
+      return m.players.filter((p) => p.bot);
+    };
+    const first = seated(newMatch("bx1", 5, 0, "expedition", 1));
+    for (const b of first) expect([...(b.own ?? [])].sort()).toEqual([...STARTER_CHAMPIONS].sort());
+    const third = seated(newMatch("bx3", 5, 0, "expedition", 3));
+    for (const b of third) expect(b.own?.length).toBe(STARTER_CHAMPIONS.length + 4);
+    const ranked = newMatch("br", 5, 0);
+    const bots = seated(ranked);
+    expect(bots[0].own?.length).toBe(STARTER_CHAMPIONS.length + 4);
+    // Every bot still bans, from what the other team owns.
+    expect(ranked.phase).toBe("ban");
+    act(ranked, "me", { t: "ban", id: STARTER_CHAMPIONS[0] });
+    advance(ranked, ranked.endsAt);
+    expect(ranked.bans.length).toBe(4);
+  });
+
   it("a coach who lets the clock run out gets one of their own champions", () => {
     const m = newMatch("o2", 9, 0);
     join(m, "me", "Me", STARTER_CHAMPIONS);
