@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  act, advance, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayBan, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, suggest, teamBoard, teamPower,
+  act, advance, CHAMP_LEVEL_MAX, CHAMP_LEVEL_STEP, champLevel, champPiece, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayBan, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, suggest, teamBoard, teamPower,
   type Ghost, type MatchState,
 } from "../src/game/rules/match";
 import { hashText } from "../src/game/rules/rng";
 import { MemoryStore } from "../src/game/rules/memoryStore";
-import { AccountService, championPrice, GOLD_RANKED_LOSS, GOLD_RANKED_WIN, GOLD_STAGE_BASE, GOLD_STAGE_STEP, masteryLevel, MASTERY_STEPS, RECORDS, START_RATING } from "../src/game/rules/service";
+import { AccountService, championPrice, GOLD_RANKED_LOSS, GOLD_RANKED_WIN, GOLD_STAGE_BASE, GOLD_STAGE_STEP, levelPrice, RECORDS, START_RATING } from "../src/game/rules/service";
 
 function playOut(m: MatchState, start = 0, maxSteps = 800): number {
   let now = start;
@@ -194,7 +194,7 @@ describe("expedition", () => {
   });
 });
 
-describe("accounts: gold, champions, mastery, expedition, records", () => {
+describe("accounts: gold, champions, levels, expedition, records", () => {
   function rankedOver(id: string, winner: "ann" | "bob"): MatchState {
     const m = newMatch(id, 11, 0);
     join(m, "ann", "Ann", STARTER_CHAMPIONS);
@@ -227,18 +227,39 @@ describe("accounts: gold, champions, mastery, expedition, records", () => {
     expect(after.gold).toBe(1000 - championPrice("valkyrie"));
   });
 
-  it("raises mastery for the champions played, more for a win", async () => {
+  it("raises an owned champion's level with gold, up to the most", async () => {
     const store = new MemoryStore();
     const accounts = new AccountService(store, () => 1);
-    const m = rankedOver("m1", "ann");
-    await accounts.settle(m);
-    const ann = await accounts.profile("ann");
-    for (const id of player(m, "ann")!.champs) expect(ann.mastery[id]).toBe(3);
-    const bob = await accounts.profile("bob");
-    for (const id of player(m, "bob")!.champs) expect(bob.mastery[id]).toBe(1);
-    expect(masteryLevel(MASTERY_STEPS[0])).toBe(1);
-    expect(masteryLevel(MASTERY_STEPS[MASTERY_STEPS.length - 1] + 100)).toBe(MASTERY_STEPS.length);
-    expect((await accounts.lastResult("ann", "m1"))?.levelUps?.length).toBe(2);
+    await expect(accounts.upgrade("ann", "ogre_bomber")).rejects.toThrow("noGold");
+    await expect(accounts.upgrade("ann", "valkyrie")).rejects.toThrow("notOwned");
+    await store.setUser("ann", { gold: 5000 });
+    let gold = 5000;
+    for (let level = 1; level < CHAMP_LEVEL_MAX; level++) {
+      const p = await accounts.upgrade("ann", "ogre_bomber");
+      gold -= levelPrice(level);
+      expect(p.levels.ogre_bomber).toBe(level + 1);
+      expect(p.gold).toBe(gold);
+    }
+    await expect(accounts.upgrade("ann", "ogre_bomber")).rejects.toThrow("maxLevel");
+    // Settling a match no longer touches levels.
+    await accounts.settle(rankedOver("m1", "ann"));
+    expect((await accounts.profile("ann")).levels.ogre_bomber).toBe(CHAMP_LEVEL_MAX);
+  });
+
+  it("fights a levelled champion stronger, in every mode; a borrowed one at level 1", () => {
+    const m = newMatch("lv", 3, 0);
+    join(m, "me", "Me", STARTER_CHAMPIONS, { ogre_bomber: 5, valkyrie: 5 });
+    const me = player(m, "me")!;
+    expect(champLevel(me, "ogre_bomber")).toBe(5);
+    // Not owned: a level stored for it does not count.
+    expect(champLevel(me, "valkyrie")).toBe(1);
+    const base = champPiece("ogre_bomber", []).boost ?? 1;
+    const lifted = champPiece("ogre_bomber", [], "none", 1, 5).boost ?? 1;
+    expect(lifted / base).toBeCloseTo(1 + CHAMP_LEVEL_STEP * 4, 2);
+    me.champs = ["ogre_bomber"];
+    me.gear = [[]];
+    const piece = teamBoard(m, me.team).find((q) => q?.id === "ogre_bomber");
+    expect(piece?.boost).toBeCloseTo(lifted, 3);
   });
 
   it("keeps a ranked coach's play as a record, and counts it when others meet it", async () => {

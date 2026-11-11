@@ -13,7 +13,7 @@ import type { FieldView } from "../game/view/FieldView";
 import type { Profile } from "../game/rules/service";
 import type { MatchClient } from "../net/client";
 import { errorCode } from "../net/client";
-import { MasteryStars } from "./Content";
+import { ChampLevel } from "./Content";
 import { Emblem } from "./Emblem";
 import { FitName } from "./FitName";
 import { Icon, Price } from "./Icons";
@@ -198,7 +198,7 @@ export function GameScreen({ client, match, view, profile, onToast, onQuit }: Pr
         <button className="btn tiny" onClick={() => setConfirmQuit(true)}>{t("quit")}</button>
       </header>
 
-      {draft && me && <DraftBoard match={match} me={me} mastery={profile?.mastery ?? {}} onSend={send} onFocus={setFocus} />}
+      {draft && me && <DraftBoard match={match} me={me} onSend={send} onFocus={setFocus} />}
 
       {match.phase === "plan" && me && <PlanBoard match={match} me={me} onSend={send} onFocus={setFocus} />}
 
@@ -292,7 +292,7 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
   );
 }
 
-function DraftBoard({ match, me, mastery, onSend, onFocus }: { match: MatchState; me: PlayerState; mastery: Record<string, number>; onSend(a: Action): void; onFocus(f: Focus): void }) {
+function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: PlayerState; onSend(a: Action): void; onFocus(f: Focus): void }) {
   const [role, setRole] = useState<Trait | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const gone = taken(match);
@@ -366,7 +366,7 @@ function DraftBoard({ match, me, mastery, onSend, onFocus }: { match: MatchState
                 <span className="champ-role"><Emblem trait={u.cls} size={11} />{traitName(u.cls)}</span>
                 <span className="champ-origin"><Emblem trait={u.origin} size={11} /></span>
                 {tip && <span className={`champ-tip${isBan ? " ban" : ""}`}>{t("recommend")}</span>}
-                {owns.has(u.id) && <span className="champ-mastery"><MasteryStars xp={mastery[u.id] ?? 0} size={5} /></span>}
+                {(me.levels?.[u.id] ?? 1) > 1 && owns.has(u.id) && <span className="champ-mastery"><ChampLevel level={me.levels?.[u.id] ?? 1} /></span>}
                 {isBanned && <span className="champ-x">{t("bannedWord")}</span>}
                 {isTaken && <span className="champ-x taken">{t("takenWord")}</span>}
               </button>

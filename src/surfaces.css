@@ -456,3 +456,59 @@
   display: none;
   background: transparent;
 }
+
+/* ---------------------------------------------------------------- champion levels */
+.lv-badge {
+  display: inline-block;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 14px;
+  color: #e4f1ff;
+  background: #1f3550;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.lv-badge.max {
+  color: #2a1604;
+  background: var(--gold);
+}
+
+.champ-mastery {
+  line-height: 1;
+}
+
+.shop-level {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 100%;
+}
+
+.lv-bonus {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--green);
+}
+
+.btn.shop-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: #e4f1ff;
+  background: linear-gradient(180deg, #2c4f7c, #16294a);
+  box-shadow: inset 0 2px 0 #5b8cc8, inset 0 -2px 0 #0b1426, 0 0 0 1px var(--ink);
+}
+
+.btn.shop-up:disabled {
+  opacity: 0.55;
+}
+
+.lv-max {
+  font-weight: normal;
+  font-size: 11px;
+  color: var(--gold-hi);
+}

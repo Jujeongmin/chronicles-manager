@@ -65,6 +65,17 @@ export const STARTER_CHAMPIONS: string[] = [
 // Expedition: one set per stage; the enemy coaches' champions grow stronger with each stage, and from
 // the fourth stage on they also carry items.
 export const EXPEDITION_LIVES = 3;
+
+// Champion levels, bought with gold (service.ts): each level above the first adds this much to the
+// champion's health and attack, in every mode. Borrowed champions fight at level 1.
+export const CHAMP_LEVEL_MAX = 5;
+export const CHAMP_LEVEL_STEP = 0.06;
+
+// The level a coach's champion fights at.
+export function champLevel(p: PlayerState, id: string): number {
+  const level = p.levels?.[id] ?? 1;
+  return p.own && !p.own.includes(id) ? 1 : Math.max(1, Math.min(CHAMP_LEVEL_MAX, Math.floor(level)));
+}
 // The enemy's strength in an expedition: well below an even match at stage 1, a little more each
 // stage (an even match around stage 8).
 const EXPEDITION_POWER_START = 0.6;
@@ -114,6 +125,8 @@ export interface PlayerState {
   place: number;
   // The champions this (human) coach owns. Absent: may pick any (bots, offline practice).
   own?: string[];
+  // Levels of the coach's champions above 1 (absent: all at level 1).
+  levels?: Record<string, number>;
   // What the coach did in each set fought so far: the order given and the item taken.
   log?: SetLog[];
   // A seat played from another player's recorded match instead of by a plain bot.
@@ -138,6 +151,8 @@ export interface Ghost {
   ban: string;
   champs: string[];
   sets: SetLog[];
+  // Levels of the champions the player took (above 1).
+  levels?: Record<string, number>;
 }
 
 export type Mode = "ranked" | "expedition";
@@ -290,14 +305,26 @@ function picksBefore(turn: number): number {
 
 // Joins the lobby. Answers false when the lobby is full or the match already began. `own`: the
 // champions this coach owns (absent: all of them).
-export function join(m: MatchState, id: string, name: string, own?: string[]): boolean {
+export function join(m: MatchState, id: string, name: string, own?: string[], levels?: Record<string, number>): boolean {
   if (player(m, id)) return true;
   if (m.phase !== "lobby" || m.players.length >= MAX_PLAYERS) return false;
   if (m.mode === "expedition" && m.players.length > 0) return false;
   const p = blankPlayer(id, name, false, m.players.length < 2 ? 0 : 1);
   if (own) p.own = own.filter(isChampion);
+  const lv = cleanLevels(levels);
+  if (lv) p.levels = lv;
   m.players.push(p);
   return true;
+}
+
+// Levels worth keeping: champions only, whole numbers from 2 up to the most.
+export function cleanLevels(levels: unknown): Record<string, number> | undefined {
+  if (!levels || typeof levels !== "object") return undefined;
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(levels as Record<string, unknown>)) {
+    if (isChampion(id) && typeof n === "number" && n >= 2) out[id] = Math.min(CHAMP_LEVEL_MAX, Math.floor(n));
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 // A human leaving: out of the lobby entirely, or handed to a bot mid-match until they come back.
@@ -351,24 +378,25 @@ export function forfeit(m: MatchState, id: string): void {
 
 // A champion on the field: one star, raised by its cost's boost, carrying its coach's items for it.
 // `power` raises it further (the enemy in a later expedition stage).
-export function champPiece(id: string, items: string[], tactic: Tactic = "none", power = 1): Piece {
+export function champPiece(id: string, items: string[], tactic: Tactic = "none", power = 1, level = 1): Piece {
   const def = unitDef(id);
-  const boost = def ? Math.round(CHAMP_BOOST[def.cost] * (CHAMP_TUNE[id] ?? 1) * power * 1000) / 1000 : 1;
+  const lift = 1 + CHAMP_LEVEL_STEP * (Math.max(1, Math.min(CHAMP_LEVEL_MAX, level)) - 1);
+  const boost = def ? Math.round(CHAMP_BOOST[def.cost] * (CHAMP_TUNE[id] ?? 1) * power * lift * 1000) / 1000 : 1;
   return { id, star: 1, items: items.slice(0, MAX_ITEMS), boost, fury: CHAMP_FURY, tactic };
 }
 
 // Places a team's champions: melee in the front columns, ranged behind, spread over the rows.
-export function lineUp(team: { id: string; items: string[]; tactic?: Tactic }[], power = 1): Team {
+export function lineUp(team: { id: string; items: string[]; tactic?: Tactic; level?: number }[], power = 1): Team {
   const board: Team = new Array<Piece | null>(BOARD_COLS * 3).fill(null);
   const melee = team.filter((c) => (unitDef(c.id)?.range ?? 0) <= MELEE_REACH);
   const ranged = team.filter((c) => (unitDef(c.id)?.range ?? 0) > MELEE_REACH);
   const rows = [1, 0, 2];
-  const put = (list: { id: string; items: string[]; tactic?: Tactic }[], cols: number[]) => {
+  const put = (list: { id: string; items: string[]; tactic?: Tactic; level?: number }[], cols: number[]) => {
     list.forEach((c, i) => {
       const col = cols[Math.floor(i / 3)] ?? cols[cols.length - 1];
       let slot = rows[i % 3] * BOARD_COLS + col;
       while (board[slot]) slot = (slot + BOARD_COLS) % board.length;
-      board[slot] = champPiece(c.id, c.items, c.tactic ?? "none", power);
+      board[slot] = champPiece(c.id, c.items, c.tactic ?? "none", power, c.level ?? 1);
     });
   };
   put(melee, [0, 1]);
@@ -377,8 +405,8 @@ export function lineUp(team: { id: string; items: string[]; tactic?: Tactic }[],
 }
 
 export function teamBoard(m: MatchState, team: 0 | 1): Team {
-  const list: { id: string; items: string[]; tactic: Tactic }[] = [];
-  for (const p of teamOf(m, team)) p.champs.forEach((id, i) => list.push({ id, items: p.gear[i] ?? [], tactic: p.tactic }));
+  const list: { id: string; items: string[]; tactic: Tactic; level: number }[] = [];
+  for (const p of teamOf(m, team)) p.champs.forEach((id, i) => list.push({ id, items: p.gear[i] ?? [], tactic: p.tactic, level: champLevel(p, id) }));
   return lineUp(list, teamPower(m, team));
 }
 
@@ -564,8 +592,10 @@ function seatBots(m: MatchState): void {
     if (rec) {
       const p = blankPlayer(`rec-${seat}`, rec.name, true, team);
       p.rec = rec;
-      // A recorded coach also owns what its player took.
+      // A recorded coach also owns what its player took, at the levels it had.
       p.own = [...roster, ...rec.champs.filter((c) => isChampion(c) && !roster.includes(c))];
+      const lv = cleanLevels(rec.levels);
+      if (lv) p.levels = lv;
       m.players.push(p);
       used.add(rec.name);
       continue;

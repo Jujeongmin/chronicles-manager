@@ -1,5 +1,5 @@
 import { act, advance, forfeit, humans, join, leave, newMatch, player, rejoin, REJOIN_MS, type Action, type Ghost, type MatchState } from "../../src/game/rules/match";
-import { AccountService, ghostOf, ownedOf, profileOf, RECORDS, type Row, type Store } from "../../src/game/rules/service";
+import { AccountService, ghostOf, levelsOf, ownedOf, profileOf, RECORDS, type Row, type Store } from "../../src/game/rules/service";
 
 // The Verse8 game server. Rules live in src/game/rules (match.ts for a match, service.ts for accounts);
 // this file only wires them to Verse8: global stores for accounts, room state for a match, the room
@@ -224,6 +224,10 @@ export class Server {
     return accounts.buy($sender.account, id);
   }
 
+  upgrade(id: unknown) {
+    return accounts.upgrade($sender.account, id);
+  }
+
   async expeditionLadder() {
     await sweepAbandoned(Date.now());
     return accounts.expeditionLadder($sender.account);
@@ -298,7 +302,7 @@ export class Server {
           m.ghosts = await pickRecords(profileOf(account, u).rating);
         }
       }
-      if (!join(m, account, name, ownedOf(u))) return { ok: false as const, reason: "full" };
+      if (!join(m, account, name, ownedOf(u), levelsOf(u))) return { ok: false as const, reason: "full" };
       const me = player(m, account);
       // Time away is counted first, so someone back after the 20 seconds has already surrendered.
       if (me && m.phase !== "lobby") {

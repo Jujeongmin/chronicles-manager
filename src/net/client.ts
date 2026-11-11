@@ -19,6 +19,7 @@ export interface AccountsApi {
   expeditionLadder(): Promise<ExpeditionRow[]>;
   result(matchId: string): Promise<MatchResult | null>;
   buy(id: string): Promise<Profile>;
+  upgrade(id: string): Promise<Profile>;
   startExpedition(): Promise<ExpeditionStart>;
 }
 
@@ -90,6 +91,9 @@ export class OnlineAccounts implements AccountsApi {
   }
   buy(id: string) {
     return this.call<Profile>("buy", [id]);
+  }
+  upgrade(id: string) {
+    return this.call<Profile>("upgrade", [id]);
   }
   startExpedition() {
     return this.call<ExpeditionStart>("startExpedition");
@@ -283,6 +287,9 @@ export class OfflineAccounts implements AccountsApi {
   buy(id: string) {
     return offlineAccounts.buy(ME, id);
   }
+  upgrade(id: string) {
+    return offlineAccounts.upgrade(ME, id);
+  }
   startExpedition(): Promise<ExpeditionStart> {
     return offlineAccounts.startExpedition(ME);
   }
@@ -293,6 +300,8 @@ export interface LocalOptions {
   expedition?: { stage: number };
   // The champions the player owns (practice: all of them).
   own?: string[];
+  // Levels of the player's champions.
+  levels?: Record<string, number>;
   // The tutorial match: a weak enemy, so the first match is won.
   easy?: boolean;
 }
@@ -315,7 +324,7 @@ export class LocalMatch implements MatchClient {
       : newMatch(`local-${Date.now().toString(36)}`, seed, Date.now());
     this.paid = stage > 0;
     if (options.easy) this.m.easy = true;
-    join(this.m, ME, name, options.own);
+    join(this.m, ME, name, options.own, options.levels);
     // No one else is coming: start right away.
     this.m.endsAt = Date.now();
     this.timer = window.setInterval(() => this.tick(), 250);

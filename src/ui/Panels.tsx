@@ -339,9 +339,6 @@ export function EndScreen({ match, me, result, onBack, onLadder, onNextStage }: 
               </span>
             )}
             {(result?.gold ?? 0) > 0 && <span className="end-gold">+<Gold amount={result?.gold ?? 0} /></span>}
-            {result?.levelUps?.map((u) => (
-              <span key={u.id} className="end-levelup">{t("masteryUp")} · {unitName(u.id)} <b>{u.level}</b></span>
-            ))}
           </div>
         )}
         <div className="row">

@@ -1,23 +1,17 @@
 import { useState } from "react";
 import { sfx } from "../game/audio/sfx";
 import { errorText, t, traitName, unitName } from "../game/i18n";
-import { CHAMPIONS, STARTER_CHAMPIONS } from "../game/rules/match";
-import { championPrice, masteryLevel, MASTERY_MAX, MASTERY_STEPS, type Profile } from "../game/rules/service";
+import { CHAMP_LEVEL_MAX, CHAMP_LEVEL_STEP, CHAMPIONS, STARTER_CHAMPIONS } from "../game/rules/match";
+import { championPrice, levelPrice, type Profile } from "../game/rules/service";
 import { unitDef } from "../game/rules/units";
 import type { AccountsApi } from "../net/client";
 import { errorCode } from "../net/client";
 import { Emblem } from "./Emblem";
 import { Portrait } from "./Portrait";
 
-// Mastery as stars (filled up to the level); a mastered champion's stars are gold.
-export function MasteryStars({ xp, size = 7 }: { xp: number; size?: number }) {
-  const level = masteryLevel(xp);
-  if (level === 0) return null;
-  return (
-    <span className={`mstars${level >= MASTERY_MAX ? " master" : ""}`} aria-label={`${t("masteryWord")} ${level}`}>
-      {Array.from({ length: level }, (_, i) => <i key={i} style={{ width: size, height: size }} />)}
-    </span>
-  );
+// A champion's level as a small badge ("Lv.3"); gold at the most.
+export function ChampLevel({ level }: { level: number }) {
+  return <span className={`lv-badge${level >= CHAMP_LEVEL_MAX ? " max" : ""}`}>Lv.{level}</span>;
 }
 
 // A small gold coin and an amount.
@@ -30,16 +24,16 @@ export function Gold({ amount }: { amount: number }) {
   );
 }
 
-// Every champion: owned ones with their mastery, the others with their price to buy.
+// Every champion: owned ones with their level and the price of the next, the others with their price.
 export function ChampionsPanel({ api, profile, onBought, onClose }: { api: AccountsApi; profile: Profile; onBought(p: Profile): void; onClose(): void }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const owned = new Set(profile.owned);
-  const buy = async (id: string) => {
+  const spend = async (id: string, act: (id: string) => Promise<Profile>) => {
     setBusy(id);
     setError("");
     try {
-      onBought(await api.buy(id));
+      onBought(await act(id));
       sfx.play("buy");
     } catch (e) {
       setError(errorText(errorCode(e)));
@@ -48,12 +42,12 @@ export function ChampionsPanel({ api, profile, onBought, onClose }: { api: Accou
       setBusy("");
     }
   };
-  // Owned first (most mastered first), then the rest by price.
+  // Owned first (highest level first), then the rest by price.
   const list = CHAMPIONS.slice().sort((a, b) => {
     const oa = owned.has(a) ? 0 : 1;
     const ob = owned.has(b) ? 0 : 1;
     if (oa !== ob) return oa - ob;
-    if (oa === 0) return (profile.mastery[b] ?? 0) - (profile.mastery[a] ?? 0);
+    if (oa === 0) return (profile.levels[b] ?? 1) - (profile.levels[a] ?? 1);
     return championPrice(a) - championPrice(b);
   });
   return (
@@ -69,23 +63,29 @@ export function ChampionsPanel({ api, profile, onBought, onClose }: { api: Accou
           {list.map((id) => {
             const def = unitDef(id);
             const have = owned.has(id);
-            const xp = profile.mastery[id] ?? 0;
-            const level = masteryLevel(xp);
-            const next = MASTERY_STEPS[level];
+            const level = profile.levels[id] ?? 1;
+            const next = levelPrice(level);
             const price = championPrice(id);
             return (
-              <div key={id} className={`shop-card role-${def?.cls ?? ""}${have ? " have" : ""}${level >= MASTERY_MAX ? " master" : ""}`}>
+              <div key={id} className={`shop-card role-${def?.cls ?? ""}${have ? " have" : ""}${have && level >= CHAMP_LEVEL_MAX ? " master" : ""}`}>
                 <span className="shop-art"><Portrait id={id} width={64} height={54} scale={1} /></span>
                 <span className="shop-name">{unitName(id)}</span>
                 {def && <span className="shop-role"><Emblem trait={def.cls} size={10} />{traitName(def.cls)}</span>}
+                {STARTER_CHAMPIONS.includes(id) && <em className="starter">{t("starterWord")}</em>}
                 {have ? (
-                  <span className="shop-mastery">
-                    {level >= MASTERY_MAX ? <b className="master-title">{t("masterTitle")}</b> : <MasteryStars xp={xp} />}
-                    <span className="mbar"><i style={{ width: `${next ? Math.min(100, (xp / next) * 100) : 100}%` }} /></span>
-                    {STARTER_CHAMPIONS.includes(id) && <em className="starter">{t("starterWord")}</em>}
+                  <span className="shop-level">
+                    <ChampLevel level={level} />
+                    {level > 1 && <em className="lv-bonus">+{Math.round(CHAMP_LEVEL_STEP * (level - 1) * 100)}%</em>}
+                    {next > 0 ? (
+                      <button className="btn small shop-up" disabled={busy !== "" || profile.gold < next} onClick={() => void spend(id, (c) => api.upgrade(c))} title={t("levelUpHint")}>
+                        {t("champUp")} <Gold amount={next} />
+                      </button>
+                    ) : (
+                      <b className="lv-max">{t("maxWord")}</b>
+                    )}
                   </span>
                 ) : (
-                  <button className="btn gold small shop-buy" disabled={busy !== "" || profile.gold < price} onClick={() => void buy(id)}>
+                  <button className="btn gold small shop-buy" disabled={busy !== "" || profile.gold < price} onClick={() => void spend(id, (c) => api.buy(c))}>
                     <Gold amount={price} />
                   </button>
                 )}

@@ -1,5 +1,5 @@
 import { hashText } from "./rng";
-import { CHAMPIONS, EXPEDITION_LIVES, isChampion, rankDelta, RuleError, STARTER_CHAMPIONS, type Ghost, type MatchState, type PlayerState, type SetLog } from "./match";
+import { CHAMP_LEVEL_MAX, CHAMPIONS, cleanLevels, EXPEDITION_LIVES, isChampion, rankDelta, RuleError, STARTER_CHAMPIONS, type Ghost, type MatchState, type PlayerState, type SetLog } from "./match";
 import { unitDef, type Cost } from "./units";
 
 // Accounts: names, rank points and the season ladder, gold and the champions bought with it, champion
@@ -35,12 +35,13 @@ export function championPrice(id: string): number {
   return def ? PRICE[def.cost] : 0;
 }
 
-// Mastery: experience per champion (a match played +1, won +2 more), five levels.
-export const MASTERY_STEPS = [3, 8, 16, 30, 50];
-export const MASTERY_MAX = MASTERY_STEPS.length;
+// Gold to raise an owned champion to the next level: from level 1 to 2, 2 to 3, and so on up to
+// CHAMP_LEVEL_MAX (match.ts, which also holds what a level is worth in a fight).
+export const LEVEL_PRICE = [100, 200, 300, 400];
 
-export function masteryLevel(xp: number): number {
-  return MASTERY_STEPS.filter((need) => xp >= need).length;
+// The price of the next level for a champion at this level (0 when it is at the most).
+export function levelPrice(level: number): number {
+  return level >= CHAMP_LEVEL_MAX ? 0 : LEVEL_PRICE[Math.max(1, level) - 1] ?? 0;
 }
 
 export interface Row extends Record<string, unknown> {
@@ -78,8 +79,8 @@ export interface Profile {
   gold: number;
   // Champions this account may pick: the starters and those bought.
   owned: string[];
-  // Mastery experience per champion.
-  mastery: Record<string, number>;
+  // Levels of owned champions above 1.
+  levels: Record<string, number>;
   expedition: Expedition;
   // How often this account's recorded coach played in other players' matches, and won.
   recPlays: number;
@@ -109,8 +110,6 @@ export interface MatchResult {
   // Expedition: the stage played, and the run as it stands after it.
   stage?: number;
   expedition?: Expedition;
-  // Champions whose mastery went up a level in this match.
-  levelUps?: { id: string; level: number }[];
 }
 
 const ADJECTIVES = ["Red", "Blue", "Black", "Silver", "Golden", "Frost", "Storm", "Quiet", "Wild", "Bright", "Sleepy", "Roaming"];
@@ -148,12 +147,11 @@ export function ownedOf(u: Record<string, unknown>): string[] {
   return CHAMPIONS.filter((id) => STARTER_CHAMPIONS.includes(id) || bought.has(id));
 }
 
-function masteryOf(u: Record<string, unknown>): Record<string, number> {
+// The levels of an account's owned champions (above 1).
+export function levelsOf(u: Record<string, unknown>): Record<string, number> {
+  const owned = ownedOf(u);
   const out: Record<string, number> = {};
-  const raw = u.mastery;
-  if (raw && typeof raw === "object") {
-    for (const [id, xp] of Object.entries(raw as Record<string, unknown>)) if (isChampion(id) && typeof xp === "number" && xp > 0) out[id] = xp;
-  }
+  for (const [id, n] of Object.entries(cleanLevels(u.levels) ?? {})) if (owned.includes(id)) out[id] = n;
   return out;
 }
 
@@ -174,7 +172,7 @@ export function profileOf(account: string, u: Record<string, unknown>, record?: 
     wins: num(u.wins, 0),
     gold: Math.max(0, num(u.gold, 0)),
     owned: ownedOf(u),
-    mastery: masteryOf(u),
+    levels: levelsOf(u),
     expedition: expeditionOf(u),
     recPlays: num(record?.plays, 0),
     recWins: num(record?.wins, 0),
@@ -192,7 +190,10 @@ function paidMatches(u: Record<string, unknown>): string[] {
 function recordOf(p: PlayerState, name: string, rating: number): Omit<Ghost, "id"> | null {
   if (p.surrendered || p.champs.length < 2) return null;
   const sets: SetLog[] = (p.log ?? []).map((s) => ({ tactic: s.tactic, item: s.item }));
-  return { key: hashText(p.id), name, rating, ban: p.ban ?? "", champs: p.champs.slice(0, 2), sets };
+  const champs = p.champs.slice(0, 2);
+  const levels: Record<string, number> = {};
+  for (const id of champs) if ((p.levels?.[id] ?? 1) > 1) levels[id] = p.levels?.[id] ?? 1;
+  return { key: hashText(p.id), name, rating, ban: p.ban ?? "", champs, sets, levels };
 }
 
 export class AccountService {
@@ -262,6 +263,23 @@ export class AccountService {
     return this.profile(account);
   }
 
+  // Raises an owned champion one level with gold.
+  async upgrade(account: string, id: unknown): Promise<Profile> {
+    if (typeof id !== "string" || !isChampion(id)) throw new RuleError("badAction");
+    await this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      if (!ownedOf(u).includes(id)) throw new RuleError("notOwned");
+      const levels = levelsOf(u);
+      const level = levels[id] ?? 1;
+      if (level >= CHAMP_LEVEL_MAX) throw new RuleError("maxLevel");
+      const price = levelPrice(level);
+      const gold = Math.max(0, num(u.gold, 0));
+      if (gold < price) throw new RuleError("noGold");
+      await this.store.setUser(account, { gold: gold - price, levels: { ...levels, [id]: level + 1 } });
+    });
+    return this.profile(account);
+  }
+
   // Starts an expedition run if none is under way, and answers the run.
   async startExpedition(account: string): Promise<Expedition> {
     return this.store.lock(`player:${account}`, async () => {
@@ -315,16 +333,6 @@ export class AccountService {
         patch.activeRoom = "";
         patch.activeAt = 0;
       }
-      // Mastery for the champions this coach played (borrowed ones too).
-      const mastery = masteryOf(u);
-      const levelUps: { id: string; level: number }[] = [];
-      for (const id of p.champs) {
-        const before = mastery[id] ?? 0;
-        mastery[id] = before + 1 + (won ? 2 : 0);
-        const level = masteryLevel(mastery[id]);
-        if (level > masteryLevel(before)) levelUps.push({ id, level });
-      }
-      patch.mastery = mastery;
       let rating = num(u.rating, START_RATING);
       let delta = 0;
       let gold = 0;
@@ -385,7 +393,6 @@ export class AccountService {
       result.delta = delta;
       result.rating = rating;
       result.gold = gold;
-      if (levelUps.length) result.levelUps = levelUps;
       patch.lastResult = result;
       await this.store.setUser(account, patch);
     });
@@ -406,5 +413,6 @@ export function ghostOf(row: Row): Ghost | null {
   const sets: SetLog[] = Array.isArray(row.sets)
     ? (row.sets as unknown[]).map((s) => s as Partial<SetLog>).filter((s) => typeof s?.tactic === "string").map((s) => ({ tactic: s.tactic as SetLog["tactic"], item: typeof s.item === "string" ? s.item : "" }))
     : [];
-  return { id: row.__id, key: num(row.key, 0), name: row.name, rating: num(row.rating, START_RATING), ban, champs, sets };
+  const levels = cleanLevels(row.levels);
+  return { id: row.__id, key: num(row.key, 0), name: row.name, rating: num(row.rating, START_RATING), ban, champs, sets, ...(levels ? { levels } : {}) };
 }

@@ -257,7 +257,7 @@ export function App() {
   useEffect(() => {
     if (!firstRun.current || !started || !profile || client) return;
     firstRun.current = false;
-    enter(new LocalMatch(profile.name, { own: profile.owned, easy: true }));
+    enter(new LocalMatch(profile.name, { own: profile.owned, levels: profile.levels, easy: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started, profile, client]);
 
@@ -298,7 +298,7 @@ export function App() {
   // Practice; with the tutorial (asked for, or never seen) the enemy is weak, so it is won.
   const practice = (tutorial = false) => {
     if (!profile) return;
-    enter(new LocalMatch(profile.name, { own: profile.owned, easy: tutorial || !tutorialSeen() }));
+    enter(new LocalMatch(profile.name, { own: profile.owned, levels: profile.levels, easy: tutorial || !tutorialSeen() }));
   };
 
   // The next expedition stage (a new run if none is under way): a private room on the server, or
@@ -311,7 +311,7 @@ export function App() {
       if (run.roomId) {
         enter(await OnlineMatch.connect(server as unknown as RemoteServer, joinRoom, leaveRoom, account, run.roomId));
       } else {
-        enter(new LocalMatch(profile.name, { expedition: { stage: run.stage }, own: profile.owned }));
+        enter(new LocalMatch(profile.name, { expedition: { stage: run.stage }, own: profile.owned, levels: profile.levels }));
       }
     } catch (e) {
       showToast(errorText(errorCode(e)));
