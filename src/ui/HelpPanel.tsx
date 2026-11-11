@@ -20,8 +20,9 @@ const L = {
   growth: ["밴픽과 세트", "Draft & Sets"],
   traits: ["시너지", "Synergies"],
   units: ["챔피언 도감", "Champions"],
-  live4: ["2대2 감독 대전", "2v2 coaches' match"],
-  botsFill: ["감독 4명 · 빈자리는 봇이 채웁니다", "Four coaches · bots fill empty seats"],
+  live4: ["원정: 단계를 하나씩 돌파하세요", "Expedition: clear stage after stage"],
+  botsFill: ["나 + 봇 팀원 vs 적 감독 2명 · 단판 승부 · 이기면 다음 단계, 목숨 3개", "You + a bot mate vs two enemy coaches · one set · win to go on, 3 lives"],
+  pvpBest: ["PvP 2대2: 3판 2선승", "PvP 2v2: best of three"],
   you: ["나", "You"],
   mate: ["팀원", "Mate"],
   foe: ["상대", "Rival"],
@@ -148,7 +149,7 @@ function RulesTab() {
         <div className="hp-box win">
           <div className="hp-crown">★</div>
           <div>
-            <b className="hp-big">{l("bestOf")}</b>
+            <b className="hp-big">{l("pvpBest")}</b>
             <div className="hp-sub">{l("rankPts")}</div>
             <div className="hp-places">
               <span className="up">{l("winWord")} <b>+{rankDelta(1)}</b></span>

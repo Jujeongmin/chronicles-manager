@@ -98,8 +98,8 @@ export function unitName(id: string): string {
 
 const TEXT = {
   // Title
-  start: ["대전 찾기", "Find Match"],
-  practice: ["연습 (봇 3명)", "Practice"],
+  start: ["PvP 대전", "PvP Match"],
+  practice: ["연습", "Practice"],
   ranking: ["랭킹", "Ranking"],
   howTo: ["게임 방법", "How to Play"],
   // Expedition
@@ -109,6 +109,20 @@ const TEXT = {
   livesWord: ["목숨", "Lives"],
   expRun: ["진행 중", "Under way"],
   expNewRun: ["새 원정", "New run"],
+  pickNameShort: ["닉네임 정하기", "Set name"],
+  expStepDraft: ["챔피언 고르기", "Pick champions"],
+  expStepSupply: ["아이템 장착", "Equip items"],
+  expStepFight: ["자동 전투", "Auto battle"],
+  expStart: ["원정 출발", "Start Expedition"],
+  expContinue: ["원정 이어하기", "Continue Expedition"],
+  expHowTitle: ["원정은 이렇게 해요", "How an expedition works"],
+  expHowLead: ["당신은 감독! 직접 싸우지 않아요. 챔피언을 고르고 준비시키면 알아서 싸워요.", "You are the coach: you don't fight. Choose and prepare your champions, and they fight on their own."],
+  expHow1: ["고르기: 적 챔피언 1명을 금지하고, 내 챔피언 2명을 골라요", "Pick: ban one enemy champion, then pick two of yours"],
+  expHow2: ["준비: 작전을 정하고 아이템을 장착해요", "Prepare: choose orders and equip an item"],
+  expHow3: ["전투: 자동으로 싸워요. 적을 모두 쓰러뜨리면 클리어!", "Battle: it plays itself. Defeat every foe to clear the stage!"],
+  expHow4: ["이기면 골드 + 다음 단계(적이 더 강해짐). 지면 목숨 -1, 목숨은 3개", "Win: gold and the next, stronger stage. Lose: one of three lives"],
+  expTutFirst: ["튜토리얼 먼저 (추천)", "Tutorial first (recommended)"],
+  expGoNow: ["바로 출발", "Go now"],
   bestStage: ["최고 기록", "Best"],
   expRanking: ["원정 랭킹", "Expedition"],
   rankedTab: ["랭크", "Ranked"],
@@ -144,7 +158,7 @@ const TEXT = {
   settings: ["설정", "Settings"],
   soundOn: ["소리 켬", "Sound on"],
   soundOff: ["소리 끔", "Sound off"],
-  tagline: ["감독이 되어 챔피언을 밴픽하고, 2대2 팀 대전에서 3판 2선승하라", "Coach your champions: ban, pick and win a 2v2 team match, best of three"],
+  tagline: ["감독이 되어 챔피언 팀을 꾸리고 원정을 돌파하라", "Coach a team of champions through the expedition"],
   liveNote: ["4인 실시간 2대2 · 빈자리는 봇", "4-player live 2v2 · bots fill empty seats"],
   editName: ["닉네임 변경", "Change name"],
   pickName: ["닉네임을 정해 주세요", "Pick a nickname"],
@@ -340,6 +354,7 @@ export function stageLabel(n: number): string {
 const ERRORS: Record<string, Pair> = {
   noGold: ["골드가 부족합니다", "Not enough gold"],
   notOwned: ["보유하지 않은 챔피언입니다", "You do not own that champion"],
+  notTheirs: ["상대 팀이 보유하지 않은 챔피언입니다", "The enemy team does not own that champion"],
   alreadyOwned: ["이미 보유한 챔피언입니다", "You already own that champion"],
   notNow: ["지금은 할 수 없습니다", "Not now"],
   notYourTurn: ["내 차례가 아닙니다", "Not your turn"],

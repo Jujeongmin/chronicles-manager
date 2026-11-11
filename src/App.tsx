@@ -14,7 +14,7 @@ import { LoadingScreen } from "./ui/LoadingScreen";
 import { HelpPanel } from "./ui/HelpPanel";
 import { ChampionsPanel } from "./ui/Content";
 import { EndScreen, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels";
-import { TitleScreen } from "./ui/TitleScreen";
+import { ExpeditionIntro, TitleScreen } from "./ui/TitleScreen";
 import { Tutorial } from "./ui/Tutorial";
 
 const STAGE_W = 960;
@@ -28,6 +28,25 @@ function tutorialSeen(): boolean {
     return localStorage.getItem(TUTORIAL_KEY) === "1";
   } catch {
     return false;
+  }
+}
+
+// The expedition explained once, before the first run.
+const EXP_INTRO_KEY = "cm-exp-intro-seen";
+
+function expIntroSeen(): boolean {
+  try {
+    return localStorage.getItem(EXP_INTRO_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markExpIntroSeen(): void {
+  try {
+    localStorage.setItem(EXP_INTRO_KEY, "1");
+  } catch {
+    // Seeing it twice is fine.
   }
 }
 
@@ -54,7 +73,7 @@ export function App() {
   const [client, setClient] = useState<MatchClient | null>(null);
   const [match, setMatch] = useState<MatchState | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
-  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | "champions" | null>(null);
+  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | "champions" | "expIntro" | null>(null);
   const [tutorial, setTutorial] = useState(false);
   const [forceTutorial, setForceTutorial] = useState(false);
   const [toast, setToast] = useState("");
@@ -366,7 +385,8 @@ export function App() {
           busy={busy}
           onFind={() => void find()}
           onPractice={practice}
-          onExpedition={() => void expedition()}
+          onExpedition={() => (expIntroSeen() ? void expedition() : setPanel("expIntro"))}
+          onExpeditionHelp={() => setPanel("expIntro")}
           onChampions={() => setPanel("champions")}
           onLadder={() => setPanel("ladder")}
           onHelp={() => setPanel("help")}
@@ -394,6 +414,23 @@ export function App() {
       )}
       {panel === "ladder" && <LadderPanel api={api} profile={profile} onEditName={() => setPanel("settings")} onClose={() => setPanel(null)} />}
       {panel === "champions" && profile && <ChampionsPanel api={api} profile={profile} onBought={setProfile} onClose={() => setPanel(null)} />}
+      {panel === "expIntro" && (
+        <ExpeditionIntro
+          tutorialDone={tutorialSeen()}
+          onTutorial={() => {
+            markExpIntroSeen();
+            setPanel(null);
+            setForceTutorial(true);
+            practice();
+          }}
+          onGo={() => {
+            markExpIntroSeen();
+            setPanel(null);
+            void expedition();
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
       {panel === "help" && (
         <HelpPanel
           onClose={() => setPanel(null)}

@@ -54,7 +54,7 @@ const STEPS: Step[] = [
 
   // ---- battle
   { phase: ["battle"], target: null, ko: "전투는 자동으로 진행돼요. 근접 챔피언은 앞줄, 원거리는 뒷줄에 서요. 양옆에 켜진 시너지가 보이고, 마우스를 올리면 효과가 나와요.", en: "Fights play out on their own: melee champions in front, ranged behind. Both teams' synergies show at the sides; hover one to read it." },
-  { phase: ["battle"], target: null, ko: "세트가 끝나면 다시 세트 준비로 돌아가요. 먼저 2세트를 이기면 승리! 이제 혼자서도 할 수 있어요. 행운을 빌어요, 감독님!", en: "After the set you're back at set prep. Win two sets to win the match. You've got this, coach. Good luck!" },
+  { phase: ["battle"], target: null, ko: "세트가 끝나면 다시 세트 준비로 돌아가요. 먼저 2세트를 이기면 승리! 이제 혼자서도 할 수 있어요. 연습이 끝나면 타이틀 화면의 '원정'에 도전해 보세요. 원정은 단판 승부로 단계를 하나씩 돌파하는 모드예요. 행운을 빌어요, 감독님!", en: "After the set you're back at set prep. Win two sets to win the match. You've got this, coach. After practice, take on the Expedition from the title screen: one-set fights, stage after stage. Good luck!" },
 ];
 
 interface Rect {

@@ -42,12 +42,12 @@ describe("matchmaking", () => {
       expect(answer.ok).toBe(true);
     }
     server.connect({ account: "p1", roomId: room });
-    const m = await server.act({ t: "ban", id: "valkyrie" });
+    const m = await server.act({ t: "ban", id: "ogre_chief" });
     expect(m.phase).toBe("ban");
     expect(m.players.length).toBe(4);
     expect(m.players.every((p: any) => !p.bot)).toBe(true);
     expect(m.players.map((p: any) => p.team)).toEqual([0, 0, 1, 1]);
-    expect(m.bans).toContain("valkyrie");
+    expect(m.bans).toContain("ogre_chief");
     // A fifth player is turned away.
     await server.simulateJoin(room, "p5");
     server.connect({ account: "p5", roomId: room });
@@ -66,7 +66,7 @@ describe("matchmaking", () => {
     const first = await server.peek();
     expect(first.phase).toBe("ban");
     expect(first.players.length).toBe(4);
-    const after = await server.act({ t: "ban", id: "verdandi" });
+    const after = await server.act({ t: "ban", id: "ogre_bomber" });
     expect(after.rev).toBeGreaterThan(first.rev);
     const again = await server.peek();
     expect(again.rev).toBe(after.rev);
@@ -119,7 +119,7 @@ describe("matchmaking", () => {
     const r4 = m.players.find((p: any) => p.id === "r4");
     expect(r4.place).toBe(2);
     expect(r4.surrendered).toBe(true);
-    for (const [account, id] of [["r1", "valkyrie"], ["r2", "verdandi"], ["r3", "sea_god_ran"]]) {
+    for (const [account, id] of [["r1", "ogre_chief"], ["r2", "ogre_bomber"], ["r3", "boar_undead_mage"]]) {
       server.connect({ account, roomId: room });
       await server.act({ t: "ban", id });
     }
@@ -211,8 +211,8 @@ describe("a full 2v2 match with four people", () => {
       await server.arrive();
     }
     const as = (account: string) => server.connect({ account, roomId: room });
-    // Bans: each coach one distinct champion.
-    const bans = ["valkyrie", "verdandi", "sea_god_ran", "wing_knight"];
+    // Bans: each coach one distinct champion the other team owns (every account starts with the same eight).
+    const bans = ["jelly_spirit_priestess", "jelly_spirit_ice_plant", "ogre_bomber", "ogre_chief"];
     let m: any = null;
     for (let i = 0; i < 4; i++) {
       as(coaches[i]);
@@ -221,9 +221,10 @@ describe("a full 2v2 match with four people", () => {
     as("c1");
     m = await server.peek();
     expect(m.phase).toBe("pick");
-    // Picks in order: seats 0, 2, 3, 1, 0, 2, 3, 1, from the eight champions every account starts with.
+    // Picks in order: seats 0, 2, 3, 1, 0, 2, 3, 1: the four starters still open, then (none owned left
+    // open) borrowed ones.
     const order = [0, 2, 3, 1, 0, 2, 3, 1];
-    const open = ["lizard_warrior_horned", "lizard_warrior_scimitar", "boar_demon_mace", "boar_undead_mage", "jelly_spirit_priestess", "jelly_spirit_ice_plant", "ogre_bomber", "ogre_chief"];
+    const open = ["lizard_warrior_horned", "lizard_warrior_scimitar", "boar_demon_mace", "boar_undead_mage", "valkyrie", "verdandi", "sea_god_ran", "wing_knight"];
     // A champion the coach does not own is refused while owned ones are open.
     as(coaches[0]);
     expect(await errorOf(server.act({ t: "pick", id: "white_lion_knight" }))).toContain("notOwned");

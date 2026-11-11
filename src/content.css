@@ -339,3 +339,247 @@
 .end-levelup b {
   font-weight: normal;
 }
+
+/* ---------------------------------------------------------------- title: expedition first */
+.menu {
+  width: 340px;
+}
+
+.exp-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 12px 10px;
+  background: rgba(26, 17, 11, 0.86);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold-lo), 0 0 0 6px var(--ink);
+}
+
+.exp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exp-title {
+  font-size: 26px;
+  line-height: 1;
+  color: var(--gold-hi);
+  text-shadow: 2px 2px 0 var(--ink);
+}
+
+.exp-help {
+  margin-left: auto;
+  min-width: 26px;
+}
+
+.exp-run {
+  font-size: 13px;
+  color: var(--paper);
+}
+
+.exp-run i {
+  font-style: normal;
+  color: #ff6a5a;
+  letter-spacing: 1px;
+}
+
+.exp-flow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.exp-flow > i {
+  font-style: normal;
+  font-size: 18px;
+  color: var(--gold);
+}
+
+.exp-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.exp-pic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--wood-lo);
+  box-shadow: inset 0 0 0 2px var(--wood-hi);
+}
+
+.exp-step em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-style: normal;
+  font-size: 13px;
+  color: var(--paper);
+}
+
+.exp-step em b {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  font-size: 10px;
+  font-weight: normal;
+  color: #2a1604;
+  background: var(--gold);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.title-col {
+  top: 34px;
+}
+
+.tagline {
+  margin-top: 8px;
+  max-width: 460px;
+}
+
+.menu {
+  margin-top: 12px;
+}
+
+.stage.compact .tagline {
+  max-width: 470px;
+}
+
+.stage.compact .menu {
+  width: 380px;
+}
+
+.stage.compact .exp-step em {
+  font-size: 15px;
+}
+
+/* ---------------------------------------------------------------- expedition intro */
+.panel.exp-intro {
+  width: 620px;
+  padding: 18px 24px 18px;
+  text-align: left;
+}
+
+.exp-intro h2 {
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.exp-lead {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--paper);
+  text-align: center;
+}
+
+.exp-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.exp-steps li {
+  display: grid;
+  grid-template-columns: 22px 96px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--wood-lo);
+  box-shadow: inset 0 0 0 2px var(--wood-hi);
+}
+
+.exp-num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: #2a1604;
+  background: var(--gold);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.exp-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  font-size: 12px;
+  color: var(--gold-hi);
+}
+
+.exp-art .flip {
+  display: inline-flex;
+  transform: scaleX(-1);
+}
+
+.exp-item {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.exp-hearts {
+  font-size: 20px;
+  color: #ff6a5a;
+  letter-spacing: 2px;
+}
+
+.exp-text {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--paper);
+}
+
+.exp-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.stage.compact .exp-text,
+.stage.compact .exp-lead {
+  font-size: 16px;
+}
+
+/* Phones: the expedition card and two button rows must still leave room for the profile. */
+.stage.compact .title-col {
+  top: 16px;
+}
+
+.stage.compact .title-logo .logo.one-line {
+  font-size: 44px;
+  line-height: 50px;
+}
+
+.stage.compact .menu {
+  gap: 6px;
+}
+
+.stage.compact .menu .btn {
+  min-height: 40px;
+}
+
+.stage.compact .menu .btn.big {
+  min-height: 50px;
+}
+
+.who {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.who .tier {
+  font-size: 14px;
+}

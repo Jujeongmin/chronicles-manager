@@ -1,0 +1,346 @@
+/* Surfaces: not every box is the same brown wood panel. Each kind of thing gets its own material,
+   all in the same dark pixel-fantasy tone:
+   - war table (slate, cold steel corners): the draft board where champions are chosen
+   - team banners (navy / crimson): coach cards of each team
+   - war pennant (deep crimson, cut corners): the expedition card on the title
+   - stone tablet (grey stone, bevel): the hall of fame
+   - parchment (light paper, ink): reading material, the expedition intro
+   Loaded last so it wins over the older layers. */
+
+:root {
+  --slate: #10141c;
+  --slate-hi: #2a3446;
+  --steel: #6f7f99;
+  --navy: #13233a;
+  --navy-lo: #0a1320;
+  --crimson: #3b1219;
+  --crimson-lo: #1b0a10;
+  --stone: #34363d;
+  --stone-lo: #1e2025;
+  --parch: #e8d9b0;
+  --parch-lo: #c9b483;
+  --ink-text: #2a1a0e;
+  --seal: #9b2a1f;
+}
+
+/* ---------------------------------------------------------------- war table: the draft board */
+.draft-center {
+  position: relative;
+  background:
+    repeating-linear-gradient(0deg, rgba(120, 140, 170, 0.05) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(120, 140, 170, 0.05) 0 1px, transparent 1px 24px),
+    linear-gradient(180deg, rgba(20, 26, 36, 0.94), rgba(10, 12, 18, 0.94));
+  box-shadow: inset 0 0 0 1px var(--slate-hi), inset 0 0 40px rgba(0, 0, 0, 0.6);
+}
+
+/* Steel corner brackets. */
+.draft-center::before,
+.draft-center::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.draft-center::before {
+  left: -2px;
+  top: -2px;
+  border-left: 3px solid var(--steel);
+  border-top: 3px solid var(--steel);
+}
+
+.draft-center::after {
+  right: -2px;
+  bottom: -2px;
+  border-right: 3px solid var(--steel);
+  border-bottom: 3px solid var(--steel);
+}
+
+/* The call over the board: a ribbon with notched ends. */
+.draft-call {
+  margin: 0 10px;
+  background: #1f2633;
+  box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%, 10px 50%);
+}
+
+.draft-call.live {
+  background: linear-gradient(180deg, var(--gold-hi), var(--gold) 60%, #c8932f);
+  box-shadow: none;
+}
+
+/* ---------------------------------------------------------------- team banners: coach cards */
+.coach.us {
+  background: linear-gradient(180deg, var(--navy), var(--navy-lo));
+  box-shadow: inset 4px 0 0 #3d74b8, inset 0 0 0 1px #24456e;
+}
+
+.coach.them {
+  background: linear-gradient(180deg, var(--crimson), var(--crimson-lo));
+  box-shadow: inset -4px 0 0 #b8443d, inset 0 0 0 1px #6e2a24;
+}
+
+.coach.me {
+  box-shadow: inset 4px 0 0 var(--gold), inset 0 0 0 1px var(--gold-lo), 0 0 12px rgba(232, 184, 74, 0.25);
+}
+
+/* ---------------------------------------------------------------- war pennant: expedition card */
+.exp-hero {
+  position: relative;
+  padding: 10px 14px 12px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 150, 90, 0.16), transparent 60%),
+    linear-gradient(180deg, var(--crimson), var(--crimson-lo));
+  box-shadow: inset 0 3px 0 var(--gold), inset 0 0 0 1px #6e2a24;
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%, 0 8px);
+}
+
+.exp-pic {
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(255, 200, 150, 0.25);
+}
+
+/* ---------------------------------------------------------------- stone tablet: hall of fame */
+.hall {
+  background: linear-gradient(180deg, var(--stone), var(--stone-lo));
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.45),
+    0 0 0 2px var(--ink);
+}
+
+.hall-title {
+  color: #e6e2d6;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ---------------------------------------------------------------- parchment: expedition intro */
+.panel.exp-intro {
+  color: var(--ink-text);
+  background:
+    radial-gradient(130% 120% at 50% 40%, var(--parch) 55%, var(--parch-lo) 100%);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px #7a5a2c, 0 0 0 7px var(--ink), 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.exp-intro h2 {
+  color: var(--seal);
+  text-shadow: none;
+}
+
+.exp-lead,
+.exp-text {
+  color: var(--ink-text);
+}
+
+.exp-steps {
+  gap: 0;
+}
+
+.exp-steps li {
+  background: none;
+  box-shadow: none;
+  border-bottom: 2px dashed rgba(42, 26, 14, 0.25);
+}
+
+.exp-steps li:last-child {
+  border-bottom: 0;
+}
+
+.exp-num {
+  color: #fbe9d0;
+  background: var(--seal);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #5e140d;
+}
+
+.exp-art {
+  color: var(--seal);
+}
+
+.exp-hearts {
+  color: var(--seal);
+}
+
+/* ---------------------------------------------------------------- champion cards: tinted by role */
+.champ {
+  --role: #7cc8ea;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--role) 22%, transparent), transparent 55%),
+    #141821;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--role) 45%, #000);
+}
+
+.champ.role-guardian { --role: #7cc8ea; }
+.champ.role-warrior { --role: #e8a85a; }
+.champ.role-assassin { --role: #c890ff; }
+.champ.role-ranger { --role: #9ae07a; }
+.champ.role-mage { --role: #ff9ad0; }
+.champ.role-mystic { --role: #fff2a0; }
+
+.champ:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--role) 36%, transparent), transparent 70%),
+    #1b2130;
+}
+
+.champ.rec:not(.on) {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+
+.champ.on {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--role) 40%, transparent), transparent 80%),
+    #222a3a;
+  box-shadow: inset 0 0 0 2px var(--gold-hi), 0 0 0 2px var(--gold);
+}
+
+.champ:disabled {
+  background: #0c0e13;
+  box-shadow: inset 0 0 0 1px #20242e;
+}
+
+/* ---------------------------------------------------------------- set prep: command deck */
+.plan-mine {
+  background:
+    linear-gradient(180deg, rgba(26, 32, 44, 0.95), rgba(10, 12, 18, 0.95));
+  box-shadow: inset 0 2px 0 var(--steel), inset 0 0 0 1px var(--slate-hi);
+}
+
+.plan-title {
+  padding: 0 12px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 50%, 100% 100%, 0 100%, 6px 50%);
+  box-shadow: none;
+}
+
+/* My champions: on the team's navy banner. */
+.plan-champ {
+  background: linear-gradient(180deg, var(--navy), var(--navy-lo));
+  box-shadow: inset 0 0 0 1px #2f5688;
+}
+
+.plan-champ.can {
+  box-shadow: inset 0 0 0 2px var(--gold-hi), 0 0 10px rgba(255, 224, 138, 0.35);
+}
+
+/* Supply items: paper tags tied to the crate. */
+.supply {
+  background: linear-gradient(180deg, var(--parch), var(--parch-lo));
+  box-shadow: inset 0 0 0 1px #7a5a2c, 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+
+.supply span {
+  color: var(--ink-text);
+}
+
+.supply:hover {
+  background: linear-gradient(180deg, #f3e6c2, var(--parch));
+}
+
+.supply.on {
+  background: linear-gradient(180deg, #fff1c8, #e9cf8a);
+  box-shadow: inset 0 0 0 2px var(--seal), 0 0 0 2px var(--gold);
+}
+
+/* The side column: dark glass, no frame. */
+.plan-side {
+  background: rgba(8, 10, 14, 0.8);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ---------------------------------------------------------------- shop: merchant's velvet */
+.panel.shop-panel {
+  --velvet: #10241f;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(110, 200, 160, 0.10), transparent 60%),
+    linear-gradient(180deg, #163029, var(--velvet));
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #b98a2e, 0 0 0 6px var(--ink);
+}
+
+.shop-panel h2 {
+  color: #f2d27a;
+}
+
+.shop-card {
+  --role: #7cc8ea;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--role) 20%, transparent), transparent 55%),
+    #0b1714;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--role) 40%, #000);
+}
+
+.shop-card.role-guardian { --role: #7cc8ea; }
+.shop-card.role-warrior { --role: #e8a85a; }
+.shop-card.role-assassin { --role: #c890ff; }
+.shop-card.role-ranger { --role: #9ae07a; }
+.shop-card.role-mage { --role: #ff9ad0; }
+.shop-card.role-mystic { --role: #fff2a0; }
+
+/* Not owned yet: behind the glass, its price on a gold tag. */
+.shop-card:not(.have) {
+  background: #08100e;
+  box-shadow: inset 0 0 0 1px #1d3a32;
+}
+
+.shop-card.master {
+  box-shadow: inset 0 0 0 2px var(--gold), 0 0 10px rgba(232, 184, 74, 0.3);
+}
+
+/* ---------------------------------------------------------------- ranking: carved stone */
+.panel.ladder-panel {
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, var(--stone), var(--stone-lo));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), inset 0 -3px 0 rgba(0, 0, 0, 0.45), 0 0 0 2px var(--ink), 0 0 0 4px #4c4f58, 0 0 0 6px var(--ink);
+}
+
+.ladder-panel h2 {
+  color: #ece6d6;
+}
+
+.ladder-panel .ladder {
+  background: rgba(10, 11, 14, 0.55);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ladder-panel .ladder-row + .ladder-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.ladder-panel .ladder-row.mine {
+  background: rgba(232, 184, 74, 0.16);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+
+/* ---------------------------------------------------------------- results: dawn for a win, ash for a loss */
+.panel.end-panel {
+  background: linear-gradient(180deg, #1c1f27, #0e1015);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #4a5263, 0 0 0 6px var(--ink);
+}
+
+.panel.end-panel.won {
+  background:
+    radial-gradient(90% 60% at 50% 0%, rgba(255, 200, 90, 0.35), transparent 70%),
+    linear-gradient(180deg, #3a2410, #170e07);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold), 0 0 0 6px var(--ink), 0 0 40px rgba(255, 190, 80, 0.25);
+}
+
+.end-team.us {
+  background: linear-gradient(180deg, var(--navy), var(--navy-lo));
+  box-shadow: inset 0 3px 0 #3d74b8;
+}
+
+.end-team.them {
+  background: linear-gradient(180deg, var(--crimson), var(--crimson-lo));
+  box-shadow: inset 0 3px 0 #b8443d;
+}
+
+.end-team.won {
+  box-shadow: inset 0 3px 0 var(--gold), 0 0 0 1px var(--gold-lo);
+}
+
+.ladder-panel .ladder-me {
+  background: rgba(10, 11, 14, 0.55);
+  box-shadow: inset 3px 0 0 var(--gold), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}

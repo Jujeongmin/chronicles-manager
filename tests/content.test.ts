@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  act, advance, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, teamBoard, teamPower,
+  act, advance, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayBan, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, teamBoard, teamPower,
   type Ghost, type MatchState,
 } from "../src/game/rules/match";
 import { hashText } from "../src/game/rules/rng";
@@ -87,6 +87,24 @@ describe("owning champions", () => {
     expect(mayPick(m, me, "ogre_bomber")).toBe(true);
     act(m, "me", { t: "pick", id: "ogre_bomber" });
     expect(me.champs).toEqual(["ogre_bomber"]);
+  });
+
+  it("a coach bans only champions the enemy team owns (bots own every champion)", () => {
+    const m = newMatch("ob", 4, 0);
+    join(m, "me", "Me", STARTER_CHAMPIONS);
+    join(m, "b", "B", STARTER_CHAMPIONS);
+    join(m, "c", "C", ["valkyrie", "verdandi"]);
+    join(m, "d", "D", ["wing_knight"]);
+    advance(m, 0);
+    const me = player(m, "me")!;
+    expect(mayBan(m, me, "ogre_bomber")).toBe(false);
+    expect(code(() => act(m, "me", { t: "ban", id: "ogre_bomber" }))).toBe("notTheirs");
+    expect(mayBan(m, me, "wing_knight")).toBe(true);
+    act(m, "me", { t: "ban", id: "valkyrie" });
+    expect(me.ban).toBe("valkyrie");
+    // A bot on the enemy team could pick anything, so anything may be banned.
+    delete player(m, "d")!.own;
+    expect(mayBan(m, player(m, "b")!, "ogre_bomber")).toBe(true);
   });
 
   it("a coach who lets the clock run out gets one of their own champions", () => {

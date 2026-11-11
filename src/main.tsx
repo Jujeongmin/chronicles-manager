@@ -13,6 +13,7 @@ import "./game-screen.css";
 import "./polish.css";
 import "./duel.css";
 import "./content.css";
+import "./surfaces.css";
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

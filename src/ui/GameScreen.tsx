@@ -4,7 +4,7 @@ import { errorText, itemName, stageLabel, t, traitEffect, traitName, unitName } 
 import { TACTICS, traits, type Tactic } from "../game/rules/battle";
 import { MAX_ITEMS } from "../game/rules/items";
 import {
-  BAN_MS, BATTLE_HOLD_MS, CHAMPIONS, PICK_MS, PICK_ORDER, PLAN_MS, battleLength, mayPick, picker, player, rejoinLeft, setsToWin, suggest, taken, teamBoard, teamOf,
+  BAN_MS, BATTLE_HOLD_MS, CHAMPIONS, PICK_MS, PICK_ORDER, PLAN_MS, battleLength, mayBan, mayPick, picker, player, rejoinLeft, setsToWin, suggest, taken, teamBoard, teamOf,
   type Action, type MatchState, type PlayerState,
 } from "../game/rules/match";
 import { CLASSES, MELEE_REACH, TRAIT_STEPS, unitDef, type Trait, type UnitDef } from "../game/rules/units";
@@ -301,18 +301,18 @@ function DraftBoard({ match, me, mastery, onSend, onFocus }: { match: MatchState
   const us = teamOf(match, me.team);
   const them = teamOf(match, me.team === 0 ? 1 : 0);
   const current = picker(match);
-  const list = useMemo(
-    () => CHAMPIONS.map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d)).filter((u) => !role || u.cls === role),
-    [role],
-  );
   const tips = canAct ? suggest(match, me) : [];
   // Picks are from the champions this coach owns, or any while none of them is open (borrowed).
   const owns = new Set(me.own ?? CHAMPIONS);
   const borrowing = !isBan && Boolean(me.own) && !me.own?.some((id) => !gone.has(id));
+  // Shown: during the ban, what the enemy team could pick (and the bans so far); during picks, only what
+  // this coach owns (everything when borrowing), taken ones greyed out.
+  const shown = (id: string) => (isBan ? gone.has(id) || mayBan(match, me, id) : owns.has(id) || borrowing);
+  const list = CHAMPIONS.filter(shown).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d)).filter((u) => !role || u.cls === role);
   const tipOf = (id: string) => tips.find((x) => x.id === id);
   useEffect(() => setChosen(null), [match.phase, match.pickTurn]);
   const confirm = () => {
-    if (!chosen || !canAct || gone.has(chosen) || (!isBan && !mayPick(match, me, chosen))) return;
+    if (!chosen || !canAct || gone.has(chosen) || (isBan ? !mayBan(match, me, chosen) : !mayPick(match, me, chosen))) return;
     onSend(isBan ? { t: "ban", id: chosen } : { t: "pick", id: chosen });
     sfx.play(isBan ? "cast" : "buy");
     setChosen(null);
@@ -351,12 +351,11 @@ function DraftBoard({ match, me, mastery, onSend, onFocus }: { match: MatchState
             const isBanned = banned.has(u.id);
             const isTaken = gone.has(u.id) && !isBanned;
             const tip = tipOf(u.id);
-            const locked = !owns.has(u.id) && !borrowing;
             return (
               <button
                 key={u.id}
-                className={`champ role-${u.cls}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}${tip ? " rec" : ""}${locked ? " locked" : ""}`}
-                disabled={isBanned || isTaken || (locked && !isBan)}
+                className={`champ role-${u.cls}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}${tip ? " rec" : ""}`}
+                disabled={isBanned || isTaken}
                 onClick={() => { setChosen(u.id); sfx.play("click"); }}
                 {...whilePointed(() => onFocus({ kind: "unit", id: u.id, items: [] }), () => onFocus(null))}
               >
@@ -366,7 +365,6 @@ function DraftBoard({ match, me, mastery, onSend, onFocus }: { match: MatchState
                 <span className="champ-origin"><Emblem trait={u.origin} size={11} /></span>
                 {tip && <span className={`champ-tip${isBan ? " ban" : ""}`}>{t("recommend")}</span>}
                 {owns.has(u.id) && <span className="champ-mastery"><MasteryStars xp={mastery[u.id] ?? 0} size={5} /></span>}
-                {locked && !isBanned && !isTaken && <span className="champ-lock">{t("notOwnedWord")}</span>}
                 {isBanned && <span className="champ-x">{t("bannedWord")}</span>}
                 {isTaken && <span className="champ-x taken">{t("takenWord")}</span>}
               </button>

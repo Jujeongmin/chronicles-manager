@@ -225,6 +225,15 @@ export function mayPick(m: MatchState, p: PlayerState, id: string): boolean {
   return !p.own.some((c) => isChampion(c) && !gone.has(c));
 }
 
+// Whether this coach may ban this champion: one an enemy coach could pick. Bots and recorded coaches
+// own every champion; if none of what the enemy owns is still open, anything open may be banned.
+export function mayBan(m: MatchState, p: PlayerState, id: string): boolean {
+  const enemy = teamOf(m, p.team === 0 ? 1 : 0);
+  if (enemy.some((q) => !q.own) || enemy.some((q) => q.own?.includes(id))) return true;
+  const gone = taken(m);
+  return !enemy.some((q) => q.own?.some((c) => isChampion(c) && !gone.has(c)));
+}
+
 function blankPlayer(id: string, name: string, bot: boolean, team: 0 | 1): PlayerState {
   return { id, name, bot, gone: false, surrendered: false, leftAt: 0, ready: false, team, ban: null, champs: [], gear: [], offer: [], tactic: "none", place: 0 };
 }
@@ -410,7 +419,7 @@ function botBan(m: MatchState, p: PlayerState): void {
     return;
   }
   const rng = botRng(m, p, 11);
-  const dear = BAN_SUGGEST.filter((id) => !gone.has(id)).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
+  const dear = BAN_SUGGEST.filter((id) => !gone.has(id) && mayBan(m, p, id)).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
   if (dear.length === 0) return;
   const id = dear[rng.int(dear.length)].id;
   p.ban = id;
@@ -462,6 +471,7 @@ export function act(m: MatchState, id: string, action: Action): void {
       if (p.ban) throw new RuleError("alreadyBanned");
       if (typeof action.id !== "string" || !isChampion(action.id)) throw new RuleError("badAction");
       if (taken(m).has(action.id)) throw new RuleError("taken");
+      if (!mayBan(m, p, action.id)) throw new RuleError("notTheirs");
       p.ban = action.id;
       m.bans.push(action.id);
       return;
@@ -717,7 +727,7 @@ const DAMAGE = new Set(["ranger", "mage", "assassin"]);
 export function suggest(m: MatchState, p: PlayerState): { id: string; reason: SuggestReason }[] {
   const gone = taken(m);
   if (m.phase === "ban") {
-    return BAN_SUGGEST.filter((id) => !gone.has(id)).slice(0, 3).map((id) => ({ id, reason: "strong" as const }));
+    return BAN_SUGGEST.filter((id) => !gone.has(id) && mayBan(m, p, id)).slice(0, 3).map((id) => ({ id, reason: "strong" as const }));
   }
   // Only champions this coach may pick.
   const open = CHAMPIONS.filter((id) => !gone.has(id) && mayPick(m, p, id));

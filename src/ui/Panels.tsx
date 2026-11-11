@@ -294,7 +294,7 @@ export function EndScreen({ match, me, result, onBack, onLadder, onNextStage }: 
   );
   return (
     <div className="modal">
-      <div className="panel end-panel">
+      <div className={`panel end-panel${won ? " won" : " lost"}`}>
         <h2 className={won ? "end-win" : "end-lose"}>
           {expedition
             ? `${t("expedition")} ${stageLabel(match.stage ?? 1)} ${won ? t("stageCleared") : t("stageFailed")}`
