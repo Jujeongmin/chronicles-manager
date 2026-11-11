@@ -41,7 +41,7 @@ function randomSeed(): number {
 
 // The match is kept as one JSON string in room state, so an update replaces it whole.
 async function loadMatch(roomId: string): Promise<MatchState | null> {
-  const state = (await $room.getRoomState()) as { roomId?: string; match?: string };
+  const state = (await $room.getRoomState(["match"])) as { roomId?: string; match?: string };
   if (state.roomId && state.roomId !== roomId) return null;
   return typeof state.match === "string" ? (JSON.parse(state.match) as MatchState) : null;
 }
@@ -51,22 +51,29 @@ async function saveMatch(m: MatchState): Promise<void> {
   await $room.updateRoomState({ match: JSON.stringify(m) }, { returnState: false } as never);
 }
 
-// A copy of a running match, one row per room, for when the room empties (everyone refreshed).
+// A copy of a running match for when its room empties (everyone refreshed): Verse8 deletes an empty
+// room's state. One row per room, with the room id as the row's id, so it is read, replaced and
+// removed without a query. It is removed when the match ends, so a finished match cannot come back.
 const SAVED = "savedMatches";
 
 async function keepCopy(m: MatchState): Promise<void> {
-  const rows = await store.findBy(SAVED, "roomId", m.id, 1);
-  const row = { roomId: m.id, match: JSON.stringify(m), at: Date.now() };
-  if (rows[0]) await store.update(SAVED, rows[0].__id, row);
-  else await store.add(SAVED, row);
+  m.saved = true;
+  // Adding under an id that exists replaces that row.
+  await $global.addCollectionItem(SAVED, { match: JSON.stringify(m), at: Date.now() }, { id: m.id });
 }
 
 async function savedCopy(roomId: string): Promise<MatchState | null> {
-  const rows = await store.findBy(SAVED, "roomId", roomId, 1).catch(() => []);
-  const raw = rows[0]?.match;
-  if (typeof raw !== "string") return null;
-  const m = JSON.parse(raw) as MatchState;
+  // Reading a row that is not there throws.
+  const row = (await $global.getCollectionItem(SAVED, roomId).catch(() => null)) as { match?: unknown } | null;
+  if (typeof row?.match !== "string") return null;
+  const m = JSON.parse(row.match) as MatchState;
   return m.phase === "over" ? null : m;
+}
+
+async function dropCopy(m: MatchState): Promise<void> {
+  if (!m.saved) return;
+  await $global.deleteCollectionItem(SAVED, m.id).catch(() => undefined);
+  m.saved = false;
 }
 
 function roomLock<T>(roomId: string, fn: () => Promise<T>): Promise<T> {
@@ -77,6 +84,31 @@ async function settleIfOver(m: MatchState): Promise<void> {
   if (m.phase !== "over" || m.settled) return;
   await accounts.settle(m);
   m.settled = true;
+  await dropCopy(m);
+}
+
+// Whether the clock has anything to do for this match right now. advance() leaves a match it does not
+// change untouched, so a match that answers false here is still exactly as it was read.
+function due(m: MatchState, now: number): boolean {
+  return m.phase === "over" ? !m.settled : advance(m, now);
+}
+
+// Moves the room's match on if its time has come, and answers it. Ticks and peeks find nothing to do
+// nearly every time (a tick comes five times a second), so the match is first read without the room
+// lock; only when something is due is it read again under the lock, moved on and saved.
+async function step(roomId: string): Promise<MatchState | null> {
+  const seen = await loadMatch(roomId);
+  if (!seen) return null;
+  if (!due(seen, Date.now())) return seen;
+  return roomLock(roomId, async () => {
+    const m = await loadMatch(roomId);
+    if (!m) return null;
+    const changed = advance(m, Date.now());
+    const wasSettled = m.settled;
+    await settleIfOver(m);
+    if (changed || m.settled !== wasSettled) await saveMatch(m);
+    return m;
+  });
 }
 
 export class Server {
@@ -139,6 +171,8 @@ export class Server {
           // Away too long: the surrender (and the match end, if nobody else is left) is paid out now.
           await settleIfOver(m);
           await saveMatch(m);
+          // Nothing here to come back to any more.
+          await store.setUser(account, { activeRoom: "", activeAt: 0 });
           return { ok: false as const, reason: "over" };
         }
       }
@@ -193,15 +227,7 @@ export class Server {
   async peek() {
     const roomId = $sender.roomId;
     if (!roomId) return null;
-    return roomLock(roomId, async () => {
-      const m = await loadMatch(roomId);
-      if (!m) return null;
-      const changed = advance(m, Date.now());
-      const wasSettled = m.settled;
-      await settleIfOver(m);
-      if (changed || m.settled !== wasSettled) await saveMatch(m);
-      return m;
-    });
+    return step(roomId);
   }
 
   // Server time, so clients can count down to phase ends.
@@ -216,20 +242,13 @@ export class Server {
       const m = await loadMatch(roomId);
       if (!m) return;
       leave(m, account, Date.now());
-      await saveMatch(m);
       // An emptied room loses its state; keep a copy so a coach who refreshed can come back to it.
       if (m.phase !== "lobby" && m.phase !== "over") await keepCopy(m).catch(() => undefined);
+      await saveMatch(m);
     });
   }
 
   async $roomTick(_delta: number, roomId: string) {
-    await roomLock(roomId, async () => {
-      const m = await loadMatch(roomId);
-      if (!m) return;
-      const changed = advance(m, Date.now());
-      const wasSettled = m.settled;
-      await settleIfOver(m);
-      if (changed || m.settled !== wasSettled) await saveMatch(m);
-    });
+    await step(roomId);
   }
 }

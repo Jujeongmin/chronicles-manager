@@ -7,6 +7,8 @@ import { rankDelta, RuleError, type MatchState } from "./match";
 
 export const START_RATING = 1000;
 export const LADDER_SHOWN = 50;
+// How many paid-out matches an account remembers, so none is paid twice.
+const SETTLED_KEPT = 20;
 const LADDER = "ladder";
 const NAMES = "names";
 
@@ -73,6 +75,22 @@ function num(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
+function profileOf(account: string, u: Record<string, unknown>): Profile {
+  return {
+    name: typeof u.name === "string" ? u.name : defaultName(account),
+    named: typeof u.name === "string",
+    rating: num(u.rating, START_RATING),
+    bestPlace: num(u.bestPlace, 0),
+    games: num(u.games, 0),
+    wins: num(u.wins, 0),
+  };
+}
+
+// The matches already paid out to this account (most recent last).
+function paidMatches(u: Record<string, unknown>): string[] {
+  return Array.isArray(u.settled) ? u.settled.filter((id): id is string => typeof id === "string") : [];
+}
+
 export class AccountService {
   constructor(
     private readonly store: Store,
@@ -80,15 +98,7 @@ export class AccountService {
   ) {}
 
   async profile(account: string): Promise<Profile> {
-    const u = await this.store.getUser(account);
-    return {
-      name: typeof u.name === "string" ? u.name : defaultName(account),
-      named: typeof u.name === "string",
-      rating: num(u.rating, START_RATING),
-      bestPlace: num(u.bestPlace, 0),
-      games: num(u.games, 0),
-      wins: num(u.wins, 0),
-    };
+    return profileOf(account, await this.store.getUser(account));
   }
 
   async name(account: string): Promise<string> {
@@ -103,15 +113,21 @@ export class AccountService {
       const taken = await this.store.findBy(NAMES, "key", key, 1);
       if (taken.length > 0 && taken[0].account !== account) throw new RuleError("nameTaken");
       const u = await this.store.getUser(account);
-      if (typeof u.nameRow === "string") await this.store.update(NAMES, u.nameRow, { key, account });
-      const nameRow = typeof u.nameRow === "string" ? u.nameRow : await this.store.add(NAMES, { key, account });
+      let nameRow = typeof u.nameRow === "string" ? u.nameRow : "";
+      if (nameRow) await this.store.update(NAMES, nameRow, { key, account });
+      else nameRow = await this.store.add(NAMES, { key, account });
       await this.store.setUser(account, { name, nameRow });
-      if (typeof u.ladderId === "string") {
-        const p = await this.profile(account);
-        await this.store.update(LADDER, u.ladderId, { account, name, rating: p.rating, bestPlace: p.bestPlace, games: p.games, at: this.now() });
-      }
     });
-    return this.profile(account);
+    // The ladder row shows the name too. Under the player's lock, like a result being paid out, so
+    // neither writes over the other's numbers.
+    return this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      const p = profileOf(account, u);
+      if (typeof u.ladderId === "string") {
+        await this.store.update(LADDER, u.ladderId, { account, name: p.name, rating: p.rating, bestPlace: p.bestPlace, games: p.games, at: this.now() });
+      }
+      return p;
+    });
   }
 
   async ladder(account: string): Promise<LadderRow[]> {
@@ -119,26 +135,39 @@ export class AccountService {
     return rows.map((r) => ({ name: String(r.name), rating: num(r.rating, 0), bestPlace: num(r.bestPlace, 0), games: num(r.games, 0), mine: r.account === account }));
   }
 
-  // Turns a finished match into rank points, once per account and match.
+  // Turns a finished match into rank points, once per account and match. Each account has its own
+  // lock and rows, so the coaches are paid side by side.
   async settle(m: MatchState): Promise<void> {
-    for (const p of m.players) {
-      if (p.bot || p.place === 0) continue;
-      await this.store.lock(`player:${p.id}`, async () => {
-        const u = await this.store.getUser(p.id);
-        if (u.lastMatch === m.id) return;
-        const delta = rankDelta(p.place);
-        const rating = Math.max(0, num(u.rating, START_RATING) + delta);
-        const bestPlace = num(u.bestPlace, 0) === 0 ? p.place : Math.min(num(u.bestPlace, 0), p.place);
-        const games = num(u.games, 0) + 1;
-        const wins = num(u.wins, 0) + (p.place === 1 ? 1 : 0);
-        const name = typeof u.name === "string" ? u.name : defaultName(p.id);
-        const row = { account: p.id, name, rating, bestPlace, games, at: this.now() };
-        let ladderId = typeof u.ladderId === "string" ? u.ladderId : "";
-        if (ladderId) await this.store.update(LADDER, ladderId, row);
-        else ladderId = await this.store.add(LADDER, row);
-        await this.store.setUser(p.id, { rating, bestPlace, games, wins, ladderId, lastMatch: m.id, lastResult: { place: p.place, delta, rating } });
-      });
-    }
+    const due = m.players.filter((p) => !p.bot && p.place !== 0);
+    await Promise.all(due.map((p) => this.settleOne(m, p.id, p.place)));
+  }
+
+  private settleOne(m: MatchState, account: string, place: number): Promise<void> {
+    return this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      const paid = paidMatches(u);
+      if (u.lastMatch === m.id || paid.includes(m.id)) return;
+      const delta = rankDelta(place);
+      const rating = Math.max(0, num(u.rating, START_RATING) + delta);
+      const bestPlace = num(u.bestPlace, 0) === 0 ? place : Math.min(num(u.bestPlace, 0), place);
+      const games = num(u.games, 0) + 1;
+      const wins = num(u.wins, 0) + (place === 1 ? 1 : 0);
+      const name = typeof u.name === "string" ? u.name : defaultName(account);
+      const row = { account, name, rating, bestPlace, games, at: this.now() };
+      let ladderId = typeof u.ladderId === "string" ? u.ladderId : "";
+      if (ladderId) await this.store.update(LADDER, ladderId, row);
+      else ladderId = await this.store.add(LADDER, row);
+      const patch: Record<string, unknown> = {
+        rating, bestPlace, games, wins, ladderId, lastMatch: m.id, lastResult: { place, delta, rating },
+        settled: [...paid, m.id].slice(-SETTLED_KEPT),
+      };
+      // The match is over: it is no longer one to come back to after a refresh (see resume in server.ts).
+      if (u.activeRoom === m.id) {
+        patch.activeRoom = "";
+        patch.activeAt = 0;
+      }
+      await this.store.setUser(account, patch);
+    });
   }
 
   async lastResult(account: string, matchId: string): Promise<MatchResult | null> {

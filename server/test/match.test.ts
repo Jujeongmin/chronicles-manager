@@ -132,6 +132,71 @@ describe("matchmaking", () => {
   });
 });
 
+describe("a finished match", () => {
+  test("is paid once and does not come back after a refresh", async (server) => {
+    const room = "room-done";
+    const coaches = ["d1", "d2", "d3", "d4"];
+    for (const account of coaches) {
+      await server.simulateJoin(room, account);
+      server.connect({ account, roomId: room });
+      await server.arrive();
+    }
+    // One coach refreshes mid-match (a copy of the match is kept) and takes the seat back.
+    await server.simulateLeave(room, "d2");
+    await server.simulateJoin(room, "d2");
+    server.connect({ account: "d2", roomId: room });
+    const back = await server.arrive();
+    expect(back.ok).toBe(true);
+    expect(back.match.phase).toBe("ban");
+    // Everyone gives up: the next tick ends the match and pays it out.
+    for (const account of coaches) {
+      server.connect({ account, roomId: room });
+      await server.quit();
+    }
+    await server.simulateTick(room, 200);
+    server.connect({ account: "d1", roomId: room });
+    const over = await server.peek();
+    expect(over.phase).toBe("over");
+    expect(over.settled).toBe(true);
+    // More ticks and peeks neither pay again nor write again.
+    await server.simulateTick(room, 200);
+    await server.simulateTick(room, 200);
+    const later = await server.peek();
+    expect(later.rev).toBe(over.rev);
+    for (const account of coaches) {
+      server.connect({ account });
+      const p = await server.profile();
+      expect(p.games).toBe(1);
+      expect(p.rating).toBe(980);
+      expect(await server.resume()).toBe(null);
+    }
+    // The room empties. A coach who walks back in does not find the old match running again.
+    for (const account of coaches) await server.simulateLeave(room, account);
+    await server.simulateJoin(room, "d2");
+    server.connect({ account: "d2", roomId: room });
+    const again = await server.arrive();
+    expect(again.ok && again.match.phase !== "lobby").toBe(false);
+    server.connect({ account: "d2" });
+    expect((await server.profile()).games).toBe(1);
+  });
+
+  test("a tick that has nothing to do leaves the match as it is", async (server) => {
+    const room = "room-quiet";
+    for (const account of ["t1", "t2", "t3", "t4"]) {
+      await server.simulateJoin(room, account);
+      server.connect({ account, roomId: room });
+      await server.arrive();
+    }
+    server.connect({ account: "t1", roomId: room });
+    const before = await server.peek();
+    await server.simulateTick(room, 200);
+    await server.simulateTick(room, 200);
+    const after = await server.peek();
+    expect(after.rev).toBe(before.rev);
+    expect(after.phase).toBe("ban");
+  });
+});
+
 describe("a full 2v2 match with four people", () => {
   test("four coaches ban, pick in turn, equip and set orders; all see the same set fight", async (server) => {
     const room = "room-full-match";
