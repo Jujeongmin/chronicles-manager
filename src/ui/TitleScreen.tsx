@@ -134,9 +134,9 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
 // three steps with pictures, then how stages, lives and gold work.
 export function ExpeditionIntro({ tutorialDone, onTutorial, onGo, onClose }: { tutorialDone: boolean; onTutorial(): void; onGo(): void; onClose(): void }) {
   const steps = [
-    { text: t("expHow1"), art: <><Portrait id="valkyrie" width={40} height={44} scale={1} /><Portrait id="fox_warrior_sword" width={40} height={44} scale={1} /></> },
+    { text: t("expHow1"), art: <><Portrait id="valkyrie" width={44} height={44} scale={1} head /><Portrait id="fox_warrior_sword" width={44} height={44} scale={1} head /></> },
     { text: t("expHow2"), art: <i className="exp-item" style={itemIcon("bow+sword")} /> },
-    { text: t("expHow3"), art: <><span className="flip"><Portrait id="white_lion_knight" width={40} height={44} scale={1} /></span><b>VS</b><Portrait id="ogre_club" width={40} height={44} scale={1} /></> },
+    { text: t("expHow3"), art: <><span className="flip"><Portrait id="white_lion_knight" width={40} height={44} scale={1} head /></span><b>VS</b><Portrait id="ogre_club" width={40} height={44} scale={1} head /></> },
     { text: t("expHow4"), art: <span className="exp-hearts">{"♥".repeat(3)}</span> },
   ];
   return (
