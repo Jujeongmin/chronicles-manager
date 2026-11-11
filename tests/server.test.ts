@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // server/src/server.ts against a small stand-in for Verse8's stores. Unlike the sandbox behind
 // `npm --prefix server test`, this one deletes a room's state when its last user leaves (as the live
@@ -67,9 +67,17 @@ const fakes = {
       table(name).delete(id);
       return { __id: id };
     },
-    getCollectionItems: async (name: string, options: { filters?: { field: string; value: unknown }[]; orderBy?: { field: string }[]; limit?: number }) => {
+    getCollectionItems: async (name: string, options: { filters?: { field: string; operator: string; value: unknown }[]; orderBy?: { field: string }[]; limit?: number }) => {
       let rows = [...table(name).values()];
-      for (const f of options.filters ?? []) rows = rows.filter((r) => r[f.field] === f.value);
+      for (const f of options.filters ?? []) {
+        rows = rows.filter((r) => {
+          const value = r[f.field];
+          if (f.operator === "==") return value === f.value;
+          // A row without the field matches no range, as in the real store.
+          if (typeof value !== "number" || typeof f.value !== "number") return false;
+          return f.operator === ">" ? value > f.value : f.operator === "<=" ? value <= f.value : false;
+        });
+      }
       for (const o of options.orderBy ?? []) rows.sort((a, b) => Number(b[o.field]) - Number(a[o.field]));
       return copy(rows.slice(0, options.limit ?? 100));
     },
@@ -86,6 +94,7 @@ interface ServerApi {
   peek(): Promise<{ phase: string; rev: number; settled: boolean } | null>;
   resume(): Promise<{ roomId: string } | null>;
   profile(): Promise<{ games: number; rating: number }>;
+  ladder(): Promise<{ name: string; rating: number; games: number; mine: boolean }[]>;
   onRoomLeave(roomId: string, account: string): Promise<void>;
   $roomTick(delta: number, roomId: string): Promise<void>;
 }
@@ -102,7 +111,26 @@ beforeAll(async () => {
 
 beforeEach(() => {
   Object.assign(world, { account: "", room: "", rooms: {}, users: {}, global: {}, collections: {}, locks: [], roomReads: 0 });
+  // Only the clock is in the test's hands; promises and timers run as usual.
+  vi.useFakeTimers({ toFake: ["Date"] });
 });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+// A match under way with these coaches (bots in the other seats): the lobby's wait is cut short.
+async function running(room: string, coaches: string[]): Promise<string[]> {
+  const present = await seated(room, coaches);
+  const m = JSON.parse(String(world.rooms[room].match)) as { endsAt: number };
+  m.endsAt = Date.now() - 1;
+  world.rooms[room].match = JSON.stringify(m);
+  as(coaches[0], room);
+  expect((await server.peek())?.phase).toBe("ban");
+  return present;
+}
 
 const as = (account: string, room = "") => {
   world.account = account;
@@ -182,13 +210,7 @@ describe("the server", () => {
   });
 
   it("a match everyone refreshed out of is still there to come back to", async () => {
-    const present = await seated("back", ["a", "b"]);
-    as("a", "back");
-    // Two coaches and no more coming: the lobby runs out and bots take the other seats.
-    const m = JSON.parse(String(world.rooms.back.match)) as { endsAt: number };
-    m.endsAt = Date.now() - 1;
-    world.rooms.back.match = JSON.stringify(m);
-    expect((await server.peek())?.phase).toBe("ban");
+    const present = await running("back", ["a", "b"]);
     await leave("back", "a", present);
     await leave("back", "b", present);
     expect(world.rooms.back).toBeUndefined();
@@ -198,5 +220,95 @@ describe("the server", () => {
     const again = await server.arrive();
     expect(again.ok).toBe(true);
     expect(again.match?.phase).toBe("ban");
+  });
+
+  // Verse8 deletes a room when its last user leaves and no longer ticks it. The match must still end.
+  describe("a match everyone walked out of", () => {
+    it("closing the tab on a match against bots costs the loss, once the 20 seconds are up", async () => {
+      const present = await running("solo", ["a"]);
+      await leave("solo", "a", present);
+      expect(world.rooms.solo).toBeUndefined();
+      // Opening the game again in time changes nothing yet.
+      later(5_000);
+      as("a");
+      expect(await server.profile()).toMatchObject({ games: 0, rating: 1000 });
+      expect(await server.resume()).toEqual({ roomId: "solo" });
+      // Too late: the match has ended without its room and the loss is on the profile.
+      later(16_000);
+      expect(await server.profile()).toMatchObject({ games: 1, rating: 980 });
+      expect(await server.resume()).toBe(null);
+      expect(world.collections.savedMatches?.has("solo")).toBe(false);
+      // Asking again does not pay again.
+      expect(await server.profile()).toMatchObject({ games: 1, rating: 980 });
+    });
+
+    it("is counted in the ranking even if the coach never opens the game again", async () => {
+      const present = await running("gone", ["a", "b"]);
+      await leave("gone", "a", present);
+      await leave("gone", "b", present);
+      later(21_000);
+      as("visitor");
+      const rows = await server.ladder();
+      expect(rows.map((r) => r.rating)).toEqual([980, 980]);
+      expect(world.users.a).toMatchObject({ games: 1, rating: 980 });
+      expect(world.users.b).toMatchObject({ games: 1, rating: 980 });
+      expect(world.collections.savedMatches?.has("gone")).toBe(false);
+    });
+
+    it("coming back within the 20 seconds keeps the seat, and nothing is paid behind the coach's back", async () => {
+      const present = await running("intime", ["a"]);
+      await leave("intime", "a", present);
+      later(10_000);
+      as("a", "intime");
+      const back = await server.arrive();
+      expect(back.ok).toBe(true);
+      expect(back.match?.phase).not.toBe("over");
+      // Long after the old deadline the ranking sweep leaves the match alone: its room is alive again.
+      later(60_000);
+      as("visitor");
+      expect(await server.ladder()).toEqual([]);
+      expect(world.users.a.games).toBeUndefined();
+    });
+
+    it("going on to another match gives up the one walked out of", async () => {
+      const present = await running("old", ["a", "b"]);
+      await leave("old", "a", present);
+      await leave("old", "b", present);
+      // Within the 20 seconds, a starts somewhere else: a has given up, b may still come back.
+      later(3_000);
+      as("a", "new");
+      expect((await server.arrive()).ok).toBe(true);
+      expect(world.users.a.games).toBeUndefined();
+      expect(world.users.a.activeRoom).toBe("new");
+      // b does not come back: the old match ends and both take the loss; a's new match is still theirs.
+      later(20_000);
+      as("visitor");
+      await server.ladder();
+      expect(world.users.a).toMatchObject({ games: 1, rating: 980, activeRoom: "new" });
+      expect(world.users.b).toMatchObject({ games: 1, rating: 980 });
+    });
+
+    it("a lone coach's surrender is paid when it is given, before the room is gone", async () => {
+      const present = await running("quit", ["a"]);
+      as("a", "quit");
+      await server.quit();
+      expect(world.users.a).toMatchObject({ games: 1, rating: 980 });
+      await leave("quit", "a", present);
+      as("a");
+      expect(await server.profile()).toMatchObject({ games: 1, rating: 980 });
+      expect(world.collections.savedMatches?.has("quit")).not.toBe(true);
+    });
+
+    it("a coach who leaves while a team mate plays on loses through the room's own clock", async () => {
+      const present = await running("mate", ["a", "b"]);
+      await leave("mate", "a", present);
+      // b is still in the room, so the copy is not waiting to be decided without it.
+      expect(world.collections.savedMatches?.get("mate")?.due).toBe(0);
+      later(21_000);
+      await tick("mate");
+      const m = JSON.parse(String(world.rooms.mate.match)) as { players: { id: string; place: number; surrendered: boolean }[] };
+      expect(m.players.find((p) => p.id === "a")).toMatchObject({ place: 2, surrendered: true });
+      expect(m.players.find((p) => p.id === "b")).toMatchObject({ place: 0 });
+    });
   });
 });

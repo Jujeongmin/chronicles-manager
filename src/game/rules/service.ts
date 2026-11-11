@@ -75,7 +75,8 @@ function num(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-function profileOf(account: string, u: Record<string, unknown>): Profile {
+// The profile in an account's stored state (for a caller that has already read it).
+export function profileOf(account: string, u: Record<string, unknown>): Profile {
   return {
     name: typeof u.name === "string" ? u.name : defaultName(account),
     named: typeof u.name === "string",

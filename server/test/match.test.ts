@@ -178,6 +178,10 @@ describe("a finished match", () => {
     expect(again.ok && again.match.phase !== "lobby").toBe(false);
     server.connect({ account: "d2" });
     expect((await server.profile()).games).toBe(1);
+    // The ranking (which first looks for matches everyone walked out of) lists all four once.
+    const rows = await server.ladder();
+    expect(rows.filter((r: any) => r.rating === 980).length).toBe(4);
+    expect(rows.filter((r: any) => r.mine).length).toBe(1);
   });
 
   test("a tick that has nothing to do leaves the match as it is", async (server) => {

@@ -1,5 +1,5 @@
-import { act, advance, forfeit, join, leave, newMatch, player, rejoin, type Action, type MatchState } from "../../src/game/rules/match";
-import { AccountService, type Row, type Store } from "../../src/game/rules/service";
+import { act, advance, forfeit, humans, join, leave, newMatch, player, rejoin, REJOIN_MS, type Action, type MatchState } from "../../src/game/rules/match";
+import { AccountService, profileOf, type Row, type Store } from "../../src/game/rules/service";
 
 // The Verse8 game server. Rules live in src/game/rules (match.ts for a match, service.ts for accounts);
 // this file only wires them to Verse8: global stores for accounts, room state for a match, the room
@@ -51,23 +51,77 @@ async function saveMatch(m: MatchState): Promise<void> {
   await $room.updateRoomState({ match: JSON.stringify(m) }, { returnState: false } as never);
 }
 
-// A copy of a running match for when its room empties (everyone refreshed): Verse8 deletes an empty
-// room's state. One row per room, with the room id as the row's id, so it is read, replaced and
-// removed without a query. It is removed when the match ends, so a finished match cannot come back.
+// A copy of a running match for when its room empties (everyone refreshed or closed the tab): Verse8
+// deletes an empty room's state and stops ticking it. One row per room, with the room id as the row's
+// id, so it is read, replaced and removed without a query. `due` says when the match is decided if
+// nobody comes back (0 while a coach is in the room). The row is removed when the match ends, so a
+// finished match cannot come back.
 const SAVED = "savedMatches";
+
+// When a match with no coach in the room is decided: once the last coach still expected back has
+// been away too long. 0 while a coach is present, because then the room's own clock runs the match.
+function decidedAt(m: MatchState): number {
+  const coaches = humans(m).filter((p) => !p.surrendered);
+  if (coaches.some((p) => !p.gone)) return 0;
+  let last = 1;
+  for (const p of coaches) last = Math.max(last, p.leftAt + REJOIN_MS);
+  return last;
+}
 
 async function keepCopy(m: MatchState): Promise<void> {
   m.saved = true;
   // Adding under an id that exists replaces that row.
-  await $global.addCollectionItem(SAVED, { match: JSON.stringify(m), at: Date.now() }, { id: m.id });
+  await $global.addCollectionItem(SAVED, { match: JSON.stringify(m), at: Date.now(), due: decidedAt(m) }, { id: m.id });
+}
+
+async function savedRow(roomId: string): Promise<{ match: string; due: number } | null> {
+  // Reading a row that is not there throws.
+  const row = (await $global.getCollectionItem(SAVED, roomId).catch(() => null)) as { match?: unknown; due?: unknown } | null;
+  if (typeof row?.match !== "string") return null;
+  return { match: row.match, due: typeof row.due === "number" ? row.due : 0 };
 }
 
 async function savedCopy(roomId: string): Promise<MatchState | null> {
-  // Reading a row that is not there throws.
-  const row = (await $global.getCollectionItem(SAVED, roomId).catch(() => null)) as { match?: unknown } | null;
-  if (typeof row?.match !== "string") return null;
+  const row = await savedRow(roomId);
+  if (!row) return null;
   const m = JSON.parse(row.match) as MatchState;
   return m.phase === "over" ? null : m;
+}
+
+// Whether a copy is not to be closed yet: there is none, a coach is in its room, or its time has not
+// come (which a coach giving it up does not wait for).
+function notYet(row: { due: number } | null, now: number, giveUp: string): boolean {
+  return !row || row.due <= 0 || (!giveUp && row.due > now);
+}
+
+// Ends a match everyone walked out of, on its copy and without its room (which Verse8 has deleted):
+// the coaches away too long have surrendered, so the match is over and the losses are paid. Before
+// that moment it only acts for `giveUp`, a coach who has gone on to another match and so surrenders
+// this one now. Answers whether the match was paid out.
+async function closeAbandoned(roomId: string, now: number, giveUp = ""): Promise<boolean> {
+  // Looked at first without the lock: nearly always there is nothing to close.
+  if (notYet(await savedRow(roomId), now, giveUp)) return false;
+  return roomLock(roomId, async () => {
+    const row = await savedRow(roomId);
+    if (!row || notYet(row, now, giveUp)) return false;
+    const m = JSON.parse(row.match) as MatchState;
+    if (giveUp) forfeit(m, giveUp);
+    advance(m, now);
+    if (m.phase !== "over") {
+      await keepCopy(m);
+      return false;
+    }
+    await accounts.settle(m);
+    await $global.deleteCollectionItem(SAVED, roomId).catch(() => undefined);
+    return true;
+  });
+}
+
+// Closes the walked-out-of matches whose time has come, a few at a time.
+async function sweepAbandoned(now: number): Promise<void> {
+  const filters = [{ field: "due", operator: ">" as const, value: 0 }, { field: "due", operator: "<=" as const, value: now }];
+  const rows = (await $global.getCollectionItems(SAVED, { filters, limit: 5 }).catch(() => [])) as Row[];
+  for (const row of rows) await closeAbandoned(row.__id, now).catch(() => false);
 }
 
 async function dropCopy(m: MatchState): Promise<void> {
@@ -116,15 +170,23 @@ export class Server {
 
   // ---------------------------------------------------------- accounts
 
-  profile() {
-    return accounts.profile($sender.account);
+  // Also where a coach who closed the tab on a match meets its result: opening the game again reads
+  // the profile first, and a match they walked out of for too long is ended and paid before it answers.
+  async profile() {
+    const account = $sender.account;
+    const u = await $global.getUserState(account);
+    const room = typeof u.activeRoom === "string" ? u.activeRoom : "";
+    if (room && (await closeAbandoned(room, Date.now()).catch(() => false))) return accounts.profile(account);
+    return profileOf(account, u);
   }
 
   setName(name: unknown) {
     return accounts.setName($sender.account, name);
   }
 
-  ladder() {
+  // The ranking counts every match that is decided, also those nobody came back to.
+  async ladder() {
+    await sweepAbandoned(Date.now());
     return accounts.ladder($sender.account);
   }
 
@@ -158,7 +220,11 @@ export class Server {
     const roomId = $sender.roomId;
     const account = $sender.account;
     if (!roomId) throw new Error("notInMatch");
-    const name = await accounts.name(account);
+    const u = await $global.getUserState(account);
+    const name = profileOf(account, u).name;
+    // Arriving somewhere else gives up a match this coach walked out of.
+    const before = typeof u.activeRoom === "string" ? u.activeRoom : "";
+    if (before && before !== roomId) await closeAbandoned(before, Date.now(), account).catch(() => false);
     return roomLock(roomId, async () => {
       const now = Date.now();
       const m = (await loadMatch(roomId)) ?? (await savedCopy(roomId)) ?? newMatch(roomId, randomSeed(), now);
@@ -177,6 +243,8 @@ export class Server {
         }
       }
       advance(m, now);
+      // A coach is in the room again: the copy is no longer waiting to be decided without it.
+      if (m.saved && m.phase !== "over") await keepCopy(m).catch(() => undefined);
       await saveMatch(m);
       await store.setUser(account, { activeRoom: roomId, activeAt: now });
       return { ok: true as const, match: m };
@@ -215,6 +283,8 @@ export class Server {
       const m = await loadMatch(roomId);
       if (!m) return null;
       forfeit(m, account);
+      // With no coach left the match ends right here and is paid; otherwise bots carry on.
+      advance(m, Date.now());
       await store.setUser(account, { activeRoom: "", activeAt: 0 });
       await settleIfOver(m);
       await saveMatch(m);
