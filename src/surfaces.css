@@ -512,3 +512,11 @@
   font-size: 11px;
   color: var(--gold-hi);
 }
+
+/* Character art sits on the card's own colour, not on a darker box of its own. */
+.shop-art,
+.champ-art,
+.plan-art {
+  background: none !important;
+  box-shadow: none !important;
+}
