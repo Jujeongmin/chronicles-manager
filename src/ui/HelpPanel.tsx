@@ -59,6 +59,9 @@ const L = {
   count: ["명", "champions"],
   atkSpeed: ["공격 속도", "Attacks/s"],
   skill: ["스킬", "Skill"],
+  goldShop: ["승리 100 · 패배 40 골드. 기본 챔피언 8명 외에는 상점에서 골드로 구매해요", "Win 100 · lose 40 gold. Beyond your 8 starters, buy champions with gold"],
+  expeditionText: ["원정: 혼자서 단판 승부를 이어가요. 단계마다 적이 강해지고 목숨은 3개", "Expedition: solo one-set fights; foes grow stronger each stage, 3 lives"],
+  recordText: ["빈자리에는 다른 유저의 실제 플레이 기록이 '기록' 코치로 들어와요", "Empty seats take other players' recorded play as Record coaches"],
   pickUnit: ["챔피언을 누르면 자세히 볼 수 있습니다", "Tap a champion for details"],
 } as const;
 
@@ -201,7 +204,9 @@ function GrowthTab() {
           <span className="up">{l("winWord")} <b>+{rankDelta(1)}</b></span>
           <span className="down">{l("loseWord")} <b>{rankDelta(2)}</b></span>
         </div>
-        <div className="hp-sub">{l("surrender")}</div>
+        <div className="hp-sub">{l("goldShop")}</div>
+        <div className="hp-sub">{l("expeditionText")}</div>
+        <div className="hp-sub">{l("recordText")}</div>
       </section>
     </div>
   );

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { music } from "../game/audio/music";
 import { sfx } from "../game/audio/sfx";
-import { getLang, onLangChange, setLang, t, tierOf, type Lang } from "../game/i18n";
+import { getLang, onLangChange, setLang, stageLabel, t, tierOf, type Lang } from "../game/i18n";
 import type { LadderRow, Profile } from "../game/rules/service";
 import { TITLE_ART, assetUrl } from "../game/view/assets";
+import { Gold } from "./Content";
 
 interface Props {
   profile: Profile | null;
@@ -13,12 +14,14 @@ interface Props {
   busy: boolean;
   onFind(): void;
   onPractice(): void;
+  onExpedition(): void;
+  onChampions(): void;
   onLadder(): void;
   onHelp(): void;
   onSettings(): void;
 }
 
-export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onLadder, onHelp, onSettings }: Props) {
+export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onExpedition, onChampions, onLadder, onHelp, onSettings }: Props) {
   const [muted, setMuted] = useState(sfx.muted);
   const [lang, setLangState] = useState<Lang>(getLang());
   useEffect(() => onLangChange(() => setLangState(getLang())), []);
@@ -31,6 +34,7 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
     music.setMuted(!muted);
     setMuted(!muted);
   };
+  const run = profile?.expedition;
   const click = (fn: () => void) => () => {
     sfx.play("click");
     fn();
@@ -50,8 +54,19 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
             {connecting ? t("connecting") : t("start")}
           </button>
           <div className="live-note"><i />{t("liveNote")}</div>
-          <button className="btn" disabled={busy || !profile} onClick={click(onPractice)}>{t("practice")}</button>
           <div className="menu-row">
+            <button className="btn expedition-btn" disabled={busy || !profile || connecting} onClick={click(onExpedition)}>
+              <span>{t("expedition")}</span>
+              <small>
+                {run && run.stage > 0 ? (
+                  <>{stageLabel(run.stage)} · {"\u2665".repeat(run.lives)}</>
+                ) : t("expNewRun")}
+              </small>
+            </button>
+            <button className="btn" disabled={busy || !profile} onClick={click(onPractice)}>{t("practice")}</button>
+          </div>
+          <div className="menu-row three">
+            <button className="btn" disabled={!profile} onClick={click(onChampions)}>{t("champions")}</button>
             <button className="btn" onClick={click(onLadder)}>{t("ranking")}</button>
             <button className="btn" onClick={click(onHelp)}>{t("howTo")}</button>
           </div>
@@ -66,8 +81,13 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
               {!profile.named && <div className="tag warn">{t("pickName")}</div>}
               <div className="rate">
                 <span className="tier" style={{ color: tierOf(profile.rating).color }}>{tierOf(profile.rating).name}</span> · {t("rankPoints")} <b>{profile.rating}</b>
-                {profile.bestPlace > 0 && <> · {t("bestPlace")} #{profile.bestPlace}</>}
+                {" · "}<Gold amount={profile.gold} />
               </div>
+              {profile.recPlays > 0 && (
+                <div className="rate rec-stats">
+                  {t("recordStats")} {profile.recPlays}{t("timesWord")} · {profile.recWins}{t("winsWord")}
+                </div>
+              )}
             </>
           )}
           {!online && !connecting && <div className="tag">{t("offlineNote")}</div>}

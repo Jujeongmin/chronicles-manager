@@ -99,9 +99,47 @@ export function unitName(id: string): string {
 const TEXT = {
   // Title
   start: ["대전 찾기", "Find Match"],
-  practice: ["연습 (봇 3명)", "Practice vs 3 bots"],
+  practice: ["연습 (봇 3명)", "Practice"],
   ranking: ["랭킹", "Ranking"],
   howTo: ["게임 방법", "How to Play"],
+  // Expedition
+  expedition: ["원정", "Expedition"],
+  expeditionSub: ["강해지는 적과 연승 도전", "Win on against ever stronger foes"],
+  stageWord: ["단계", "Stage"],
+  livesWord: ["목숨", "Lives"],
+  expRun: ["진행 중", "Under way"],
+  expNewRun: ["새 원정", "New run"],
+  bestStage: ["최고 기록", "Best"],
+  expRanking: ["원정 랭킹", "Expedition"],
+  rankedTab: ["랭크", "Ranked"],
+  stageCleared: ["돌파!", "cleared!"],
+  stageFailed: ["실패", "failed"],
+  runOver: ["원정 끝", "Run over"],
+  nextStage: ["다음 단계", "Next stage"],
+  tryAgain: ["다시 도전", "Try again"],
+  enemyPower: ["적 강화", "Enemy power"],
+  bestCleared: ["최고 돌파 단계", "Best stage cleared"],
+  // Champions and the shop
+  champions: ["챔피언", "Champions"],
+  shopTitle: ["챔피언 · 상점", "Champions · Shop"],
+  buy: ["구매", "Buy"],
+  ownedCount: ["보유", "owned"],
+  notOwnedWord: ["미보유", "Locked"],
+  borrowWord: ["대여", "Loan"],
+  borrowNote: ["가진 챔피언이 모두 막혀 이번 판만 아무 챔피언이나 쓸 수 있어요", "All your champions are gone: this match you may pick any"],
+  ownOnlyNote: ["보유한 챔피언만 고를 수 있어요 (자물쇠는 상점에서 구매)", "You pick from your own champions (buy the locked ones in the shop)"],
+  starterWord: ["기본", "Starter"],
+  masteryWord: ["숙련도", "Mastery"],
+  masterTitle: ["마스터", "Master"],
+  goldHint: ["대전·원정에서 골드를 벌어 챔피언을 사세요", "Earn gold in matches and expeditions to buy champions"],
+  masteryUp: ["숙련도 상승", "Mastery up"],
+  goldGained: ["골드", "Gold"],
+  // Recorded coaches
+  recordTag: ["기록", "Record"],
+  recordHint: ["다른 유저가 실제로 둔 밴·픽·작전을 그대로 재현한 코치", "A coach replaying another player's real bans, picks and orders"],
+  recordStats: ["내 기록 출전", "My record played"],
+  timesWord: ["회", "×"],
+  winsWord: ["승", "wins"],
   tutorial: ["튜토리얼", "Tutorial"],
   settings: ["설정", "Settings"],
   soundOn: ["소리 켬", "Sound on"],
@@ -293,9 +331,24 @@ export function setLabel(n: number): string {
   return lang === "ko" ? `${n}${TEXT.setWord[0]}` : `${TEXT.setWord[1]} ${n}`;
 }
 
+// "3단계" / "Stage 3".
+export function stageLabel(n: number): string {
+  return lang === "ko" ? `${n}${TEXT.stageWord[0]}` : `${TEXT.stageWord[1]} ${n}`;
+}
+
 // Rule errors arrive as codes (from the client rules or the server) and are put into words here.
 const ERRORS: Record<string, Pair> = {
   noGold: ["골드가 부족합니다", "Not enough gold"],
+  notOwned: ["보유하지 않은 챔피언입니다", "You do not own that champion"],
+  alreadyOwned: ["이미 보유한 챔피언입니다", "You already own that champion"],
+  notNow: ["지금은 할 수 없습니다", "Not now"],
+  notYourTurn: ["내 차례가 아닙니다", "Not your turn"],
+  alreadyBanned: ["이미 밴했습니다", "You already banned"],
+  taken: ["이미 밴되거나 뽑힌 챔피언입니다", "That champion is already banned or picked"],
+  itemsFull: ["아이템 칸이 가득 찼습니다", "That champion's item slots are full"],
+  eliminated: ["이 대전에서 빠졌습니다", "You are out of this match"],
+  full: ["자리가 꽉 찼습니다", "The match is full"],
+  over: ["끝난 대전입니다", "That match is over"],
   emptySlot: ["빈 칸입니다", "That slot is empty"],
   noRoom: ["빈자리가 없습니다", "No free seat"],
   boardFull: ["출전 인원이 가득 찼습니다 (레벨을 올리세요)", "Board is full (level up for more)"],

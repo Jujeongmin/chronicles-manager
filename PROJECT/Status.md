@@ -11,6 +11,9 @@
 
 - Phone landscape (740x360, touch) in headless Chrome: whole match fits, match controls enlarged for thumbs
 
+- Recorded coaches, expedition, gold, champion shop and mastery: rules, accounts and server tested; whole
+  loop played offline (title, shop, expedition stage to its end) in Korean and English, desktop and phone size
+
 ## Not yet checked
 
 - Real phones inside the Verse8 app or a mobile browser

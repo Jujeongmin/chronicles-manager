@@ -1,17 +1,25 @@
 import { act, advance, forfeit, join, newMatch, RuleError, type Action, type MatchState } from "../game/rules/match";
 import { MemoryStore } from "../game/rules/memoryStore";
-import { AccountService, type LadderRow, type MatchResult, type Profile } from "../game/rules/service";
+import { AccountService, type Expedition, type ExpeditionRow, type LadderRow, type MatchResult, type Profile } from "../game/rules/service";
 
 // What the screens ask of the server, in two flavours with one shape: the real Verse8 server (a room
 // per match, accounts in global state), and offline practice where the same rules run in this
 // browser against three bots.
+
+// The run as it stands, and online the private room for its next stage.
+export interface ExpeditionStart extends Expedition {
+  roomId?: string;
+}
 
 export interface AccountsApi {
   readonly offline: boolean;
   profile(): Promise<Profile>;
   setName(name: string): Promise<Profile>;
   ladder(): Promise<LadderRow[]>;
+  expeditionLadder(): Promise<ExpeditionRow[]>;
   result(matchId: string): Promise<MatchResult | null>;
+  buy(id: string): Promise<Profile>;
+  startExpedition(): Promise<ExpeditionStart>;
 }
 
 export interface MatchClient {
@@ -74,8 +82,17 @@ export class OnlineAccounts implements AccountsApi {
   ladder() {
     return this.call<LadderRow[]>("ladder");
   }
+  expeditionLadder() {
+    return this.call<ExpeditionRow[]>("expeditionLadder");
+  }
   result(matchId: string) {
     return this.call<MatchResult | null>("result", [matchId]);
+  }
+  buy(id: string) {
+    return this.call<Profile>("buy", [id]);
+  }
+  startExpedition() {
+    return this.call<ExpeditionStart>("startExpedition");
   }
 }
 
@@ -204,29 +221,48 @@ export class OnlineMatch implements MatchClient {
 const SAVE_KEY = "abc-offline-accounts";
 const ME = "offline-player";
 
+// Offline accounts and their rows (ranking, expedition ranking) kept in this browser.
 class SavedStore extends MemoryStore {
   constructor() {
     super();
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      if (raw) this.users = (JSON.parse(raw) as { users: MemoryStore["users"] }).users;
+      if (raw) {
+        const saved = JSON.parse(raw) as { users: MemoryStore["users"]; collections?: MemoryStore["collections"] };
+        this.users = saved.users ?? {};
+        this.collections = saved.collections ?? {};
+      }
     } catch {
       // A blocked or spoiled save just starts over.
     }
   }
+  private save(): void {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ users: this.users, collections: this.collections }));
+    } catch {
+      // Offline progress is not worth failing over.
+    }
+  }
   override async setUser(account: string, patch: Record<string, unknown>): Promise<void> {
     await super.setUser(account, patch);
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ users: this.users }));
-    } catch {
-      // Practice progress is not worth failing over.
-    }
+    this.save();
+  }
+  override async add(collection: string, row: Record<string, unknown>): Promise<string> {
+    const id = await super.add(collection, row);
+    this.save();
+    return id;
+  }
+  override async update(collection: string, id: string, row: Record<string, unknown>): Promise<void> {
+    await super.update(collection, id, row);
+    this.save();
   }
 }
 
 const offlineStore = new SavedStore();
 const offlineAccounts = new AccountService(offlineStore, () => Date.now());
 
+// Offline (no Verse8): the same accounts in this browser. Practice pays nothing; an expedition stage
+// runs here and is paid here, so the whole loop can be tried without the server.
 export class OfflineAccounts implements AccountsApi {
   readonly offline = true;
   profile() {
@@ -238,9 +274,25 @@ export class OfflineAccounts implements AccountsApi {
   ladder() {
     return offlineAccounts.ladder(ME);
   }
-  result(_matchId: string) {
-    return Promise.resolve(null);
+  expeditionLadder() {
+    return offlineAccounts.expeditionLadder(ME);
   }
+  result(matchId: string) {
+    return offlineAccounts.lastResult(ME, matchId);
+  }
+  buy(id: string) {
+    return offlineAccounts.buy(ME, id);
+  }
+  startExpedition(): Promise<ExpeditionStart> {
+    return offlineAccounts.startExpedition(ME);
+  }
+}
+
+export interface LocalOptions {
+  // An expedition stage instead of practice: paid out when it ends.
+  expedition?: { stage: number };
+  // The champions the player owns (practice: all of them).
+  own?: string[];
 }
 
 // Practice: the match runs here, against three bots, on the same clock rules as the server.
@@ -251,10 +303,16 @@ export class LocalMatch implements MatchClient {
   private listeners = new Set<(m: MatchState) => void>();
   private timer: number;
 
-  constructor(name: string) {
+  private readonly paid: boolean;
+
+  constructor(name: string, options: LocalOptions = {}) {
     const seed = Math.floor(Math.random() * 4294967296);
-    this.m = newMatch(`local-${Date.now().toString(36)}`, seed, Date.now());
-    join(this.m, ME, name);
+    const stage = options.expedition?.stage ?? 0;
+    this.m = stage > 0
+      ? newMatch(`localx-${Date.now().toString(36)}`, seed, Date.now(), "expedition", stage)
+      : newMatch(`local-${Date.now().toString(36)}`, seed, Date.now());
+    this.paid = stage > 0;
+    join(this.m, ME, name, options.own);
     // No one else is coming: start right away.
     this.m.endsAt = Date.now();
     this.timer = window.setInterval(() => this.tick(), 250);
@@ -285,7 +343,17 @@ export class LocalMatch implements MatchClient {
       if (now - this.lastEmit > 900) this.emit();
     }
     this.lastTick = now;
-    if (!this.paused && advance(this.m, now)) this.emit();
+    if (!this.paused && advance(this.m, now)) {
+      this.settle();
+      this.emit();
+    }
+  }
+
+  // An expedition stage is paid once it ends (practice never is).
+  private settle(): void {
+    if (!this.paid || this.m.phase !== "over" || this.m.settled) return;
+    this.m.settled = true;
+    void offlineAccounts.settle(JSON.parse(JSON.stringify(this.m)) as MatchState);
   }
 
   now(): number {
@@ -301,11 +369,14 @@ export class LocalMatch implements MatchClient {
   async act(action: Action): Promise<void> {
     act(this.m, ME, action);
     advance(this.m, Date.now());
+    this.settle();
     this.emit();
   }
 
   async quit(): Promise<void> {
     forfeit(this.m, ME);
+    advance(this.m, Date.now());
+    this.settle();
     this.emit();
     this.close();
   }

@@ -10,6 +10,10 @@ Canvas 2D, server in `server/src/server.ts`.) Champions are the 49 units of `uni
   server's `$roomTick` calls `advance()`; player calls `act()`. Offline practice runs the same functions
   in the browser (`LocalMatch` in `src/net/client.ts`). Accounts/ladder: `src/game/rules/service.ts`.
 - All player-facing text goes through `src/game/i18n.ts` (Korean and English); rules throw error codes.
+- Content for few players (all in `match.ts` / `service.ts`): recorded coaches (`records` collection, seated in
+  empty ranked seats as `PlayerState.rec`), expedition (`mode: "expedition"`, private `x…` rooms, one set per
+  stage), gold and buying champions (8 `STARTER_CHAMPIONS`, the rest bought; `mayPick` lends any when none
+  owned is open), mastery (cosmetic). Balance numbers sit at the top of `service.ts` and `match.ts`.
 - Verse8 deletes a room (state and ticks) when its last user leaves. A running match is then carried by its
   row in the `savedMatches` collection (id = room id, `due` = when it is decided with nobody back): `profile`,
   `ladder` and `arrive` in the server end and pay such matches. `tests/server.test.ts` covers this with a

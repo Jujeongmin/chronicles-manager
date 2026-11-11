@@ -16,7 +16,8 @@ export class MemoryStore implements Store {
   }
 
   async add(collection: string, row: Record<string, unknown>): Promise<string> {
-    const id = `row${this.nextId++}`;
+    // Unique also across a reload of a saved store (offline mode).
+    const id = `row${Date.now().toString(36)}-${this.nextId++}`;
     (this.collections[collection] ??= []).push({ ...row, __id: id });
     return id;
   }

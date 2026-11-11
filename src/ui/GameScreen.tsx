@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { sfx } from "../game/audio/sfx";
-import { errorText, itemName, t, traitEffect, traitName, unitName } from "../game/i18n";
+import { errorText, itemName, stageLabel, t, traitEffect, traitName, unitName } from "../game/i18n";
 import { TACTICS, traits, type Tactic } from "../game/rules/battle";
 import { MAX_ITEMS } from "../game/rules/items";
 import {
-  BAN_MS, BATTLE_HOLD_MS, CHAMPIONS, PICK_MS, PICK_ORDER, PLAN_MS, SETS_TO_WIN, battleLength, picker, player, rejoinLeft, suggest, taken, teamBoard, teamOf,
+  BAN_MS, BATTLE_HOLD_MS, CHAMPIONS, PICK_MS, PICK_ORDER, PLAN_MS, battleLength, mayPick, picker, player, rejoinLeft, setsToWin, suggest, taken, teamBoard, teamOf,
   type Action, type MatchState, type PlayerState,
 } from "../game/rules/match";
 import { CLASSES, MELEE_REACH, TRAIT_STEPS, unitDef, type Trait, type UnitDef } from "../game/rules/units";
 import { itemIcon, type BackgroundName } from "../game/view/assets";
 import type { FieldView } from "../game/view/FieldView";
+import type { Profile } from "../game/rules/service";
 import type { MatchClient } from "../net/client";
 import { errorCode } from "../net/client";
+import { MasteryStars } from "./Content";
 import { Emblem } from "./Emblem";
 import { FitName } from "./FitName";
 import { Icon, Price } from "./Icons";
@@ -22,6 +24,8 @@ interface Props {
   client: MatchClient;
   match: MatchState;
   view: FieldView;
+  // For the viewer's champion mastery on the draft cards.
+  profile: Profile | null;
   onToast(message: string): void;
   onQuit(): void;
 }
@@ -60,7 +64,7 @@ function phaseTotal(m: MatchState): number {
   return f ? battleLength(f.ticks) / 1000 : 30;
 }
 
-export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
+export function GameScreen({ client, match, view, profile, onToast, onQuit }: Props) {
   const me = player(match, client.me);
   const myTeam: 0 | 1 = me?.team ?? 0;
   const [now, setNow] = useState(client.now());
@@ -167,7 +171,11 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
     <div className="game duel">
       <header className="topbar" data-tut="top">
         <div className="round-block">
-          <span className="round">{t("setWord")} <b>{Math.max(1, match.round)}</b></span>
+          {match.mode === "expedition" ? (
+            <span className="round expedition-round">{t("expedition")} <b>{stageLabel(match.stage ?? 1)}</b></span>
+          ) : (
+            <span className="round">{t("setWord")} <b>{Math.max(1, match.round)}</b></span>
+          )}
           <span className={`phase-chip ${chip.cls}`}><Icon name={chip.icon} size={12} />{chip.text}</span>
         </div>
         <div className={`timer${left <= 5 && match.phase !== "battle" ? " urgent" : ""}${match.phase === "battle" ? " battle" : ""}`} data-tut="timer">
@@ -176,9 +184,9 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
         </div>
         <div className="scoreboard" data-tut="score">
           <span className="sb-team us">{t("ourTeam")}</span>
-          <span className="sb-pips">{Array.from({ length: SETS_TO_WIN }, (_, i) => <i key={i} className={ourScore > i ? "on us" : ""} />)}</span>
+          <span className="sb-pips">{Array.from({ length: setsToWin(match) }, (_, i) => <i key={i} className={ourScore > i ? "on us" : ""} />)}</span>
           <b className="sb-num">{ourScore} : {theirScore}</b>
-          <span className="sb-pips">{Array.from({ length: SETS_TO_WIN }, (_, i) => <i key={i} className={theirScore > i ? "on them" : ""} />)}</span>
+          <span className="sb-pips">{Array.from({ length: setsToWin(match) }, (_, i) => <i key={i} className={theirScore > i ? "on them" : ""} />)}</span>
           <span className="sb-team them">{t("theirTeam")}</span>
         </div>
         {match.phase === "plan" && me && (
@@ -189,7 +197,7 @@ export function GameScreen({ client, match, view, onToast, onQuit }: Props) {
         <button className="btn tiny" onClick={() => setConfirmQuit(true)}>{t("quit")}</button>
       </header>
 
-      {draft && me && <DraftBoard match={match} me={me} onSend={send} onFocus={setFocus} />}
+      {draft && me && <DraftBoard match={match} me={me} mastery={profile?.mastery ?? {}} onSend={send} onFocus={setFocus} />}
 
       {match.phase === "plan" && me && <PlanBoard match={match} me={me} onSend={send} onFocus={setFocus} />}
 
@@ -253,7 +261,7 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
       <div className="coach-head">
         <FitName className="coach-name" text={p.name} width={88} max={13} min={10} />
         {p.id === me && <em className="pl-me">{t("you")}</em>}
-        {p.bot && <em className="coach-bot">BOT</em>}
+        {p.rec ? <em className="coach-bot rec" title={t("recordHint")}>{t("recordTag")}</em> : p.bot && <em className="coach-bot">BOT</em>}
       </div>
       <div className="coach-picks">
         {Array.from({ length: ownTurns }, (_, i) => {
@@ -282,7 +290,7 @@ function CoachCard({ match, p, me, side }: { match: MatchState; p: PlayerState; 
   );
 }
 
-function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: PlayerState; onSend(a: Action): void; onFocus(f: Focus): void }) {
+function DraftBoard({ match, me, mastery, onSend, onFocus }: { match: MatchState; me: PlayerState; mastery: Record<string, number>; onSend(a: Action): void; onFocus(f: Focus): void }) {
   const [role, setRole] = useState<Trait | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const gone = taken(match);
@@ -298,10 +306,13 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
     [role],
   );
   const tips = canAct ? suggest(match, me) : [];
+  // Picks are from the champions this coach owns, or any while none of them is open (borrowed).
+  const owns = new Set(me.own ?? CHAMPIONS);
+  const borrowing = !isBan && Boolean(me.own) && !me.own?.some((id) => !gone.has(id));
   const tipOf = (id: string) => tips.find((x) => x.id === id);
   useEffect(() => setChosen(null), [match.phase, match.pickTurn]);
   const confirm = () => {
-    if (!chosen || !canAct || gone.has(chosen)) return;
+    if (!chosen || !canAct || gone.has(chosen) || (!isBan && !mayPick(match, me, chosen))) return;
     onSend(isBan ? { t: "ban", id: chosen } : { t: "pick", id: chosen });
     sfx.play(isBan ? "cast" : "buy");
     setChosen(null);
@@ -325,6 +336,7 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
       <section className="draft-center" data-tut="draft-center">
         <div className={`draft-call${canAct ? " live" : ""}`} data-tut="draft-call">
           {isBan ? (me.ban ? t("banDone") : t("yourBan")) : myTurn ? t("yourPick") : <><b>{current?.name}</b> {t("pickingNow")}</>}
+          {myTurn && borrowing && <em className="borrow-note">{t("borrowWord")}</em>}
         </div>
         <div className="draft-filters">
           <button className={`hp-fchip${!role ? " on" : ""}`} onClick={() => setRole(null)}>{t("allRoles")}</button>
@@ -339,11 +351,12 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
             const isBanned = banned.has(u.id);
             const isTaken = gone.has(u.id) && !isBanned;
             const tip = tipOf(u.id);
+            const locked = !owns.has(u.id) && !borrowing;
             return (
               <button
                 key={u.id}
-                className={`champ role-${u.cls}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}${tip ? " rec" : ""}`}
-                disabled={isBanned || isTaken}
+                className={`champ role-${u.cls}${chosen === u.id ? " on" : ""}${isBanned ? " banned" : ""}${isTaken ? " taken" : ""}${tip ? " rec" : ""}${locked ? " locked" : ""}`}
+                disabled={isBanned || isTaken || (locked && !isBan)}
                 onClick={() => { setChosen(u.id); sfx.play("click"); }}
                 {...whilePointed(() => onFocus({ kind: "unit", id: u.id, items: [] }), () => onFocus(null))}
               >
@@ -352,6 +365,8 @@ function DraftBoard({ match, me, onSend, onFocus }: { match: MatchState; me: Pla
                 <span className="champ-role"><Emblem trait={u.cls} size={11} />{traitName(u.cls)}</span>
                 <span className="champ-origin"><Emblem trait={u.origin} size={11} /></span>
                 {tip && <span className={`champ-tip${isBan ? " ban" : ""}`}>{t("recommend")}</span>}
+                {owns.has(u.id) && <span className="champ-mastery"><MasteryStars xp={mastery[u.id] ?? 0} size={5} /></span>}
+                {locked && !isBanned && !isTaken && <span className="champ-lock">{t("notOwnedWord")}</span>}
                 {isBanned && <span className="champ-x">{t("bannedWord")}</span>}
                 {isTaken && <span className="champ-x taken">{t("takenWord")}</span>}
               </button>

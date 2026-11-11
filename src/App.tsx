@@ -12,6 +12,7 @@ import { LocalMatch, OfflineAccounts, OnlineAccounts, OnlineMatch, errorCode, ty
 import { GameScreen } from "./ui/GameScreen";
 import { LoadingScreen } from "./ui/LoadingScreen";
 import { HelpPanel } from "./ui/HelpPanel";
+import { ChampionsPanel } from "./ui/Content";
 import { EndScreen, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels";
 import { TitleScreen } from "./ui/TitleScreen";
 import { Tutorial } from "./ui/Tutorial";
@@ -53,7 +54,7 @@ export function App() {
   const [client, setClient] = useState<MatchClient | null>(null);
   const [match, setMatch] = useState<MatchState | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
-  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | null>(null);
+  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | "champions" | null>(null);
   const [tutorial, setTutorial] = useState(false);
   const [forceTutorial, setForceTutorial] = useState(false);
   const [toast, setToast] = useState("");
@@ -193,7 +194,8 @@ export function App() {
   useEffect(() => {
     if (!overId || !client) return;
     sfx.play(player(match as MatchState, client.me)?.place === 1 ? "win" : "lose");
-    if (client.offline) return;
+    // Practice pays nothing; an offline expedition stage is paid in this browser.
+    if (client.offline && !overId.startsWith("localx-")) return;
     let live = true;
     const ask = (tries: number) => {
       api.result(overId).then((r) => {
@@ -279,6 +281,33 @@ export function App() {
     enter(new LocalMatch(profile.name));
   };
 
+  // The next expedition stage (a new run if none is under way): a private room on the server, or
+  // here in the browser offline.
+  const expedition = async () => {
+    if (busy || !profile) return;
+    setBusy(true);
+    try {
+      const run = await api.startExpedition();
+      if (run.roomId) {
+        enter(await OnlineMatch.connect(server as unknown as RemoteServer, joinRoom, leaveRoom, account, run.roomId));
+      } else {
+        enter(new LocalMatch(profile.name, { expedition: { stage: run.stage }, own: profile.owned }));
+      }
+    } catch (e) {
+      showToast(errorText(errorCode(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // From the end of an expedition stage straight into the next.
+  const nextStage = async () => {
+    client?.close();
+    setClient(null);
+    setMatch(null);
+    await expedition();
+  };
+
   const backToTitle = async () => {
     client?.close();
     setClient(null);
@@ -337,6 +366,8 @@ export function App() {
           busy={busy}
           onFind={() => void find()}
           onPractice={practice}
+          onExpedition={() => void expedition()}
+          onChampions={() => setPanel("champions")}
           onLadder={() => setPanel("ladder")}
           onHelp={() => setPanel("help")}
           onSettings={() => setPanel("settings")}
@@ -344,9 +375,11 @@ export function App() {
       )}
       {ready && screen === "lobby" && match && <LobbyScreen match={match} me={me} now={now} onCancel={() => void quit()} />}
       {ready && screen === "game" && match && client && viewRef.current && (
-        <GameScreen client={client} match={match} view={viewRef.current} onToast={showToast} onQuit={() => void quit()} />
+        <GameScreen client={client} match={match} view={viewRef.current} profile={profile} onToast={showToast} onQuit={() => void quit()} />
       )}
-      {ready && screen === "end" && match && <EndScreen match={match} me={me} result={result} onBack={() => void backToTitle()} onLadder={() => setPanel("ladder")} />}
+      {ready && screen === "end" && match && (
+        <EndScreen match={match} me={me} result={result} onBack={() => void backToTitle()} onLadder={() => setPanel("ladder")} onNextStage={() => void nextStage()} />
+      )}
       {tutorial && screen === "game" && match && client && (
         <Tutorial
           match={match}
@@ -360,6 +393,7 @@ export function App() {
         />
       )}
       {panel === "ladder" && <LadderPanel api={api} profile={profile} onEditName={() => setPanel("settings")} onClose={() => setPanel(null)} />}
+      {panel === "champions" && profile && <ChampionsPanel api={api} profile={profile} onBought={setProfile} onClose={() => setPanel(null)} />}
       {panel === "help" && (
         <HelpPanel
           onClose={() => setPanel(null)}

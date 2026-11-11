@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import { errorText, getLang, setLabel, setLang, t, tierOf, unitName, type Lang } from "../game/i18n";
+import { errorText, getLang, setLabel, setLang, stageLabel, t, tierOf, unitName, type Lang } from "../game/i18n";
 import { fightStats } from "../game/rules/battle";
 import { LOBBY_MS, rankDelta, type MatchState } from "../game/rules/match";
-import type { LadderRow, MatchResult, Profile } from "../game/rules/service";
+import type { ExpeditionRow, LadderRow, MatchResult, Profile } from "../game/rules/service";
 import type { AccountsApi } from "../net/client";
 import { errorCode } from "../net/client";
 import { sfx } from "../game/audio/sfx";
 import { onVolumeChange, setVolume, volumes, type Volumes } from "../game/audio/volume";
+import { Gold } from "./Content";
 import { FitName } from "./FitName";
 import { Portrait } from "./Portrait";
 
 export function LadderPanel({ api, profile, onEditName, onClose }: { api: AccountsApi; profile: Profile | null; onEditName(): void; onClose(): void }) {
+  const [tab, setTab] = useState<"ranked" | "expedition">("ranked");
   const [rows, setRows] = useState<LadderRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -28,10 +30,18 @@ export function LadderPanel({ api, profile, onEditName, onClose }: { api: Accoun
     };
   }, [api]);
   const myIndex = rows ? rows.findIndex((r) => r.mine) : -1;
+  const tabs = (
+    <div className="ladder-tabs">
+      <button className={`hp-fchip${tab === "ranked" ? " on" : ""}`} onClick={() => setTab("ranked")}>{t("rankedTab")}</button>
+      <button className={`hp-fchip${tab === "expedition" ? " on" : ""}`} onClick={() => setTab("expedition")}>{t("expRanking")}</button>
+    </div>
+  );
+  if (tab === "expedition") return <ExpeditionLadder api={api} profile={profile} tabs={tabs} onClose={onClose} />;
   return (
     <div className="modal">
       <div className="panel wide ladder-panel">
         <h2>{t("seasonRanking")}</h2>
+        {tabs}
         {api.offline && <p className="sub">{t("offlineNote")}</p>}
         {rows && rows.length > 0 && (
           <div className="ladder-cols">
@@ -64,6 +74,64 @@ export function LadderPanel({ api, profile, onEditName, onClose }: { api: Accoun
               <span className="dim">{profile.name}</span>
             </span>
             <button className="btn small" onClick={onEditName}>{t("editName")}</button>
+          </div>
+        )}
+        <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>
+      </div>
+    </div>
+  );
+}
+
+function ExpeditionLadder({ api, profile, tabs, onClose }: { api: AccountsApi; profile: Profile | null; tabs: React.ReactNode; onClose(): void }) {
+  const [rows, setRows] = useState<ExpeditionRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.expeditionLadder().then(
+      (r) => {
+        if (live) setRows(r);
+      },
+      () => {
+        if (live) setFailed(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  const myIndex = rows ? rows.findIndex((r) => r.mine) : -1;
+  return (
+    <div className="modal">
+      <div className="panel wide ladder-panel">
+        <h2>{t("expRanking")}</h2>
+        {tabs}
+        {rows && rows.length > 0 && (
+          <div className="ladder-cols exp">
+            <span>{t("rankCol")}</span>
+            <span>{t("nameCol")}</span>
+            <span>{t("bestCleared")}</span>
+          </div>
+        )}
+        <div className="ladder">
+          {failed && <p className="ladder-empty">{t("failed")}</p>}
+          {rows === null && !failed && <p className="ladder-empty">{t("loading")}</p>}
+          {rows?.length === 0 && <p className="ladder-empty">{t("noRecords")}</p>}
+          {rows?.map((r, i) => (
+            <div key={i} className={`ladder-row exp${i < 3 ? ` top r${i + 1}` : ""}${r.mine ? " mine" : ""}`}>
+              <span className="pos">{i < 3 ? <i className="medal">{i + 1}</i> : i + 1}</span>
+              <span className="name">{r.name}{r.mine && <em className="me-tag">{t("you")}</em>}</span>
+              <b className="tier">{stageLabel(r.best)}</b>
+            </div>
+          ))}
+        </div>
+        {profile && (
+          <div className="ladder-me">
+            <span className="ladder-me-who">
+              <em>{t("myRank")}</em>
+              <b>{myIndex >= 0 ? `#${myIndex + 1}` : t("notRanked")}</b>
+              <span className="tier">{t("bestStage")} {stageLabel(profile.expedition.best)}</span>
+              {profile.expedition.stage > 0 && <span className="dim">{t("expRun")} · {stageLabel(profile.expedition.stage)} · {"\u2665".repeat(profile.expedition.lives)}</span>}
+            </span>
           </div>
         )}
         <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>
@@ -181,7 +249,8 @@ export function LobbyScreen({ match, me, now, onCancel }: { match: MatchState; m
   );
 }
 
-export function EndScreen({ match, me, result, onBack, onLadder }: { match: MatchState; me: string; result: MatchResult | null; onBack(): void; onLadder(): void }) {
+export function EndScreen({ match, me, result, onBack, onLadder, onNextStage }: { match: MatchState; me: string; result: MatchResult | null; onBack(): void; onLadder(): void; onNextStage(): void }) {
+  const expedition = match.mode === "expedition";
   const mine = match.players.find((p) => p.id === me);
   const place = mine?.place || 2;
   const myTeam = mine?.team ?? 0;
@@ -226,7 +295,11 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
   return (
     <div className="modal">
       <div className="panel end-panel">
-        <h2 className={won ? "end-win" : "end-lose"}>{mine?.surrendered ? t("surrenderedWord") : won ? t("matchWon") : t("matchLost")}</h2>
+        <h2 className={won ? "end-win" : "end-lose"}>
+          {expedition
+            ? `${t("expedition")} ${stageLabel(match.stage ?? 1)} ${won ? t("stageCleared") : t("stageFailed")}`
+            : mine?.surrendered ? t("surrenderedWord") : won ? t("matchWon") : t("matchLost")}
+        </h2>
         <div className="end-score">
           <span className="end-side us">{t("ourTeam")}</span>
           <b>{match.score[myTeam]} : {match.score[myTeam === 0 ? 1 : 0]}</b>
@@ -251,14 +324,38 @@ export function EndScreen({ match, me, result, onBack, onLadder }: { match: Matc
           {column(myTeam)}
           {column(myTeam === 0 ? 1 : 0)}
         </div>
-        {!match.id.startsWith("local-") && (
-          <div className={`end-delta ${delta >= 0 ? "up" : "down"}`}>
-            {t("rankChange")} <b>{delta >= 0 ? "+" : ""}{delta}</b>{result && <span> → {result.rating}</span>}
+        {(expedition || !match.id.startsWith("local-")) && (
+          <div className="end-rewards">
+            {!expedition && (
+              <span className={`end-delta ${delta >= 0 ? "up" : "down"}`}>
+                {t("rankChange")} <b>{delta >= 0 ? "+" : ""}{delta}</b>{result && <span> → {result.rating}</span>}
+              </span>
+            )}
+            {expedition && result?.expedition && (
+              <span className="end-run">
+                {result.expedition.stage > 0
+                  ? <>{won ? t("nextStage") : t("tryAgain")} <b>{stageLabel(result.expedition.stage)}</b> · {t("livesWord")} <b className="hearts">{"\u2665".repeat(result.expedition.lives)}</b></>
+                  : <>{t("runOver")} · {t("bestStage")} <b>{stageLabel(result.expedition.best)}</b></>}
+              </span>
+            )}
+            {result?.gold !== undefined && <span className="end-gold">+<Gold amount={result.gold} /></span>}
+            {result?.levelUps?.map((u) => (
+              <span key={u.id} className="end-levelup">{t("masteryUp")} · {unitName(u.id)} <b>{u.level}</b></span>
+            ))}
           </div>
         )}
         <div className="row">
           <button className="btn" onClick={onLadder}>{t("ranking")}</button>
-          <button className="btn gold" onClick={onBack}>{t("backToTitle")}</button>
+          {expedition ? (
+            <>
+              <button className="btn" onClick={onBack}>{t("backToTitle")}</button>
+              <button className="btn gold" disabled={!result} onClick={onNextStage}>
+                {result?.expedition && result.expedition.stage === 0 ? t("expNewRun") : won ? t("nextStage") : t("tryAgain")}
+              </button>
+            </>
+          ) : (
+            <button className="btn gold" onClick={onBack}>{t("backToTitle")}</button>
+          )}
         </div>
       </div>
     </div>
