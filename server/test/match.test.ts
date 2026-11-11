@@ -221,9 +221,12 @@ describe("a full 2v2 match with four people", () => {
     as("c1");
     m = await server.peek();
     expect(m.phase).toBe("pick");
-    // Picks in order: seats 0, 2, 3, 1, 0, 2, 3, 1. Each coach takes the first open champion.
+    // Picks in order: seats 0, 2, 3, 1, 0, 2, 3, 1, from the eight champions every account starts with.
     const order = [0, 2, 3, 1, 0, 2, 3, 1];
-    const open = ["white_lion_knight", "ogre_chief", "lizard_warrior_horned", "scarecrow_ice_warrior", "boar_demon_mace", "ghost_knight_greatsword", "fox_warrior_hookaxe", "ogre_bomber"];
+    const open = ["lizard_warrior_horned", "lizard_warrior_scimitar", "boar_demon_mace", "boar_undead_mage", "jelly_spirit_priestess", "jelly_spirit_ice_plant", "ogre_bomber", "ogre_chief"];
+    // A champion the coach does not own is refused while owned ones are open.
+    as(coaches[0]);
+    expect(await errorOf(server.act({ t: "pick", id: "white_lion_knight" }))).toContain("notOwned");
     for (let turn = 0; turn < order.length; turn++) {
       const who = coaches[order[turn]];
       // The coach out of turn is refused.

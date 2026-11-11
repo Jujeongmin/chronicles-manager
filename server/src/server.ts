@@ -1,5 +1,5 @@
-import { act, advance, forfeit, humans, join, leave, newMatch, player, rejoin, REJOIN_MS, type Action, type MatchState } from "../../src/game/rules/match";
-import { AccountService, profileOf, type Row, type Store } from "../../src/game/rules/service";
+import { act, advance, forfeit, humans, join, leave, newMatch, player, rejoin, REJOIN_MS, type Action, type Ghost, type MatchState } from "../../src/game/rules/match";
+import { AccountService, ghostOf, ownedOf, profileOf, RECORDS, type Row, type Store } from "../../src/game/rules/service";
 
 // The Verse8 game server. Rules live in src/game/rules (match.ts for a match, service.ts for accounts);
 // this file only wires them to Verse8: global stores for accounts, room state for a match, the room
@@ -16,6 +16,11 @@ const store: Store = {
   },
   update: async (collection, id, row) => {
     await $global.updateCollectionItem(collection, { __id: id, ...row });
+  },
+  get: async (collection, id) => {
+    // Reading a row that is not there throws.
+    const row = await $global.getCollectionItem(collection, id).catch(() => null);
+    return (row as Row | null) ?? null;
   },
   findBy: async (collection, field, value, limit) => {
     const rows = await $global.getCollectionItems(collection, { filters: [{ field, operator: "==", value }], limit });
@@ -37,6 +42,40 @@ const RESUME_MS = 15 * 60_000;
 
 function randomSeed(): number {
   return Math.floor(Math.random() * 4294967296);
+}
+
+// Expedition rooms are private: their ids start with this, and only the account that started the
+// stage (its user state names the room) may take the seat.
+const EXPEDITION_ROOM = "x";
+
+// Recorded coaches for a new ranked match: those with a rating near this one first, then the latest.
+// A few more than the empty seats, since a coach never meets their own record.
+async function pickRecords(rating: number): Promise<Ghost[]> {
+  const near = (await $global
+    .getCollectionItems(RECORDS, { filters: [{ field: "rating", operator: ">=", value: rating - 200 }, { field: "rating", operator: "<=", value: rating + 200 }], limit: 12 })
+    .catch(() => [])) as Row[];
+  const latest = near.length >= 6 ? [] : ((await $global.getCollectionItems(RECORDS, { orderBy: [{ field: "at", direction: "desc" }], limit: 12 }).catch(() => [])) as Row[]);
+  const seen = new Set<string>();
+  const out: Ghost[] = [];
+  for (const row of [...shuffled(near), ...latest]) {
+    if (seen.has(row.__id)) continue;
+    seen.add(row.__id);
+    const g = ghostOf(row);
+    if (g) out.push(g);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+function shuffled<T>(list: T[]): T[] {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = out[i];
+    out[i] = out[j];
+    out[j] = t;
+  }
+  return out;
 }
 
 // The match is kept as one JSON string in room state, so an update replaces it whole.
@@ -177,7 +216,26 @@ export class Server {
     const u = await $global.getUserState(account);
     const room = typeof u.activeRoom === "string" ? u.activeRoom : "";
     if (room && (await closeAbandoned(room, Date.now()).catch(() => false))) return accounts.profile(account);
-    return profileOf(account, u);
+    const record = typeof u.recordRow === "string" ? await store.get(RECORDS, u.recordRow) : null;
+    return profileOf(account, u, record);
+  }
+
+  buy(id: unknown) {
+    return accounts.buy($sender.account, id);
+  }
+
+  async expeditionLadder() {
+    await sweepAbandoned(Date.now());
+    return accounts.expeditionLadder($sender.account);
+  }
+
+  // Starts (or carries on) the expedition run and answers a fresh private room for its next stage.
+  async startExpedition() {
+    const account = $sender.account;
+    const run = await accounts.startExpedition(account);
+    const roomId = `${EXPEDITION_ROOM}${Date.now().toString(36)}${randomSeed().toString(36)}`;
+    await store.setUser(account, { expRoom: roomId });
+    return { roomId, ...run };
   }
 
   setName(name: unknown) {
@@ -225,10 +283,22 @@ export class Server {
     // Arriving somewhere else gives up a match this coach walked out of.
     const before = typeof u.activeRoom === "string" ? u.activeRoom : "";
     if (before && before !== roomId) await closeAbandoned(before, Date.now(), account).catch(() => false);
+    const expedition = roomId.startsWith(EXPEDITION_ROOM);
     return roomLock(roomId, async () => {
       const now = Date.now();
-      const m = (await loadMatch(roomId)) ?? (await savedCopy(roomId)) ?? newMatch(roomId, randomSeed(), now);
-      if (!join(m, account, name)) return { ok: false as const, reason: "full" };
+      let m = (await loadMatch(roomId)) ?? (await savedCopy(roomId));
+      if (!m) {
+        if (expedition) {
+          // Only the account that started this stage, and only while its run is under way.
+          const stage = typeof u.expStage === "number" ? u.expStage : 0;
+          if (u.expRoom !== roomId || stage < 1) return { ok: false as const, reason: "over" };
+          m = newMatch(roomId, randomSeed(), now, "expedition", stage);
+        } else {
+          m = newMatch(roomId, randomSeed(), now);
+          m.ghosts = await pickRecords(profileOf(account, u).rating);
+        }
+      }
+      if (!join(m, account, name, ownedOf(u))) return { ok: false as const, reason: "full" };
       const me = player(m, account);
       // Time away is counted first, so someone back after the 20 seconds has already surrendered.
       if (me && m.phase !== "lobby") {

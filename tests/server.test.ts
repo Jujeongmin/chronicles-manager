@@ -75,7 +75,10 @@ const fakes = {
           if (f.operator === "==") return value === f.value;
           // A row without the field matches no range, as in the real store.
           if (typeof value !== "number" || typeof f.value !== "number") return false;
-          return f.operator === ">" ? value > f.value : f.operator === "<=" ? value <= f.value : false;
+          if (f.operator === ">") return value > f.value;
+          if (f.operator === ">=") return value >= f.value;
+          if (f.operator === "<") return value < f.value;
+          return f.operator === "<=" ? value <= f.value : false;
         });
       }
       for (const o of options.orderBy ?? []) rows.sort((a, b) => Number(b[o.field]) - Number(a[o.field]));
@@ -89,12 +92,15 @@ const fakes = {
 };
 
 interface ServerApi {
-  arrive(): Promise<{ ok: boolean; reason?: string; match?: { phase: string; rev: number; settled: boolean } }>;
+  arrive(): Promise<{ ok: boolean; reason?: string; match?: { phase: string; rev: number; settled: boolean; mode?: string; stage?: number; players: { id: string; name: string; bot: boolean; rec?: { id: string }; own?: string[] }[] } }>;
   quit(): Promise<unknown>;
   peek(): Promise<{ phase: string; rev: number; settled: boolean } | null>;
   resume(): Promise<{ roomId: string } | null>;
   profile(): Promise<{ games: number; rating: number }>;
   ladder(): Promise<{ name: string; rating: number; games: number; mine: boolean }[]>;
+  startExpedition(): Promise<{ roomId: string; stage: number; lives: number; best: number }>;
+  buy(id: unknown): Promise<{ gold: number; owned: string[] }>;
+  act(action: unknown): Promise<{ phase: string }>;
   onRoomLeave(roomId: string, account: string): Promise<void>;
   $roomTick(delta: number, roomId: string): Promise<void>;
 }
@@ -309,6 +315,58 @@ describe("the server", () => {
       const m = JSON.parse(String(world.rooms.mate.match)) as { players: { id: string; place: number; surrendered: boolean }[] };
       expect(m.players.find((p) => p.id === "a")).toMatchObject({ place: 2, surrendered: true });
       expect(m.players.find((p) => p.id === "b")).toMatchObject({ place: 0 });
+    });
+  });
+
+  describe("content", () => {
+    it("an expedition room is the starter's alone, and its stage is the run's", async () => {
+      as("a");
+      const run = await server.startExpedition();
+      expect(run).toMatchObject({ stage: 1, lives: 3 });
+      // Someone else cannot take the seat.
+      as("b", run.roomId);
+      expect((await server.arrive()).ok).toBe(false);
+      as("a", run.roomId);
+      const here = await server.arrive();
+      expect(here.ok).toBe(true);
+      expect(here.match).toMatchObject({ mode: "expedition", stage: 1, phase: "ban" });
+      expect(here.match?.players.filter((p) => p.bot).length).toBe(3);
+      // Giving up costs a life; the next stage room starts at the same stage.
+      await server.quit();
+      as("a");
+      expect((await server.profile()) as unknown).toMatchObject({ expedition: { stage: 1, lives: 2 } });
+      // An old expedition room cannot be entered again.
+      as("a", run.roomId);
+      delete world.rooms[run.roomId];
+      expect((await server.arrive()).ok).toBe(false);
+    });
+
+    it("empty seats in a ranked match are taken by recorded coaches of other players", async () => {
+      world.collections.records = new Map([
+        ["r1", { __id: "r1", account: "zed", key: 1, name: "Zed", rating: 1010, ban: "valkyrie", champs: ["wing_knight", "verdandi"], sets: [{ tactic: "guard", item: "" }], at: 5, plays: 0, wins: 0 }],
+      ]);
+      as("a", "rk");
+      const here = await server.arrive();
+      expect(here.match?.players.length).toBe(1);
+      expect(here.match?.players[0].own).toContain("ogre_bomber");
+      const m = JSON.parse(String(world.rooms.rk.match)) as { endsAt: number };
+      m.endsAt = Date.now() - 1;
+      world.rooms.rk.match = JSON.stringify(m);
+      const started = await server.peek();
+      expect(started?.phase).toBe("ban");
+      const seated = JSON.parse(String(world.rooms.rk.match)) as { players: { name: string; rec?: { id: string } }[] };
+      expect(seated.players.find((p) => p.rec)?.name).toBe("Zed");
+      // The account behind the record is not in the match.
+      expect(String(world.rooms.rk.match)).not.toContain("zed");
+    });
+
+    it("buys a champion with gold the server paid", async () => {
+      world.users.a = { gold: 500 };
+      as("a");
+      await expect(server.buy("valkyrie")).rejects.toThrow("noGold");
+      const p = await server.buy("ghost_knight_greatsword");
+      expect(p.owned).toContain("ghost_knight_greatsword");
+      expect(p.gold).toBe(100);
     });
   });
 });

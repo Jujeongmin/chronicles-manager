@@ -55,6 +55,19 @@ export const CHAMP_TUNE: Record<string, number> = {
 // The few that won most in the simulations: offered as ban suggestions.
 export const BAN_SUGGEST: string[] = ["valkyrie", "fox_warrior_chief", "fox_warrior_hookaxe", "sea_god_ran"];
 
+// Every account starts with these eight: all six classes, four origin pairs (each a synergy), none of
+// the strongest. The other twelve are bought with gold (see service.ts).
+export const STARTER_CHAMPIONS: string[] = [
+  "lizard_warrior_horned", "lizard_warrior_scimitar", "boar_demon_mace", "boar_undead_mage",
+  "jelly_spirit_priestess", "jelly_spirit_ice_plant", "ogre_bomber", "ogre_chief",
+];
+
+// Expedition: one set per stage; the enemy coaches' champions grow stronger with each stage, and from
+// the fourth stage on they also carry items.
+export const EXPEDITION_LIVES = 3;
+const EXPEDITION_POWER_STEP = 0.08;
+const EXPEDITION_ITEMS_FROM = 4;
+
 export function isChampion(id: string): boolean {
   return CHAMPIONS.includes(id);
 }
@@ -89,7 +102,35 @@ export interface PlayerState {
   tactic: Tactic;
   // 0 while playing, then 1 for a win and 2 for a loss.
   place: number;
+  // The champions this (human) coach owns. Absent: may pick any (bots, offline practice).
+  own?: string[];
+  // What the coach did in each set fought so far: the order given and the item taken.
+  log?: SetLog[];
+  // A seat played from another player's recorded match instead of by a plain bot.
+  rec?: Ghost;
+  // The item taken in the set being prepared ("" for none), until the set's log entry is written.
+  taken?: string;
 }
+
+export interface SetLog {
+  tactic: Tactic;
+  item: string;
+}
+
+// A coach's play recorded from a finished match, to be played again in someone else's match: the ban,
+// the two champions and, per set, the order and the item taken. `key` tells whose record it is
+// (a hash of the account), so nobody meets their own record; the account itself is never in a match.
+export interface Ghost {
+  id: string;
+  key: number;
+  name: string;
+  rating: number;
+  ban: string;
+  champs: string[];
+  sets: SetLog[];
+}
+
+export type Mode = "ranked" | "expedition";
 
 export interface Fight {
   seed: number;
@@ -123,6 +164,12 @@ export interface MatchState {
   rev?: number;
   // The server keeps a copy of this match outside its room (see keepCopy in server.ts).
   saved?: boolean;
+  // Ranked when absent.
+  mode?: Mode;
+  // The expedition stage this match is (1-based).
+  stage?: number;
+  // Recorded coaches waiting to fill empty seats when the match starts, before plain bots do.
+  ghosts?: Ghost[];
 }
 
 export type Action =
@@ -145,11 +192,37 @@ const FINISHED_ITEMS: string[] = COMPONENTS.flatMap((a, i) => COMPONENTS.slice(i
 
 // ---------------------------------------------------------------- setup
 
-export function newMatch(id: string, seed: number, now: number): MatchState {
-  return {
+export function newMatch(id: string, seed: number, now: number, mode: Mode = "ranked", stage = 1): MatchState {
+  const m: MatchState = {
     id, seed: seed >>> 0, phase: "lobby", round: 0, endsAt: now + LOBBY_MS, phaseStart: now,
     players: [], bans: [], pickTurn: 0, score: [0, 0], fights: [], winner: null, settled: false,
   };
+  if (mode === "expedition") {
+    // One coach and bots: nobody else is coming, so it starts at once.
+    m.mode = "expedition";
+    m.stage = Math.max(1, Math.floor(stage));
+    m.endsAt = now;
+  }
+  return m;
+}
+
+// Sets a team must win to take the match: two of three, or the single set of an expedition stage.
+export function setsToWin(m: MatchState): number {
+  return m.mode === "expedition" ? 1 : SETS_TO_WIN;
+}
+
+// How much stronger a team's champions are than usual: the enemy in a later expedition stage.
+export function teamPower(m: MatchState, team: 0 | 1): number {
+  if (m.mode !== "expedition" || team !== 1) return 1;
+  return 1 + EXPEDITION_POWER_STEP * ((m.stage ?? 1) - 1);
+}
+
+// Whether this coach may pick this champion now: one they own, or any while none they own is open
+// (borrowed for this match).
+export function mayPick(m: MatchState, p: PlayerState, id: string): boolean {
+  if (!p.own || p.own.includes(id)) return true;
+  const gone = taken(m);
+  return !p.own.some((c) => isChampion(c) && !gone.has(c));
 }
 
 function blankPlayer(id: string, name: string, bot: boolean, team: 0 | 1): PlayerState {
@@ -192,11 +265,15 @@ function picksBefore(turn: number): number {
   return PICK_ORDER.slice(0, turn).filter((s) => s === seat).length;
 }
 
-// Joins the lobby. Answers false when the lobby is full or the match already began.
-export function join(m: MatchState, id: string, name: string): boolean {
+// Joins the lobby. Answers false when the lobby is full or the match already began. `own`: the
+// champions this coach owns (absent: all of them).
+export function join(m: MatchState, id: string, name: string, own?: string[]): boolean {
   if (player(m, id)) return true;
   if (m.phase !== "lobby" || m.players.length >= MAX_PLAYERS) return false;
-  m.players.push(blankPlayer(id, name, false, m.players.length < 2 ? 0 : 1));
+  if (m.mode === "expedition" && m.players.length > 0) return false;
+  const p = blankPlayer(id, name, false, m.players.length < 2 ? 0 : 1);
+  if (own) p.own = own.filter(isChampion);
+  m.players.push(p);
   return true;
 }
 
@@ -250,14 +327,15 @@ export function forfeit(m: MatchState, id: string): void {
 // ---------------------------------------------------------------- champions
 
 // A champion on the field: one star, raised by its cost's boost, carrying its coach's items for it.
-export function champPiece(id: string, items: string[], tactic: Tactic = "none"): Piece {
+// `power` raises it further (the enemy in a later expedition stage).
+export function champPiece(id: string, items: string[], tactic: Tactic = "none", power = 1): Piece {
   const def = unitDef(id);
-  const boost = def ? Math.round(CHAMP_BOOST[def.cost] * (CHAMP_TUNE[id] ?? 1) * 1000) / 1000 : 1;
+  const boost = def ? Math.round(CHAMP_BOOST[def.cost] * (CHAMP_TUNE[id] ?? 1) * power * 1000) / 1000 : 1;
   return { id, star: 1, items: items.slice(0, MAX_ITEMS), boost, fury: CHAMP_FURY, tactic };
 }
 
 // Places a team's champions: melee in the front columns, ranged behind, spread over the rows.
-export function lineUp(team: { id: string; items: string[]; tactic?: Tactic }[]): Team {
+export function lineUp(team: { id: string; items: string[]; tactic?: Tactic }[], power = 1): Team {
   const board: Team = new Array<Piece | null>(BOARD_COLS * 3).fill(null);
   const melee = team.filter((c) => (unitDef(c.id)?.range ?? 0) <= MELEE_REACH);
   const ranged = team.filter((c) => (unitDef(c.id)?.range ?? 0) > MELEE_REACH);
@@ -267,7 +345,7 @@ export function lineUp(team: { id: string; items: string[]; tactic?: Tactic }[])
       const col = cols[Math.floor(i / 3)] ?? cols[cols.length - 1];
       let slot = rows[i % 3] * BOARD_COLS + col;
       while (board[slot]) slot = (slot + BOARD_COLS) % board.length;
-      board[slot] = champPiece(c.id, c.items, c.tactic ?? "none");
+      board[slot] = champPiece(c.id, c.items, c.tactic ?? "none", power);
     });
   };
   put(melee, [0, 1]);
@@ -278,7 +356,7 @@ export function lineUp(team: { id: string; items: string[]; tactic?: Tactic }[])
 export function teamBoard(m: MatchState, team: 0 | 1): Team {
   const list: { id: string; items: string[]; tactic: Tactic }[] = [];
   for (const p of teamOf(m, team)) p.champs.forEach((id, i) => list.push({ id, items: p.gear[i] ?? [], tactic: p.tactic }));
-  return lineUp(list);
+  return lineUp(list, teamPower(m, team));
 }
 
 // ---------------------------------------------------------------- bots
@@ -311,7 +389,7 @@ function bestOpen(m: MatchState, p: PlayerState, salt: number): string {
   let best = "";
   let bestScore = -1e9;
   for (const def of UNITS) {
-    if (gone.has(def.id) || !isChampion(def.id)) continue;
+    if (gone.has(def.id) || !isChampion(def.id) || !mayPick(m, p, def.id)) continue;
     const s = botScore(m, p, def, rng);
     if (s > bestScore) {
       bestScore = s;
@@ -324,6 +402,13 @@ function bestOpen(m: MatchState, p: PlayerState, salt: number): string {
 function botBan(m: MatchState, p: PlayerState): void {
   if (p.ban) return;
   const gone = taken(m);
+  // A recorded coach bans what its player banned, if it is still open.
+  const recorded = p.rec?.ban;
+  if (recorded && isChampion(recorded) && !gone.has(recorded)) {
+    p.ban = recorded;
+    m.bans.push(recorded);
+    return;
+  }
   const rng = botRng(m, p, 11);
   const dear = BAN_SUGGEST.filter((id) => !gone.has(id)).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
   if (dear.length === 0) return;
@@ -338,7 +423,10 @@ function addChamp(p: PlayerState, id: string): void {
 }
 
 function autoPick(m: MatchState, p: PlayerState): void {
-  const id = bestOpen(m, p, 100 + m.pickTurn);
+  // A recorded coach takes its player's champions while they are open.
+  const gone = taken(m);
+  const recorded = p.rec?.champs.find((c) => isChampion(c) && !gone.has(c));
+  const id = recorded ?? bestOpen(m, p, 100 + m.pickTurn);
   if (id) addChamp(p, id);
 }
 
@@ -347,15 +435,18 @@ function leastGeared(p: PlayerState): number {
   return (p.gear[0]?.length ?? 99) <= (p.gear[1]?.length ?? 99) ? 0 : 1;
 }
 
-// Gives an offered item to one of the coach's champions (another one if that one is full).
-function takeItem(p: PlayerState, i: number, champ: number): void {
+// Gives an offered item to one of the coach's champions (another one if that one is full). Answers
+// the item given ("" if none).
+function takeItem(p: PlayerState, i: number, champ: number): string {
   const item = p.offer[i];
   p.offer = [];
-  if (!item || !p.champs[champ]) return;
+  if (!item || !p.champs[champ]) return "";
   let to = champ;
   if ((p.gear[to] ?? []).length >= MAX_ITEMS) to = p.gear.findIndex((g) => g.length < MAX_ITEMS);
-  if (to < 0) return;
+  if (to < 0) return "";
   p.gear[to] = [...(p.gear[to] ?? []), item];
+  p.taken = item;
+  return item;
 }
 
 // ---------------------------------------------------------------- actions
@@ -380,6 +471,7 @@ export function act(m: MatchState, id: string, action: Action): void {
       if (picker(m)?.id !== p.id || p.champs.length !== picksBefore(m.pickTurn)) throw new RuleError("notYourTurn");
       if (typeof action.id !== "string" || !isChampion(action.id)) throw new RuleError("badAction");
       if (taken(m).has(action.id)) throw new RuleError("taken");
+      if (!mayPick(m, p, action.id)) throw new RuleError("notOwned");
       addChamp(p, action.id);
       return;
     }
@@ -409,14 +501,29 @@ export function act(m: MatchState, id: string, action: Action): void {
 
 // ---------------------------------------------------------------- phases
 
+// Fills the empty seats: recorded coaches first (never anyone's own record), then plain bots.
 function seatBots(m: MatchState): void {
   const used = new Set(m.players.map((p) => p.name));
+  const mine = new Set(humans(m).map((p) => hashText(p.id)));
+  const records = (m.ghosts ?? []).filter((g) => !mine.has(g.key) && !used.has(g.name));
   const rng = new Rng(hash(m.seed, 7));
   const names = BOT_NAMES.filter((n) => !used.has(n));
   while (m.players.length < MAX_PLAYERS) {
-    const name = names.splice(rng.int(names.length), 1)[0] ?? `Bot ${m.players.length + 1}`;
-    m.players.push(blankPlayer(`bot-${m.players.length}`, name, true, m.players.length < 2 ? 0 : 1));
+    const seat = m.players.length;
+    const team: 0 | 1 = seat < 2 ? 0 : 1;
+    const rec = records.shift();
+    if (rec) {
+      const p = blankPlayer(`rec-${seat}`, rec.name, true, team);
+      p.rec = rec;
+      m.players.push(p);
+      used.add(rec.name);
+      continue;
+    }
+    const name = names.splice(rng.int(names.length), 1)[0] ?? `Bot ${seat + 1}`;
+    m.players.push(blankPlayer(`bot-${seat}`, name, true, team));
   }
+  // The records not seated are not needed any more.
+  delete m.ghosts;
 }
 
 function setPhase(m: MatchState, phase: Phase, now: number, ms: number): void {
@@ -460,15 +567,41 @@ function beginPlan(m: MatchState, now: number): void {
   }
 }
 
+// The recorded play of a seat for this set (or its last set, for a longer match than recorded).
+function recordedSet(p: PlayerState, round: number): SetLog | undefined {
+  const sets = p.rec?.sets ?? [];
+  return sets[round - 1] ?? sets[sets.length - 1];
+}
+
 function beginBattle(m: MatchState, now: number): void {
   for (const p of m.players) {
-    // Bots (and absent coaches) pick an order for the set.
-    if (p.bot || p.gone) p.tactic = TACTICS[botRng(m, p, 700 + m.round).int(TACTICS.length)];
-    if (p.offer.length === 0) continue;
-    // Bots take a random offer; anyone who let the clock run out gets their first one.
-    const i = p.bot || p.gone ? botRng(m, p, 900 + m.round).int(p.offer.length) : 0;
-    takeItem(p, i, leastGeared(p));
+    p.taken = "";
+    const plan = recordedSet(p, m.round);
+    // Bots (and absent coaches) pick an order for the set; a recorded coach gives its player's.
+    if (plan && TACTICS.includes(plan.tactic)) p.tactic = plan.tactic;
+    else if (p.bot || p.gone) p.tactic = TACTICS[botRng(m, p, 700 + m.round).int(TACTICS.length)];
+    if (p.offer.length > 0) {
+      // A recorded coach takes its player's item if offered; bots a random one; anyone who let the
+      // clock run out their first one.
+      const wanted = plan ? p.offer.indexOf(plan.item) : -1;
+      const i = wanted >= 0 ? wanted : p.bot || p.gone ? botRng(m, p, 900 + m.round).int(p.offer.length) : 0;
+      takeItem(p, i, leastGeared(p));
+    }
   }
+  // A later expedition stage: the enemy coaches' champions come with items of their own.
+  if (m.mode === "expedition" && (m.stage ?? 1) >= EXPEDITION_ITEMS_FROM) {
+    const want = Math.min(MAX_ITEMS, (m.stage ?? 1) - EXPEDITION_ITEMS_FROM + 1);
+    for (const p of teamOf(m, 1)) {
+      const rng = botRng(m, p, 1300 + m.round);
+      p.gear = p.gear.map((g) => {
+        const out = g.slice();
+        while (out.length < want) out.push(FINISHED_ITEMS[rng.int(FINISHED_ITEMS.length)]);
+        return out;
+      });
+    }
+  }
+  // What every coach did this set, for the record kept of the match.
+  for (const p of m.players) p.log = [...(p.log ?? []), { tactic: p.tactic, item: p.taken ?? "" }];
   const left = teamBoard(m, 0);
   const right = teamBoard(m, 1);
   const seed = hash(m.seed, 1000 + m.round);
@@ -484,7 +617,7 @@ export function battleLength(ticks: number): number {
 function settleSet(m: MatchState, now: number): void {
   const f = m.fights[m.fights.length - 1];
   if (f) m.score[f.winner]++;
-  if (m.score[0] >= SETS_TO_WIN || m.score[1] >= SETS_TO_WIN) {
+  if (m.score[0] >= setsToWin(m) || m.score[1] >= setsToWin(m)) {
     finish(m, m.score[0] > m.score[1] ? 0 : 1);
     return;
   }
@@ -583,8 +716,11 @@ const DAMAGE = new Set(["ranger", "mage", "assassin"]);
 // origin or class with the team's champions.
 export function suggest(m: MatchState, p: PlayerState): { id: string; reason: SuggestReason }[] {
   const gone = taken(m);
-  const open = CHAMPIONS.filter((id) => !gone.has(id));
-  if (m.phase === "ban") return BAN_SUGGEST.filter((id) => open.includes(id)).slice(0, 3).map((id) => ({ id, reason: "strong" as const }));
+  if (m.phase === "ban") {
+    return BAN_SUGGEST.filter((id) => !gone.has(id)).slice(0, 3).map((id) => ({ id, reason: "strong" as const }));
+  }
+  // Only champions this coach may pick.
+  const open = CHAMPIONS.filter((id) => !gone.has(id) && mayPick(m, p, id));
   const team = teamOf(m, p.team).flatMap((q) => q.champs).map((id) => unitDef(id)).filter((d): d is UnitDef => Boolean(d));
   const hasFront = team.some((d) => FRONT.has(d.cls));
   const hasDamage = team.some((d) => DAMAGE.has(d.cls));

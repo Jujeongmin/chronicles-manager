@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest";
+import {
+  act, advance, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, teamBoard, teamPower,
+  type Ghost, type MatchState,
+} from "../src/game/rules/match";
+import { hashText } from "../src/game/rules/rng";
+import { MemoryStore } from "../src/game/rules/memoryStore";
+import { AccountService, championPrice, GOLD_RANKED_LOSS, GOLD_RANKED_WIN, masteryLevel, MASTERY_STEPS, RECORDS, START_RATING } from "../src/game/rules/service";
+
+function playOut(m: MatchState, start = 0, maxSteps = 800): number {
+  let now = start;
+  let steps = 0;
+  while (m.phase !== "over" && steps++ < maxSteps) {
+    now = Math.max(now + 1500, Math.min(m.endsAt, now + 1500));
+    advance(m, now);
+  }
+  return now;
+}
+
+function code(fn: () => void): string {
+  try {
+    fn();
+    return "";
+  } catch (e) {
+    return e instanceof RuleError ? e.code : String(e);
+  }
+}
+
+const record = (id: string, owner: string, name: string, champs: string[], ban = "valkyrie"): Ghost => ({
+  id, key: hashText(owner), name, rating: 1000, ban, champs,
+  sets: [{ tactic: "guard", item: "" }, { tactic: "hunt", item: "" }, { tactic: "assault", item: "" }],
+});
+
+describe("recorded coaches", () => {
+  it("fill empty seats under their player's name, ban and pick what their player did, and give their orders", () => {
+    const m = newMatch("g", 5, 0);
+    m.ghosts = [
+      record("r1", "someone", "Ann", ["wing_knight", "verdandi"], "sea_god_ran"),
+      record("r2", "other", "Bob", ["ghost_knight_rider", "white_lion_knight"], "fox_warrior_chief"),
+    ];
+    join(m, "me", "Me");
+    advance(m, 20_000);
+    const ann = m.players.find((p) => p.name === "Ann");
+    const bob = m.players.find((p) => p.name === "Bob");
+    expect(ann?.rec?.id).toBe("r1");
+    expect(bob?.rec?.id).toBe("r2");
+    // The fourth seat is a plain bot; the records list is not kept on the match.
+    expect(m.players.filter((p) => p.bot && !p.rec).length).toBe(1);
+    expect(m.ghosts).toBeUndefined();
+    playOut(m, 20_000);
+    expect(m.bans).toContain("sea_god_ran");
+    expect(m.bans).toContain("fox_warrior_chief");
+    expect(ann?.champs).toEqual(["wing_knight", "verdandi"]);
+    expect(bob?.champs).toEqual(["ghost_knight_rider", "white_lion_knight"]);
+    // Their orders, set by set.
+    const fight = m.fights[0];
+    const annSide = ann?.team === 0 ? fight.left : fight.right;
+    expect(annSide.filter(Boolean).some((q) => q?.id === "wing_knight" && q.tactic === "guard")).toBe(true);
+  });
+
+  it("a coach never meets their own record", () => {
+    const m = newMatch("g2", 5, 0);
+    m.ghosts = [record("mine", "me", "MeBefore", ["wing_knight", "verdandi"])];
+    join(m, "me", "Me");
+    advance(m, 20_000);
+    expect(m.players.some((p) => p.rec)).toBe(false);
+  });
+});
+
+describe("owning champions", () => {
+  it("a coach picks only champions they own, and borrows any once none they own is open", () => {
+    const m = newMatch("o", 3, 0);
+    const own = ["wing_knight", "verdandi"];
+    join(m, "me", "Me", own);
+    join(m, "b", "B");
+    join(m, "c", "C");
+    join(m, "d", "D");
+    advance(m, 0);
+    for (const [who, id] of [["me", "valkyrie"], ["b", "sea_god_ran"], ["c", "fox_warrior_chief"], ["d", "fox_warrior_hookaxe"]]) act(m, who, { t: "ban", id });
+    advance(m, 1);
+    expect(picker(m)?.id).toBe("me");
+    const me = player(m, "me")!;
+    expect(code(() => act(m, "me", { t: "pick", id: "ogre_bomber" }))).toBe("notOwned");
+    // Both owned champions taken by others: then any open one may be picked.
+    m.players[1].champs.push("wing_knight");
+    m.players[2].champs.push("verdandi");
+    expect(mayPick(m, me, "ogre_bomber")).toBe(true);
+    act(m, "me", { t: "pick", id: "ogre_bomber" });
+    expect(me.champs).toEqual(["ogre_bomber"]);
+  });
+
+  it("a coach who lets the clock run out gets one of their own champions", () => {
+    const m = newMatch("o2", 9, 0);
+    join(m, "me", "Me", STARTER_CHAMPIONS);
+    playOut(m, 0);
+    const me = player(m, "me")!;
+    for (const id of me.champs) expect(STARTER_CHAMPIONS).toContain(id);
+  });
+});
+
+describe("expedition", () => {
+  it("is one coach and bots, starts at once, and one set decides it", () => {
+    const m = newMatch("x1", 4, 1000, "expedition", 2);
+    expect(join(m, "me", "Me")).toBe(true);
+    expect(join(m, "other", "Other")).toBe(false);
+    expect(setsToWin(m)).toBe(1);
+    advance(m, 1000);
+    expect(m.phase).toBe("ban");
+    expect(m.players.filter((p) => p.bot).length).toBe(3);
+    playOut(m, 1000);
+    expect(m.phase).toBe("over");
+    expect(m.fights.length).toBe(1);
+    expect(Math.max(...m.score)).toBe(1);
+  });
+
+  it("makes the enemy stronger stage by stage, and from the fourth stage gives it items", () => {
+    const early = newMatch("x2", 4, 0, "expedition", 1);
+    const late = newMatch("x3", 4, 0, "expedition", 6);
+    expect(teamPower(early, 1)).toBe(1);
+    expect(teamPower(late, 1)).toBeCloseTo(1.4);
+    expect(teamPower(late, 0)).toBe(1);
+    join(late, "me", "Me");
+    playOut(late, 0);
+    const enemy = late.fights[0].right.filter(Boolean);
+    // Stage 6: three items each beyond nothing (the set's own offer is one more).
+    for (const q of enemy) expect((q?.items ?? []).length).toBeGreaterThanOrEqual(3);
+    const ours = teamBoard(late, 0).filter(Boolean);
+    const theirs = teamBoard(late, 1).filter(Boolean);
+    expect(theirs[0]?.boost ?? 0).toBeGreaterThan(0);
+    expect(ours.length).toBe(4);
+  });
+});
+
+describe("accounts: gold, champions, mastery, expedition, records", () => {
+  function rankedOver(id: string, winner: "ann" | "bob"): MatchState {
+    const m = newMatch(id, 11, 0);
+    join(m, "ann", "Ann", STARTER_CHAMPIONS);
+    join(m, "x", "X");
+    join(m, "bob", "Bob", STARTER_CHAMPIONS);
+    join(m, "y", "Y");
+    playOut(m, 0);
+    // The result is set by hand so the test knows who won.
+    const annTeam = player(m, "ann")!.team;
+    m.winner = winner === "ann" ? annTeam : annTeam === 0 ? 1 : 0;
+    for (const p of m.players) p.place = p.team === m.winner ? 1 : 2;
+    return m;
+  }
+
+  it("pays gold for ranked matches, and buys champions with it", async () => {
+    const store = new MemoryStore();
+    const accounts = new AccountService(store, () => 1);
+    const start = await accounts.profile("ann");
+    expect(start.owned).toEqual(CHAMPIONS.filter((c) => STARTER_CHAMPIONS.includes(c)));
+    expect(start.gold).toBe(0);
+    await accounts.settle(rankedOver("m1", "ann"));
+    await accounts.settle(rankedOver("m2", "bob"));
+    const ann = await accounts.profile("ann");
+    expect(ann.gold).toBe(GOLD_RANKED_WIN + GOLD_RANKED_LOSS);
+    await expect(accounts.buy("ann", "valkyrie")).rejects.toThrow("noGold");
+    await expect(accounts.buy("ann", "ogre_bomber")).rejects.toThrow("alreadyOwned");
+    await store.setUser("ann", { gold: 1000 });
+    const after = await accounts.buy("ann", "valkyrie");
+    expect(after.owned).toContain("valkyrie");
+    expect(after.gold).toBe(1000 - championPrice("valkyrie"));
+  });
+
+  it("raises mastery for the champions played, more for a win", async () => {
+    const store = new MemoryStore();
+    const accounts = new AccountService(store, () => 1);
+    const m = rankedOver("m1", "ann");
+    await accounts.settle(m);
+    const ann = await accounts.profile("ann");
+    for (const id of player(m, "ann")!.champs) expect(ann.mastery[id]).toBe(3);
+    const bob = await accounts.profile("bob");
+    for (const id of player(m, "bob")!.champs) expect(bob.mastery[id]).toBe(1);
+    expect(masteryLevel(MASTERY_STEPS[0])).toBe(1);
+    expect(masteryLevel(MASTERY_STEPS[MASTERY_STEPS.length - 1] + 100)).toBe(MASTERY_STEPS.length);
+    expect((await accounts.lastResult("ann", "m1"))?.levelUps?.length).toBe(2);
+  });
+
+  it("keeps a ranked coach's play as a record, and counts it when others meet it", async () => {
+    const store = new MemoryStore();
+    const accounts = new AccountService(store, () => 1);
+    const m = rankedOver("m1", "ann");
+    await accounts.settle(m);
+    // Four coaches (ann, x, bob, y), four records.
+    const rows = store.collections[RECORDS] ?? [];
+    expect(rows.length).toBe(4);
+    const annRow = rows.find((r) => r.account === "ann")!;
+    expect(annRow.champs).toEqual(player(m, "ann")!.champs);
+    expect((annRow.sets as unknown[]).length).toBe(m.fights.length);
+    // Someone else meets Ann's record and loses to it.
+    const other = newMatch("m9", 3, 0);
+    other.ghosts = [{ id: annRow.__id, key: hashText("ann"), name: "Ann", rating: 1000, ban: String(annRow.ban), champs: annRow.champs as string[], sets: [] }];
+    join(other, "zed", "Zed");
+    playOut(other, 0);
+    await accounts.settle(other);
+    await accounts.settle(other);
+    const ann = await accounts.profile("ann");
+    expect(ann.recPlays).toBe(1);
+    const annSeat = other.players.find((p) => p.rec)!;
+    expect(ann.recWins).toBe(other.winner === annSeat.team ? 1 : 0);
+    // Rating of the record's owner does not move.
+    expect(ann.rating).toBe(START_RATING + 30);
+  });
+
+  it("runs an expedition: a win moves on a stage, three losses end the run", async () => {
+    const store = new MemoryStore();
+    const accounts = new AccountService(store, () => 1);
+    expect((await accounts.startExpedition("ann")).stage).toBe(1);
+    const stage = (id: string, n: number, win: boolean) => {
+      const m = newMatch(id, 7, 0, "expedition", n);
+      join(m, "ann", "Ann");
+      playOut(m, 0);
+      const team = player(m, "ann")!.team;
+      m.winner = win ? team : team === 0 ? 1 : 0;
+      for (const p of m.players) p.place = p.team === m.winner ? 1 : 2;
+      return m;
+    };
+    await accounts.settle(stage("s1", 1, true));
+    let run = (await accounts.profile("ann")).expedition;
+    expect(run).toEqual({ stage: 2, lives: EXPEDITION_LIVES, best: 1 });
+    // A stage played again that is not the run's stage moves nothing.
+    await accounts.settle(stage("s1b", 1, true));
+    expect((await accounts.profile("ann")).expedition.stage).toBe(2);
+    for (let i = 0; i < EXPEDITION_LIVES; i++) await accounts.settle(stage(`l${i}`, 2, false));
+    run = (await accounts.profile("ann")).expedition;
+    expect(run).toEqual({ stage: 0, lives: 0, best: 1 });
+    expect((await accounts.expeditionLadder("ann"))[0]).toMatchObject({ best: 1, mine: true });
+    // Expedition matches do not move the rank points.
+    expect((await accounts.profile("ann")).rating).toBe(START_RATING);
+    // A new run starts over at stage one.
+    expect(await accounts.startExpedition("ann")).toEqual({ stage: 1, lives: EXPEDITION_LIVES, best: 1 });
+  });
+
+  it("a surrendered coach leaves no record", async () => {
+    const store = new MemoryStore();
+    const accounts = new AccountService(store, () => 1);
+    const m = newMatch("q", 11, 0);
+    join(m, "ann", "Ann");
+    advance(m, 20_000);
+    forfeit(m, "ann");
+    advance(m, 20_001);
+    await accounts.settle(m);
+    expect(store.collections[RECORDS] ?? []).toEqual([]);
+  });
+});

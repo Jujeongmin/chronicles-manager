@@ -21,10 +21,16 @@ export class MemoryStore implements Store {
     return id;
   }
 
+  // Merges, as Verse8's updateCollectionItem does.
   async update(collection: string, id: string, row: Record<string, unknown>): Promise<void> {
     const list = (this.collections[collection] ??= []);
     const i = list.findIndex((r) => r.__id === id);
-    if (i >= 0) list[i] = { ...row, __id: id };
+    if (i >= 0) list[i] = { ...list[i], ...JSON.parse(JSON.stringify(row)), __id: id };
+  }
+
+  async get(collection: string, id: string): Promise<Row | null> {
+    const row = (this.collections[collection] ?? []).find((r) => r.__id === id);
+    return row ? (JSON.parse(JSON.stringify(row)) as Row) : null;
   }
 
   async findBy(collection: string, field: string, value: string, limit: number): Promise<Row[]> {
