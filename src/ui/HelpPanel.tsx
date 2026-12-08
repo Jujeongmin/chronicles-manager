@@ -51,6 +51,8 @@ const L = {
   perChamp: ["챔피언당 최대", "Per champion, up to"],
   boostTitle: ["챔피언 보정", "Champion boost"],
   boostText: ["등급이 낮은 챔피언일수록 체력·공격력이 더 올라, 높은 등급과 겨룰 수 있어요", "Lower-tier champions get more health and attack, so any champion can stand with a higher tier"],
+  growthText: ["성장: 레벨 1~10(5부터 골드와 조각), 각성 ★1~3(조각). 레벨과 각성은 모든 모드에서 강해집니다", "Growth: levels 1-10 (from 5, gold and shards), stars 1-3 (shards). Both count in every mode"],
+  chestText: ["상점: 무료 상자(4시간마다), 골드 상자, 크리스탈 고급 상자(30번째 확정 해금). 조각 30개면 미보유 챔피언 해금. 확률은 상점의 확률 정보에서", "Store: a free chest every 4 hours, gold chests, crystal grand chests (an unlock guaranteed by the 30th). 30 shards unlock a champion. Odds are in the store"],
   lineTitle: ["자동 배치", "Line-up"],
   lineText: ["근접 챔피언은 앞줄, 원거리 챔피언은 뒷줄에 자동으로 섭니다", "Melee champions stand in front, ranged ones behind"],
   origin: ["종족", "Origin"],
@@ -199,6 +201,8 @@ function GrowthTab() {
           ))}
         </div>
         <div className="hp-sub">{l("boostText")}</div>
+        <div className="hp-sub">{l("growthText")}</div>
+        <div className="hp-sub">{l("chestText")}</div>
       </section>
 
       <section className="hp-box">

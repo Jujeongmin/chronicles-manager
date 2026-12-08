@@ -13,6 +13,7 @@ import { GameScreen } from "./ui/GameScreen";
 import { LoadingScreen } from "./ui/LoadingScreen";
 import { HelpPanel } from "./ui/HelpPanel";
 import { ChampionsPanel } from "./ui/Content";
+import { ShopPanel } from "./ui/ShopPanel";
 import { EndScreen, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels";
 import { ExpeditionIntro, TitleScreen } from "./ui/TitleScreen";
 import { Tutorial } from "./ui/Tutorial";
@@ -78,7 +79,7 @@ export function App() {
   const [client, setClient] = useState<MatchClient | null>(null);
   const [match, setMatch] = useState<MatchState | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
-  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | "champions" | "expIntro" | null>(null);
+  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | "champions" | "store" | "expIntro" | null>(null);
   const [tutorial, setTutorial] = useState(false);
   const [forceTutorial, setForceTutorial] = useState(false);
   const [toast, setToast] = useState("");
@@ -406,6 +407,7 @@ export function App() {
           onExpedition={() => (expIntroSeen() ? void expedition() : setPanel("expIntro"))}
           onExpeditionHelp={() => setPanel("expIntro")}
           onChampions={() => setPanel("champions")}
+          onStore={() => setPanel("store")}
           onLadder={() => setPanel("ladder")}
           onHelp={() => setPanel("help")}
           onSettings={() => setPanel("settings")}
@@ -416,7 +418,7 @@ export function App() {
         <GameScreen client={client} match={match} view={viewRef.current} profile={profile} onToast={showToast} onQuit={() => void quit()} />
       )}
       {ready && screen === "end" && match && (
-        <EndScreen match={match} me={me} result={result} onBack={() => void backToTitle()} onLadder={() => setPanel("ladder")} onNextStage={() => void nextStage()} />
+        <EndScreen match={match} me={me} result={result} api={api} profile={profile} onProfile={setProfile} onResult={setResult} onBack={() => void backToTitle()} onLadder={() => setPanel("ladder")} onNextStage={() => void nextStage()} />
       )}
       {tutorial && screen === "game" && match && client && (
         <Tutorial
@@ -432,6 +434,7 @@ export function App() {
       )}
       {panel === "ladder" && <LadderPanel api={api} profile={profile} onEditName={() => setPanel("settings")} onClose={() => setPanel(null)} />}
       {panel === "champions" && profile && <ChampionsPanel api={api} profile={profile} onBought={setProfile} onClose={() => setPanel(null)} />}
+      {panel === "store" && profile && <ShopPanel api={api} profile={profile} onProfile={setProfile} onClose={() => setPanel(null)} />}
       {panel === "expIntro" && (
         <ExpeditionIntro
           tutorialDone={tutorialSeen()}

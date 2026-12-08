@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { sfx } from "../game/audio/sfx";
 import { errorText, t, traitName, unitName } from "../game/i18n";
-import { levelLift } from "../game/rules/economy";
+import { levelCost, levelLift, STAR_COST, STAR_MAX, starLift, UNLOCK_SHARDS } from "../game/rules/economy";
 import { CHAMP_LEVEL_MAX, CHAMPIONS, STARTER_CHAMPIONS } from "../game/rules/match";
-import { championPrice, levelPrice, type Profile } from "../game/rules/service";
+import { championPrice, type Profile } from "../game/rules/service";
 import { unitDef } from "../game/rules/units";
 import type { AccountsApi } from "../net/client";
 import { errorCode } from "../net/client";
@@ -23,6 +23,32 @@ export function Gold({ amount }: { amount: number }) {
       {amount.toLocaleString()}
     </span>
   );
+}
+
+// A crystal and an amount.
+export function Crystals({ amount }: { amount: number }) {
+  return (
+    <span className="crystal-amount">
+      <i className="crystal" />
+      {amount.toLocaleString()}
+    </span>
+  );
+}
+
+// A champion's shards: a small shard mark and the count.
+export function Shards({ amount, need }: { amount: number; need?: number }) {
+  return (
+    <span className={`shard-amount${need !== undefined && amount < need ? " short" : ""}`}>
+      <i className="shard" />
+      {need !== undefined ? `${amount}/${need}` : amount}
+    </span>
+  );
+}
+
+// A champion's stars, filled up to `stars`.
+export function Stars({ stars }: { stars: number }) {
+  if (stars <= 0) return null;
+  return <span className="champ-stars">{"★".repeat(stars)}</span>;
 }
 
 // Every champion: owned ones with their level and the price of the next, the others with their price.
@@ -65,30 +91,51 @@ export function ChampionsPanel({ api, profile, onBought, onClose }: { api: Accou
             const def = unitDef(id);
             const have = owned.has(id);
             const level = profile.levels[id] ?? 1;
-            const next = levelPrice(level);
+            const stars = profile.stars[id] ?? 0;
+            const shards = profile.shards[id] ?? 0;
+            const next = levelCost(level);
             const price = championPrice(id);
+            const target = profile.shardTarget === id;
+            const bonus = Math.round((levelLift(level) * starLift(stars) - 1) * 100);
             return (
-              <div key={id} className={`shop-card role-${def?.cls ?? ""}${have ? " have" : ""}${have && level >= CHAMP_LEVEL_MAX ? " master" : ""}`}>
+              <div key={id} className={`shop-card role-${def?.cls ?? ""}${have ? " have" : ""}${have && level >= CHAMP_LEVEL_MAX ? " master" : ""}${target ? " target" : ""}`}>
                 <span className="shop-art"><Portrait id={id} width={64} height={54} scale={1} /></span>
                 <span className="shop-name">{unitName(id)}</span>
                 {def && <span className="shop-role"><Emblem trait={def.cls} size={10} />{traitName(def.cls)}</span>}
                 {STARTER_CHAMPIONS.includes(id) && <em className="starter">{t("starterWord")}</em>}
+                <button className={`btn tiny shop-target${target ? " on" : ""}`} disabled={busy !== ""} onClick={() => void spend(id, (c) => api.setShardTarget(target ? "" : c))} title={t("targetHint")} aria-label={t("targetSet")}>
+                  {target ? `◉ ${t("targetOn")}` : "◎"}
+                </button>
                 {have ? (
                   <span className="shop-level">
-                    <ChampLevel level={level} />
-                    {level > 1 && <em className="lv-bonus">+{Math.round((levelLift(level) - 1) * 100)}%</em>}
-                    {next > 0 ? (
-                      <button className="btn small shop-up" disabled={busy !== "" || profile.gold < next} onClick={() => void spend(id, (c) => api.upgrade(c))} title={t("levelUpHint")}>
-                        {t("champUp")} <Gold amount={next} />
+                    <span className="shop-badges">
+                      <ChampLevel level={level} />
+                      <Stars stars={stars} />
+                      {bonus > 0 && <em className="lv-bonus">+{bonus}%</em>}
+                    </span>
+                    {next.gold > 0 ? (
+                      <button className="btn small shop-up" disabled={busy !== "" || profile.gold < next.gold || shards < next.shards} onClick={() => void spend(id, (c) => api.upgrade(c))} title={t("levelUpHint")}>
+                        {t("champUp")} <Gold amount={next.gold} />
+                        {next.shards > 0 && <Shards amount={shards} need={next.shards} />}
                       </button>
                     ) : (
                       <b className="lv-max">{t("maxWord")}</b>
                     )}
+                    {stars < STAR_MAX ? (
+                      <button className="btn small shop-awaken" disabled={busy !== "" || shards < STAR_COST[stars]} onClick={() => void spend(id, (c) => api.awaken(c))} title={t("awakenHint")}>
+                        {t("awaken")} <Shards amount={shards} need={STAR_COST[stars]} />
+                      </button>
+                    ) : (
+                      shards > 0 && <Shards amount={shards} />
+                    )}
                   </span>
                 ) : (
-                  <button className="btn gold small shop-buy" disabled={busy !== "" || profile.gold < price} onClick={() => void spend(id, (c) => api.buy(c))}>
-                    <Gold amount={price} />
-                  </button>
+                  <span className="shop-level">
+                    <span className="shop-unlock">{t("unlockProgress")} <Shards amount={shards} need={UNLOCK_SHARDS} /></span>
+                    <button className="btn gold small shop-buy" disabled={busy !== "" || profile.gold < price} onClick={() => void spend(id, (c) => api.buy(c))}>
+                      <Gold amount={price} />
+                    </button>
+                  </span>
                 )}
               </div>
             );

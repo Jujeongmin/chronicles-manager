@@ -8,6 +8,7 @@ import { errorCode } from "../net/client";
 import { sfx } from "../game/audio/sfx";
 import { onVolumeChange, setVolume, volumes, type Volumes } from "../game/audio/volume";
 import { Gold } from "./Content";
+import { adsOffered, watchAndClaim } from "./ShopPanel";
 import { FitName } from "./FitName";
 import { Portrait } from "./Portrait";
 
@@ -249,7 +250,22 @@ export function LobbyScreen({ match, me, now, onCancel }: { match: MatchState; m
   );
 }
 
-export function EndScreen({ match, me, result, onBack, onLadder, onNextStage }: { match: MatchState; me: string; result: MatchResult | null; onBack(): void; onLadder(): void; onNextStage(): void }) {
+interface EndProps {
+  match: MatchState;
+  me: string;
+  result: MatchResult | null;
+  api: AccountsApi;
+  profile: Profile | null;
+  onProfile(p: Profile): void;
+  onResult(r: MatchResult): void;
+  onBack(): void;
+  onLadder(): void;
+  onNextStage(): void;
+}
+
+export function EndScreen({ match, me, result, api, profile, onProfile, onResult, onBack, onLadder, onNextStage }: EndProps) {
+  const [adBusy, setAdBusy] = useState(false);
+  const [adNote, setAdNote] = useState("");
   const expedition = match.mode === "expedition";
   const mine = match.players.find((p) => p.id === me);
   const place = mine?.place || 2;
@@ -292,6 +308,25 @@ export function EndScreen({ match, me, result, onBack, onLadder, onNextStage }: 
       ))}
     </div>
   );
+  // Rewarded ads: double this match's gold, or give back the expedition run just lost.
+  const canAd = !!result && !!profile && adsOffered(api);
+  const goldAd = canAd && (result?.gold ?? 0) > 0 && !result?.adDoubled && (profile?.adsLeft.gold2x ?? 0) > 0;
+  const lifeAd = canAd && expedition && !won && result?.expedition?.stage === 0 && (profile?.adsLeft.expLife ?? 0) > 0;
+  const watch = async (kind: "gold2x" | "expLife") => {
+    if (!result) return;
+    setAdBusy(true);
+    setAdNote("");
+    const got = await watchAndClaim(api, kind, match.id);
+    setAdBusy(false);
+    if (typeof got === "string") {
+      setAdNote(got);
+      return;
+    }
+    onProfile(got);
+    sfx.play("buy");
+    if (kind === "gold2x") onResult({ ...result, gold: (result.gold ?? 0) * 2, adDoubled: true });
+    else onResult({ ...result, expedition: got.expedition });
+  };
   return (
     <div className="modal">
       <div className={`panel end-panel${won ? " won" : " lost"}`}>
@@ -338,7 +373,14 @@ export function EndScreen({ match, me, result, onBack, onLadder, onNextStage }: 
                   : <>{t("runOver")} · {t("bestStage")} <b>{stageLabel(result.expedition.best)}</b></>}
               </span>
             )}
-            {(result?.gold ?? 0) > 0 && <span className="end-gold">+<Gold amount={result?.gold ?? 0} /></span>}
+            {(result?.gold ?? 0) > 0 && <span className="end-gold">+<Gold amount={result?.gold ?? 0} />{result?.adDoubled && <em className="end-x2">x2</em>}</span>}
+          </div>
+        )}
+        {(goldAd || lifeAd || adNote) && (
+          <div className="end-ads">
+            {goldAd && <button className="btn small ad-btn" disabled={adBusy} onClick={() => void watch("gold2x")}>{t("adGold2x")} <em>({profile?.adsLeft.gold2x})</em></button>}
+            {lifeAd && <button className="btn small ad-btn" disabled={adBusy} onClick={() => void watch("expLife")}>{t("adExpLife")}</button>}
+            {adNote && <span className="end-ad-note">{adNote}</span>}
           </div>
         )}
         <div className="row">

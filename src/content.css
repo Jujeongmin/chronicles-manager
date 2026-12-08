@@ -583,3 +583,294 @@
 .who .tier {
   font-size: 14px;
 }
+
+/* ---------------------------------------------------------------- crystals, shards, stars */
+.crystal-amount,
+.shard-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.crystal-amount {
+  color: #bfe8ff;
+}
+
+.crystal {
+  display: inline-block;
+  width: 10px;
+  height: 12px;
+  background: #6fc6f2;
+  clip-path: polygon(50% 0, 100% 35%, 50% 100%, 0 35%);
+  box-shadow: inset -2px -2px 0 #2f7fb0, inset 2px 2px 0 #e6f8ff;
+}
+
+.shard-amount {
+  font-size: 11px;
+  color: #d9b8ff;
+}
+
+.shard-amount.short {
+  color: var(--muted);
+}
+
+.shard {
+  display: inline-block;
+  width: 7px;
+  height: 10px;
+  background: #b48ae8;
+  clip-path: polygon(30% 0, 100% 20%, 70% 100%, 0 80%);
+}
+
+.champ-stars {
+  color: var(--gold-hi);
+  font-size: 11px;
+  letter-spacing: -1px;
+  text-shadow: 1px 1px 0 var(--ink);
+}
+
+.shop-head .crystal-amount {
+  font-size: 18px;
+}
+
+.shop-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.shop-level {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.shop-up,
+.shop-awaken,
+.shop-buy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  min-width: 90%;
+}
+
+.shop-unlock {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.btn.tiny.shop-target {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 1;
+  min-width: 0;
+  padding: 1px 4px;
+  font-size: 11px;
+  line-height: 13px;
+}
+
+.btn.tiny.shop-target.on {
+  color: #2a1604;
+  background: #d9b8ff;
+}
+
+.shop-card.target {
+  box-shadow: inset 0 0 0 2px #b48ae8;
+}
+
+/* ---------------------------------------------------------------- title: store */
+.menu-row.four {
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+}
+
+.menu-row.four .btn {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.store-btn {
+  position: relative;
+}
+
+.badge-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  background: var(--blood);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+/* ---------------------------------------------------------------- store */
+.store-chests {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.store-chest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  background: #1a120c;
+  box-shadow: inset 0 0 0 2px #3a2819;
+}
+
+.store-chest.premium {
+  box-shadow: inset 0 0 0 2px #6fc6f2;
+}
+
+.store-sub {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.chest-icon {
+  display: block;
+  width: 40px;
+  height: 30px;
+  background: #8a5f1c;
+  box-shadow: inset 0 10px 0 #b07a2a, inset 0 -4px 0 #5a3c10, 0 0 0 2px var(--ink);
+}
+
+.chest-icon.free {
+  background: #6d6d6d;
+  box-shadow: inset 0 10px 0 #9a9a9a, inset 0 -4px 0 #444, 0 0 0 2px var(--ink);
+}
+
+.chest-icon.premium {
+  background: #2f7fb0;
+  box-shadow: inset 0 10px 0 #6fc6f2, inset 0 -4px 0 #1b4c6b, 0 0 0 2px var(--gold);
+}
+
+.store-chest .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.ad-btn em,
+.end-ads em {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.store-vx h3 {
+  margin: 10px 0 4px;
+}
+
+.store-products {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.store-product {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.store-product.first {
+  grid-column: 1 / -1;
+}
+
+.chest-result {
+  max-width: 520px;
+  text-align: center;
+}
+
+.chest-unlock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--gold-hi);
+}
+
+.chest-gold {
+  margin: 6px 0;
+  font-size: 18px;
+}
+
+.chest-shards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.chest-shard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 84px;
+  font-size: 11px;
+}
+
+.odds-panel {
+  max-width: 560px;
+  max-height: 90%;
+  overflow-y: auto;
+}
+
+.odds-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.odds-table td {
+  padding: 2px 4px;
+  border-bottom: 1px solid #3a2819;
+}
+
+.odds-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--gold-hi);
+}
+
+/* ---------------------------------------------------------------- end screen: ads */
+.end-ads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.end-ad-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.end-x2 {
+  margin-left: 4px;
+  font-style: normal;
+  color: var(--gold-hi);
+}
+
+.odds-table td:first-child {
+  text-align: left;
+}
+
+.btn.gold .gold-amount,
+.btn.gold .crystal-amount {
+  color: #2a1604;
+}

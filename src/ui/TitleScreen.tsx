@@ -3,7 +3,7 @@ import { sfx } from "../game/audio/sfx";
 import { getLang, onLangChange, setLang, stageLabel, t, tierOf, type Lang } from "../game/i18n";
 import type { LadderRow, Profile } from "../game/rules/service";
 import { TITLE_ART, assetUrl } from "../game/view/assets";
-import { Gold } from "./Content";
+import { Crystals, Gold } from "./Content";
 import { itemIcon } from "../game/view/assets";
 import { Portrait } from "./Portrait";
 
@@ -18,12 +18,13 @@ interface Props {
   onExpedition(): void;
   onExpeditionHelp(): void;
   onChampions(): void;
+  onStore(): void;
   onLadder(): void;
   onHelp(): void;
   onSettings(): void;
 }
 
-export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onExpedition, onExpeditionHelp, onChampions, onLadder, onHelp, onSettings }: Props) {
+export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onExpedition, onExpeditionHelp, onChampions, onStore, onLadder, onHelp, onSettings }: Props) {
   const [lang, setLangState] = useState<Lang>(getLang());
   useEffect(() => onLangChange(() => setLangState(getLang())), []);
   const pickLang = (l: Lang) => {
@@ -80,8 +81,9 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
             </button>
             <button className="btn" disabled={busy || !profile} onClick={click(onPractice)}>{t("practice")}</button>
           </div>
-          <div className="menu-row three">
+          <div className="menu-row four">
             <button className="btn" disabled={!profile} onClick={click(onChampions)}>{t("champions")}</button>
+            <button className="btn gold store-btn" disabled={!profile} onClick={click(onStore)}>{t("storeOpen")}{profile && profile.freeChest.ready > 0 && <i className="badge-dot" />}</button>
             <button className="btn" onClick={click(onLadder)}>{t("ranking")}</button>
             <button className="btn" onClick={click(onHelp)}>{t("howTo")}</button>
           </div>
@@ -93,6 +95,7 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
                 <span>{profile.name}</span>
                 <span className="tier" style={{ color: tierOf(profile.rating).color }}>{tierOf(profile.rating).name} {profile.rating}</span>
                 <Gold amount={profile.gold} />
+                <Crystals amount={profile.crystals} />
                 {!profile.named && <button className="btn tiny" onClick={click(onSettings)}>{t("pickNameShort")}</button>}
               </div>
             </>
