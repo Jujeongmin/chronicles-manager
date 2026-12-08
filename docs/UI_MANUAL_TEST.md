@@ -4,7 +4,7 @@
 
 ## 0. 준비 (한 번)
 
-- VX Shop 상품 등록: product id `crystal_s`, `crystal_m`, `crystal_l`, `first_pack` (`src/game/rules/economy.ts` `PRODUCTS`와 정확히 같게). 가격(VX)은 사용자가 정한다. `first_pack`은 계정당 구매 한도 1.
+- VX Shop 상품 등록: product id `crystal_s`, `crystal_m`, `crystal_l`, `first_pack` (`src/game/rules/economy.ts` `PRODUCTS`와 정확히 같게). 등록됨(2026-12-08, 판매 중): crystal_s 100 VX, crystal_m 500 VX, crystal_l 1000 VX, first_pack 300 VX(계정당 1회). 100 VX ≈ $1. `first_pack`은 계정당 구매 한도 1.
 - 등록은 `verse8_vxshop` 도구(미리보기 → 승인) 또는 Verse8 대시보드. 처음엔 숨김(판매 중 아님)으로 만들고, 아래 테스트가 끝나면 판매를 켠다.
 - 서버 코드(`$onItemPurchased`)가 배포된 뒤에 판매를 켠다.
 

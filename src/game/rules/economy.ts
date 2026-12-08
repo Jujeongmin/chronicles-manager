@@ -209,7 +209,7 @@ export type ProductId = "crystal_s" | "crystal_m" | "crystal_l" | "first_pack";
 export const PRODUCT_IDS: ProductId[] = ["crystal_s", "crystal_m", "crystal_l", "first_pack"];
 export const PRODUCTS: Record<ProductId, { crystals: number; premiumChests?: number; once?: true }> = {
   crystal_s: { crystals: 100 },
-  crystal_m: { crystals: 550 },
-  crystal_l: { crystals: 1200 },
+  crystal_m: { crystals: 500 },
+  crystal_l: { crystals: 1000 },
   first_pack: { crystals: 300, premiumChests: 3, once: true },
 };
