@@ -1,21 +1,59 @@
-// Every word the player reads, in Korean and English. Rules code returns codes (error codes, ids);
-// screens turn them into text here. The chosen language is a per-viewer setting in localStorage.
+import ja from "../locales/ja.json";
+import zhHans from "../locales/zh-Hans.json";
+import zhHant from "../locales/zh-Hant.json";
+import { SPECIAL_TEXT, STAT_TEXT } from "./rules/items";
 
-export type Lang = "ko" | "en";
+// Every word the player reads. Rules code returns codes (error codes, ids); screens turn them into
+// text here. The chosen language is a per-viewer setting in localStorage.
+//
+// Korean and English are written side by side as [ko, en] pairs, each pair under a key
+// ("text.start", "unit.valkyrie", "help.rules"). Japanese and Chinese live in src/locales/<lang>.json
+// by the same keys; a key missing there shows the English. tests/locales.test.ts checks that every
+// key is translated and keeps its {placeholders}.
+
+export type Lang = "ko" | "en" | "ja" | "zh-Hant" | "zh-Hans";
+
+// In the order the language buttons show them, each by its own name.
+// `short` is for the title's small buttons.
+export const LANGS: { id: Lang; label: string; short: string }[] = [
+  { id: "ko", label: "한국어", short: "한국어" },
+  { id: "en", label: "English", short: "EN" },
+  { id: "ja", label: "日本語", short: "日本語" },
+  { id: "zh-Hant", label: "繁體中文", short: "繁中" },
+  { id: "zh-Hans", label: "简体中文", short: "简中" },
+];
+
+export type ExtraLang = "ja" | "zh-Hant" | "zh-Hans";
+export const EXTRA: Record<ExtraLang, Record<string, string>> = { ja, "zh-Hant": zhHant, "zh-Hans": zhHans };
+
+function isLang(value: unknown): value is Lang {
+  return LANGS.some((l) => l.id === value);
+}
+
+// The browser's language, else English.
+export function langOf(browser: string): Lang {
+  const b = browser.toLowerCase();
+  if (b.startsWith("ko")) return "ko";
+  if (b.startsWith("ja")) return "ja";
+  if (b.startsWith("zh")) return /hant|tw|hk|mo/.test(b) ? "zh-Hant" : "zh-Hans";
+  return "en";
+}
 
 const LANG_KEY = "abc-lang";
 
 function initialLang(): Lang {
   try {
     const saved = localStorage.getItem(LANG_KEY);
-    if (saved === "ko" || saved === "en") return saved;
+    if (isLang(saved)) return saved;
   } catch {
     // Blocked storage: fall through to the browser language.
   }
-  return typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("ko") ? "ko" : "en";
+  return typeof navigator !== "undefined" && navigator.language ? langOf(navigator.language) : "en";
 }
 
 let lang: Lang = initialLang();
+// The page's lang picks the right Han glyphs and the CJK fonts in index.css.
+if (typeof document !== "undefined") document.documentElement.lang = lang;
 const listeners = new Set<() => void>();
 
 export function getLang(): Lang {
@@ -24,6 +62,7 @@ export function getLang(): Lang {
 
 export function setLang(next: Lang): void {
   lang = next;
+  if (typeof document !== "undefined") document.documentElement.lang = next;
   try {
     localStorage.setItem(LANG_KEY, next);
   } catch {
@@ -32,14 +71,46 @@ export function setLang(next: Lang): void {
   for (const l of listeners) l();
 }
 
+// The pixel face for kana and Han characters in canvas text (index.css loads it for the page's lang),
+// with a trailing comma; "" for Korean and English.
+export function cjkFont(): string {
+  return lang === "ja" ? `"CM Pixel JA", ` : lang === "zh-Hant" ? `"CM Pixel TC", ` : lang === "zh-Hans" ? `"CM Pixel SC", ` : "";
+}
+
 export function onLangChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 
-type Pair = [ko: string, en: string];
+export type Pair = [ko: string, en: string];
 
-const UNIT_NAMES: Record<string, Pair> = {
+// Every pair the game shows, by key.
+export const SOURCE: Record<string, Pair> = {};
+
+// Files the [ko, en] pairs of a table under `ns.key`, and gives the table back.
+export function register<T extends Record<string, Pair>>(ns: string, table: T): T {
+  for (const [k, pair] of Object.entries(table)) SOURCE[`${ns}.${k}`] = pair;
+  return table;
+}
+
+// The text under a key in the viewer's language, with {name} placeholders filled. A key with no text
+// at all shows nothing (and warns): never a bare key.
+export function say(key: string, vars?: Record<string, string | number>): string {
+  const pair = SOURCE[key];
+  if (!pair) {
+    console.warn(`[i18n] missing key: ${key}`);
+    return "";
+  }
+  const raw = lang === "ko" ? pair[0] : lang === "en" ? pair[1] : (EXTRA[lang][key] ?? pair[1]);
+  return vars ? raw.replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole)) : raw;
+}
+
+// say() for keys made from ids that may have no text: the fallback then.
+function sayOr(key: string, fallback: string): string {
+  return SOURCE[key] ? say(key) : fallback;
+}
+
+const UNIT_NAMES: Record<string, Pair> = register("unit", {
   boar_club: ["곤봉 멧돼지", "Club Boar"],
   boar_spiked_club: ["가시곤봉 멧돼지", "Spiked Boar"],
   boar_hammer: ["망치 멧돼지", "Hammer Boar"],
@@ -89,14 +160,13 @@ const UNIT_NAMES: Record<string, Pair> = {
   hela_phantom: ["헬라 팬텀", "Hela Phantom"],
   verdandi: ["베르단디", "Verdandi"],
   wing_knight: ["날개 기사", "Wing Knight"],
-};
+});
 
 export function unitName(id: string): string {
-  const pair = UNIT_NAMES[id];
-  return pair ? pair[lang === "ko" ? 0 : 1] : id;
+  return UNIT_NAMES[id] ? say(`unit.${id}`) : id;
 }
 
-const TEXT = {
+const TEXT = register("text", {
   // Title
   start: ["PvP 대전", "PvP Match"],
   practice: ["연습", "Practice"],
@@ -105,7 +175,6 @@ const TEXT = {
   // Expedition
   expedition: ["원정", "Expedition"],
   expeditionSub: ["강해지는 적과 연승 도전", "Win on against ever stronger foes"],
-  stageWord: ["단계", "Stage"],
   livesWord: ["목숨", "Lives"],
   expRun: ["진행 중", "Under way"],
   expNewRun: ["새 원정", "New run"],
@@ -174,7 +243,6 @@ const TEXT = {
   joined: ["참가 완료", "Joined"],
   emptySeat: ["참가자 대기", "Open seat"],
   you: ["나", "You"],
-  botsIn: ["초 뒤 빈자리는 봇이 채웁니다", "s until bots fill empty seats"],
   startingNow: ["곧 시작합니다", "Starting"],
   phaseShop: ["준비", "Prepare"],
   skill_strike: ["강타", "Smite"],
@@ -210,7 +278,6 @@ const TEXT = {
   allRoles: ["전체", "All"],
   phaseBan: ["밴", "Ban"],
   phasePick: ["픽", "Pick"],
-  setWord: ["세트", "Set"],
   teamA: ["블루 팀", "Blue team"],
   teamB: ["레드 팀", "Red team"],
   ourTeam: ["우리 팀", "Our team"],
@@ -395,26 +462,31 @@ const TEXT = {
   missionClaim: ["받기", "Claim"],
   missionClaimedLabel: ["완료", "Done"],
   missionReroll: ["광고 보고 다른 미션으로 바꾸기 (하루 1번)", "Watch an ad to swap this mission (once a day)"],
-} satisfies Record<string, Pair>;
+  // Sentences around a number: the number moves with the language.
+  setN: ["{n}세트", "Set {n}"],
+  stageN: ["{n}단계", "Stage {n}"],
+  botsInN: ["{n}초 뒤 빈자리는 봇이 채웁니다", "{n}s until bots fill empty seats"],
+  logo: ["크로니클 매니저", "CHRONICLES MANAGER"],
+} satisfies Record<string, Pair>);
 
 export type TextKey = keyof typeof TEXT;
 
-export function t(key: TextKey): string {
-  return TEXT[key][lang === "ko" ? 0 : 1];
+export function t(key: TextKey, vars?: Record<string, string | number>): string {
+  return say(`text.${key}`, vars);
 }
 
-// "1세트" / "Set 1": the number goes before the word in Korean and after it in English.
+// "1세트" / "Set 1".
 export function setLabel(n: number): string {
-  return lang === "ko" ? `${n}${TEXT.setWord[0]}` : `${TEXT.setWord[1]} ${n}`;
+  return t("setN", { n });
 }
 
 // "3단계" / "Stage 3".
 export function stageLabel(n: number): string {
-  return lang === "ko" ? `${n}${TEXT.stageWord[0]}` : `${TEXT.stageWord[1]} ${n}`;
+  return t("stageN", { n });
 }
 
 // Rule errors arrive as codes (from the client rules or the server) and are put into words here.
-const ERRORS: Record<string, Pair> = {
+const ERRORS: Record<string, Pair> = register("error", {
   noGold: ["골드가 부족합니다", "Not enough gold"],
   notOwned: ["보유하지 않은 챔피언입니다", "You do not own that champion"],
   notTheirs: ["상대 팀이 보유하지 않은 챔피언입니다", "The enemy team does not own that champion"],
@@ -455,14 +527,13 @@ const ERRORS: Record<string, Pair> = {
   nameBlocked: ["쓸 수 없는 닉네임입니다", "That name is not allowed"],
   needUnits: ["출전시킬 유닛을 배치하세요", "Place at least one unit"],
   server: ["서버 응답이 없습니다", "The server did not answer"],
-};
+});
 
 export function errorText(code: string): string {
-  const pair = ERRORS[code];
-  return pair ? pair[lang === "ko" ? 0 : 1] : code;
+  return ERRORS[code] ? say(`error.${code}`) : code;
 }
 
-const TRAIT_NAMES: Record<string, Pair> = {
+register("trait", {
   boar: ["멧돼지", "Boar"],
   fox: ["여우", "Fox"],
   lizard: ["도마뱀", "Lizard"],
@@ -477,30 +548,37 @@ const TRAIT_NAMES: Record<string, Pair> = {
   mage: ["마법사", "Mage"],
   assassin: ["암살자", "Assassin"],
   mystic: ["치유사", "Mystic"],
-};
+});
 
 // Season tiers by rank points.
-const TIERS: [number, string, string, string][] = [
-  [1400, "마스터", "Master", "#ff7ad9"],
-  [1250, "다이아몬드", "Diamond", "#7ae0ff"],
-  [1150, "플래티넘", "Platinum", "#6affc0"],
-  [1050, "골드", "Gold", "#ffd84a"],
-  [950, "실버", "Silver", "#d0d8e0"],
-  [0, "브론즈", "Bronze", "#d08a4a"],
+const TIERS: [number, string, string][] = [
+  [1400, "master", "#ff7ad9"],
+  [1250, "diamond", "#7ae0ff"],
+  [1150, "platinum", "#6affc0"],
+  [1050, "gold", "#ffd84a"],
+  [950, "silver", "#d0d8e0"],
+  [0, "bronze", "#d08a4a"],
 ];
+register("tier", {
+  master: ["마스터", "Master"],
+  diamond: ["다이아몬드", "Diamond"],
+  platinum: ["플래티넘", "Platinum"],
+  gold: ["골드", "Gold"],
+  silver: ["실버", "Silver"],
+  bronze: ["브론즈", "Bronze"],
+});
 
 export function tierOf(rating: number): { name: string; color: string } {
   const tier = TIERS.find(([min]) => rating >= min) ?? TIERS[TIERS.length - 1];
-  return { name: tier[lang === "ko" ? 1 : 2], color: tier[3] };
+  return { name: say(`tier.${tier[1]}`), color: tier[2] };
 }
 
 export function traitName(trait: string): string {
-  const pair = TRAIT_NAMES[trait];
-  return pair ? pair[lang === "ko" ? 0 : 1] : trait;
+  return sayOr(`trait.${trait}`, trait);
 }
 
 // Trait effects by step, matched with TRAIT_STEPS and the numbers in battle.ts.
-const TRAIT_EFFECTS: Record<string, Pair> = {
+register("traitEffect", {
   boar: ["멧돼지 최대 체력 +30%", "Boars +30% max HP"],
   fox: ["여우 치명타 확률 +30%", "Foxes +30% crit chance"],
   lizard: ["도마뱀 공격 속도 +35%", "Lizards +35% attack speed"],
@@ -515,44 +593,42 @@ const TRAIT_EFFECTS: Record<string, Pair> = {
   mage: ["마법사 스킬 위력 +40% / +90%", "Mages +40% / 90% skill power"],
   assassin: ["암살자 전투 시작 시 적 후열로 도약, 치명타 피해 +30% / +70%", "Assassins leap to the enemy back line; +30% / 70% crit damage"],
   mystic: ["아군 전체 초당 최대 체력 2.5% 회복", "All allies regenerate 2.5% max HP per second"],
-};
+});
 
 export function traitEffect(trait: string): string {
-  const pair = TRAIT_EFFECTS[trait];
-  return pair ? pair[lang === "ko" ? 0 : 1] : "";
+  return sayOr(`traitEffect.${trait}`, "");
 }
+
+register("skill", {
+  strike: ["대상에게 공격력 {p}% 강타", "Strikes the target for {p}% damage"],
+  cleave: ["대상 주변 적 모두에게 공격력 {p}% 피해", "Hits all enemies around the target for {p}%"],
+  volley: ["무작위 적에게 공격력 {p}% 투사체 {shots}발", "Fires {shots} bolts at random enemies for {p}% each"],
+  heal: ["체력이 가장 낮은 아군을 공격력 {p}% 회복", "Heals the weakest ally for {p}% of attack"],
+  shield: ["최대 체력 {percent}% 보호막", "Shields self for {percent}% max HP"],
+  leap: ["가장 먼 적에게 도약해 공격력 {p}% 피해", "Leaps to the farthest enemy for {p}%"],
+  stun: ["공격력 {p}% 피해 + {sec}초 기절", "{p}% damage and stuns for {sec}s"],
+  rally: ["아군 전체 공격력 +{percent}% ({sec}초)", "All allies +{percent}% attack for {sec}s"],
+});
 
 export function skillText(skill: { kind: string; power?: number; radius?: number; shots?: number; percent?: number; ticks?: number }): string {
-  const ko = lang === "ko";
-  const p = skill.power ?? 0;
-  switch (skill.kind) {
-    case "strike": return ko ? `대상에게 공격력 ${p}% 강타` : `Strikes the target for ${p}% damage`;
-    case "cleave": return ko ? `대상 주변 적 모두에게 공격력 ${p}% 피해` : `Hits all enemies around the target for ${p}%`;
-    case "volley": return ko ? `무작위 적에게 공격력 ${p}% 투사체 ${skill.shots}발` : `Fires ${skill.shots} bolts at random enemies for ${p}% each`;
-    case "heal": return ko ? `체력이 가장 낮은 아군을 공격력 ${p}% 회복` : `Heals the weakest ally for ${p}% of attack`;
-    case "shield": return ko ? `최대 체력 ${skill.percent}% 보호막` : `Shields self for ${skill.percent}% max HP`;
-    case "leap": return ko ? `가장 먼 적에게 도약해 공격력 ${p}% 피해` : `Leaps to the farthest enemy for ${p}%`;
-    case "stun": return ko ? `공격력 ${p}% 피해 + ${((skill.ticks ?? 0) / 20).toFixed(1)}초 기절` : `${p}% damage and stuns for ${((skill.ticks ?? 0) / 20).toFixed(1)}s`;
-    case "rally": return ko ? `아군 전체 공격력 +${skill.percent}% (${((skill.ticks ?? 0) / 20).toFixed(1)}초)` : `All allies +${skill.percent}% attack for ${((skill.ticks ?? 0) / 20).toFixed(1)}s`;
-    default: return "";
-  }
+  if (!SOURCE[`skill.${skill.kind}`]) return "";
+  return say(`skill.${skill.kind}`, { p: skill.power ?? 0, shots: skill.shots ?? 0, percent: skill.percent ?? 0, sec: ((skill.ticks ?? 0) / 20).toFixed(1) });
 }
 
-const ITEM_NAMES: Record<string, Pair> = {
+const ITEM_NAMES: Record<string, Pair> = register("item", {
   sword: ["철검", "Iron Sword"],
   bow: ["질풍의 반지", "Gale Ring"],
   rod: ["마력의 반지", "Ring of Power"],
   tear: ["여신의 눈물", "Goddess Tear"],
   vest: ["사슬 갑옷", "Chain Vest"],
   belt: ["거인의 허리띠", "Giant's Belt"],
-};
+});
 
 export function itemName(id: string): string {
-  const pair = ITEM_NAMES[id] ?? COMBINED_NAMES[id];
-  return pair ? pair[lang === "ko" ? 0 : 1] : id;
+  return ITEM_NAMES[id] || COMBINED_NAMES[id] ? say(`item.${id}`) : id;
 }
 
-const COMBINED_NAMES: Record<string, Pair> = {
+const COMBINED_NAMES: Record<string, Pair> = register("item", {
   "sword+sword": ["오딘의 대검", "Odin's Greatsword"],
   "bow+sword": ["광전사의 도끼", "Berserker Axe"],
   "rod+sword": ["피의 룬검", "Blood Runeblade"],
@@ -574,8 +650,7 @@ const COMBINED_NAMES: Record<string, Pair> = {
   "vest+vest": ["드워프 판금", "Dwarven Plate"],
   "belt+vest": ["요툰의 심장", "Jotun Heart"],
   "belt+belt": ["거인의 맹세", "Giant's Oath"],
-};
+});
 
-export function itemEffectText(lines: Pair[]): string {
-  return lines.map((l) => l[lang === "ko" ? 0 : 1]).join(" · ");
-}
+register("stat", STAT_TEXT);
+register("special", SPECIAL_TEXT);

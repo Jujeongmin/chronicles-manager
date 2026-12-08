@@ -1,5 +1,5 @@
 import { sfx } from "../audio/sfx";
-import { t, unitName, type TextKey } from "../i18n";
+import { cjkFont, t, unitName, type TextKey } from "../i18n";
 import { Battle, BOARD_COLS, BOARD_SLOTS, OVERTIME_TICK, TICKS_PER_SECOND, type BattleEvent, type Fighter, type Piece, type Team } from "../rules/battle";
 import { FX, SPRITES, assetUrl, backgroundUrl, image, unitUrl, type BackgroundName, type SpriteMeta } from "./assets";
 
@@ -120,7 +120,7 @@ interface LeapPose {
 // Name tags over the fighters. The viewer's own champions: gold, on a plate with a gold edge and an
 // arrow on top, always shown. The others: plain tinted text with a thin outline, and left out where
 // they would cover a tag already drawn (the viewer's own are drawn first), so a crowd stays readable.
-const TAG_FONT = `10px "Neo둥근모", "NeoDunggeunmo", monospace`;
+const tagFont = () => `10px "Neo둥근모", "NeoDunggeunmo", ${cjkFont()}sans-serif`;
 const TAG_OWN = "#ffe08a";
 const TAG_MATE = "#bff0b4";
 const TAG_FOE = "#ffb9ac";
@@ -806,12 +806,12 @@ export class FieldView {
       ctx.textBaseline = "top";
       ctx.textAlign = mine ? "left" : "right";
       const tx = mine ? x + 52 : x + bandW - 52;
-      ctx.font = `13px "Black Han Sans", sans-serif`;
+      ctx.font = `13px "Black Han Sans", ${cjkFont()}sans-serif`;
       ctx.fillStyle = "#120c08";
       ctx.fillText(skill, tx + 1, top + 5 + 1);
       ctx.fillStyle = "#ffe08a";
       ctx.fillText(skill, tx, top + 5);
-      ctx.font = `10px "Neo둥근모", "NeoDunggeunmo", monospace`;
+      ctx.font = tagFont();
       ctx.fillStyle = "#efe0bd";
       ctx.fillText(name, tx, top + 21);
     }
@@ -825,7 +825,7 @@ export class FieldView {
     const age = 1 - (c.until - now) / 1400;
     ctx.save();
     ctx.globalAlpha = age > 0.8 ? (1 - age) / 0.2 : 1;
-    ctx.font = `${age < 0.08 ? 26 : 22}px "Black Han Sans", sans-serif`;
+    ctx.font = `${age < 0.08 ? 26 : 22}px "Black Han Sans", ${cjkFont()}sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const text = t(c.key);
@@ -1040,7 +1040,7 @@ export class FieldView {
   private drawTag(name: string, x: number, bottom: number, color: string, own: boolean, now: number): void {
     // On the finer canvas when there is one (crisp letters on a phone), else on the field itself.
     const ctx = this.text ?? this.ctx;
-    ctx.font = TAG_FONT;
+    ctx.font = tagFont();
     // Measured every time: a width taken before the web font arrived would stay wrong.
     const width = Math.ceil(ctx.measureText(name).width) + 6;
     const left = x - Math.floor(width / 2);

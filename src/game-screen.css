@@ -1276,3 +1276,11 @@
   margin-left: 0;
   vertical-align: -2px;
 }
+
+/* Settings: the five language buttons wrap instead of running out of the panel. */
+.lang-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+}

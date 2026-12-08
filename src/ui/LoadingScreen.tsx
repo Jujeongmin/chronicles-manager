@@ -1,20 +1,20 @@
 import "../loading.css";
 import { useEffect, useRef, useState } from "react";
-import { getLang } from "../game/i18n";
+import { register, say, t } from "../game/i18n";
 import { LOADING_ART, assetUrl, preload } from "../game/view/assets";
 import { DUEL_H, DUEL_W, Duel, PAIRINGS, pairingUrls } from "../game/view/Duel";
 
-// [Korean, English]. Kept here: only the loading screen shows them.
-const TIPS: [string, string][] = [
-  ["감독 2명이 한 팀, 각자 챔피언 2명을 고릅니다", "Two coaches a team, two champions each"],
-  ["팀원과 같은 종족·직업을 고르면 시너지가 켜집니다", "Share an origin or class with your teammate to switch on a synergy"],
-  ["돌격은 집중에, 수비는 돌격에, 집중은 수비에 강합니다", "Assault beats Hunt, Guard beats Assault, Hunt beats Guard"],
-  ["앞줄이 없는 팀은 금방 무너집니다. 추천 표시를 참고하세요", "A team without a front line falls fast: follow the tips"],
-  ["새로고침해도 20초 안에 돌아오면 자리가 그대로입니다", "Refreshed? Come back within 20 seconds and your seat is still yours"],
-  ["3판 2선승, 먼저 두 세트를 이긴 팀이 승리합니다", "Best of three: the first team to win two sets wins"],
-];
-
-const TAP: [string, string] = ["화면을 터치하세요", "Tap to start"];
+// Kept here: only the loading screen shows them.
+const TIPS = register("loading", {
+  tip0: ["감독 2명이 한 팀, 각자 챔피언 2명을 고릅니다", "Two coaches a team, two champions each"],
+  tip1: ["팀원과 같은 종족·직업을 고르면 시너지가 켜집니다", "Share an origin or class with your teammate to switch on a synergy"],
+  tip2: ["돌격은 집중에, 수비는 돌격에, 집중은 수비에 강합니다", "Assault beats Hunt, Guard beats Assault, Hunt beats Guard"],
+  tip3: ["앞줄이 없는 팀은 금방 무너집니다. 추천 표시를 참고하세요", "A team without a front line falls fast: follow the tips"],
+  tip4: ["새로고침해도 20초 안에 돌아오면 자리가 그대로입니다", "Refreshed? Come back within 20 seconds and your seat is still yours"],
+  tip5: ["3판 2선승, 먼저 두 세트를 이긴 팀이 승리합니다", "Best of three: the first team to win two sets wins"],
+  tap: ["화면을 터치하세요", "Tap to start"],
+});
+const TIP_COUNT = Object.keys(TIPS).length - 1;
 
 // Embers drifting up through the scene. Fixed positions, so every load looks the same and costs nothing.
 const EMBERS = Array.from({ length: 22 }, (_, i) => ({
@@ -35,10 +35,9 @@ export function LoadingScreen({ progress, ready, leaving, onStart }: { progress:
   const [duelOn, setDuelOn] = useState(false);
   const [tip, setTip] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const ko = getLang() === "ko" ? 0 : 1;
 
   useEffect(() => {
-    const timer = window.setInterval(() => setTip((t) => (t + 1) % TIPS.length), 2800);
+    const timer = window.setInterval(() => setTip((n) => (n + 1) % TIP_COUNT), 2800);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -78,12 +77,12 @@ export function LoadingScreen({ progress, ready, leaving, onStart }: { progress:
       <div className="letterbox top" />
       <div className="letterbox bottom" />
       <div className="loading-title">
-        <div className="logo">크로니클 매니저</div>
-        <div className="logo-sub">CHRONICLES MANAGER</div>
+        <div className="logo">{t("logo")}</div>
+        {t("logo") !== "CHRONICLES MANAGER" && <div className="logo-sub">CHRONICLES MANAGER</div>}
       </div>
       <div className="loading-foot">
-        <div className="tip" key={tip}>{TIPS[tip][ko]}</div>
-        {ready ? <div className="tap">{TAP[ko]}</div> : <div className="bar"><i style={{ width: `${progress}%` }} /></div>}
+        <div className="tip" key={tip}>{say(`loading.tip${tip}`)}</div>
+        {ready ? <div className="tap">{say("loading.tap")}</div> : <div className="bar"><i style={{ width: `${progress}%` }} /></div>}
       </div>
     </div>
   );

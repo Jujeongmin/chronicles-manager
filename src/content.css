@@ -997,3 +997,18 @@
 .funnel-view th, .funnel-view td { padding: 2px 6px; text-align: right; border-bottom: 1px solid rgba(243, 230, 200, 0.15); }
 .funnel-view tr.sum td { color: #ffd77a; }
 .funnel-close { float: right; background: none; border: 0; color: inherit; font-size: 16px; cursor: pointer; }
+
+/* Japanese and Chinese labels run longer in full-width glyphs: the pixel face's own 12px size, and the
+   five title buttons as wide as their words. */
+:root:is(:lang(ja), :lang(zh-Hant), :lang(zh-Hans)) .menu-row.five {
+  grid-template-columns: repeat(5, auto);
+  gap: 4px;
+}
+:root:is(:lang(ja), :lang(zh-Hant), :lang(zh-Hans)) .menu-row.five .btn {
+  font-size: 12px;
+  min-width: 0;
+  white-space: nowrap;
+}
+:root:is(:lang(ja), :lang(zh-Hant), :lang(zh-Hans)) .exp-step em {
+  font-size: 12px;
+}

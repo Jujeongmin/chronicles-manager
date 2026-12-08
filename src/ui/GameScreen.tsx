@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { sfx } from "../game/audio/sfx";
-import { errorText, itemName, stageLabel, t, traitEffect, traitName, unitName } from "../game/i18n";
+import { errorText, itemName, setLabel, stageLabel, t, traitEffect, traitName, unitName } from "../game/i18n";
 import { TACTICS, traits, type Tactic } from "../game/rules/battle";
 import { MAX_ITEMS } from "../game/rules/items";
 import {
@@ -109,7 +109,7 @@ export function GameScreen({ client, match, view, profile, onToast, onQuit }: Pr
     lastPhase.current = phaseKey;
     if (first && match.phase !== "ban") return;
     if (match.phase === "ban") announce(t("draftStart"), t("yourBan"));
-    else if (match.phase === "plan") announce(`${t("setWord")} ${match.round}`, t("planTitle"));
+    else if (match.phase === "plan") announce(setLabel(match.round), t("planTitle"));
     else if (match.phase === "battle") {
       announce(t("battleSet"));
       sfx.play("click");
@@ -174,7 +174,7 @@ export function GameScreen({ client, match, view, profile, onToast, onQuit }: Pr
           {match.mode === "expedition" ? (
             <span className="round expedition-round">{t("expedition")} <b>{stageLabel(match.stage ?? 1)}</b></span>
           ) : (
-            <span className="round">{t("setWord")} <b>{Math.max(1, match.round)}</b></span>
+            <span className="round">{setLabel(Math.max(1, match.round))}</span>
           )}
           <span className={`phase-chip ${chip.cls}`}><Icon name={chip.icon} size={12} />{chip.text}</span>
         </div>

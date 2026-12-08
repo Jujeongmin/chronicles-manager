@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { sfx } from "../game/audio/sfx";
-import { getLang, onLangChange, setLang, stageLabel, t, tierOf, type Lang } from "../game/i18n";
+import { getLang, LANGS, onLangChange, setLang, stageLabel, t, tierOf, type Lang } from "../game/i18n";
 import type { LadderRow, Profile } from "../game/rules/service";
 import { TITLE_ART, assetUrl } from "../game/view/assets";
 import { Crystals, Gold } from "./Content";
@@ -44,8 +44,8 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
       <div className="title-shade" />
       <div className="title-col">
         <div className="title-logo">
-          <div className="logo one-line">크로니클 매니저</div>
-          <div className="logo-sub">CHRONICLES MANAGER</div>
+          <div className="logo one-line">{t("logo")}</div>
+          {t("logo") !== "CHRONICLES MANAGER" && <div className="logo-sub">CHRONICLES MANAGER</div>}
         </div>
         <div className="tagline">{t("tagline")}</div>
         <div className="menu">
@@ -108,8 +108,9 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
       </div>
       <div className="corner-right">
         <div className="lang-toggle" role="group" aria-label="Language">
-          <button className={`btn small${lang === "ko" ? " on" : ""}`} onClick={() => pickLang("ko")}>한국어</button>
-          <button className={`btn small${lang === "en" ? " on" : ""}`} onClick={() => pickLang("en")}>EN</button>
+          {LANGS.map((l) => (
+            <button key={l.id} lang={l.id} className={`btn small${lang === l.id ? " on" : ""}`} onClick={() => pickLang(l.id)}>{l.short}</button>
+          ))}
         </div>
         <button className="btn small" onClick={click(onSettings)}>{t("settings")}</button>
       </div>

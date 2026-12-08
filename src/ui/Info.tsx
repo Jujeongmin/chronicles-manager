@@ -1,17 +1,16 @@
-import { getLang, itemName, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
+import { itemName, say, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
 import type { Team } from "../game/rules/battle";
 import { SPECIAL_TEXT, STAT_TEXT, itemStats, type ItemStats } from "../game/rules/items";
 import { MELEE_REACH, STAR_POWER, TRAIT_STEPS, UNITS, unitDef, type Trait } from "../game/rules/units";
 import { itemIcon } from "../game/view/assets";
 
 function statLines(stats: ItemStats): string[] {
-  const ko = getLang() === "ko" ? 0 : 1;
   const out: string[] = [];
   for (const key of Object.keys(STAT_TEXT) as (keyof typeof STAT_TEXT)[]) {
     const n = stats[key];
-    if (n) out.push(STAT_TEXT[key][ko].replace("{n}", String(n)));
+    if (n) out.push(say(`stat.${key}`, { n }));
   }
-  if (stats.special) out.push(SPECIAL_TEXT[stats.special][ko]);
+  if (stats.special) out.push(say(`special.${stats.special}`));
   return out;
 }
 

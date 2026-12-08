@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorText, getLang, setLabel, setLang, stageLabel, t, tierOf, unitName, type Lang } from "../game/i18n";
+import { errorText, getLang, LANGS, setLabel, setLang, stageLabel, t, tierOf, unitName, type Lang } from "../game/i18n";
 import { fightStats } from "../game/rules/battle";
 import { LOBBY_MS, rankDelta, type MatchState } from "../game/rules/match";
 import type { ExpeditionRow, LadderRow, MatchResult, Profile } from "../game/rules/service";
@@ -175,8 +175,11 @@ export function SettingsPanel({ api, profile, onSaved, onClose }: { api: Account
         <div className="sub">{error || t("nicknameHint")}</div>
         <div className="field-row">
           <label>{t("language")}</label>
-          <button className={`btn small${lang === "ko" ? " on" : ""}`} onClick={() => pick("ko")}>한국어</button>
-          <button className={`btn small${lang === "en" ? " on" : ""}`} onClick={() => pick("en")}>English</button>
+          <span className="lang-list">
+            {LANGS.map((l) => (
+              <button key={l.id} lang={l.id} className={`btn small${lang === l.id ? " on" : ""}`} onClick={() => pick(l.id)}>{l.label}</button>
+            ))}
+          </span>
         </div>
         <div className="volumes">
           {(["master", "music", "sfx"] as const).map((key) => (
@@ -195,7 +198,7 @@ export function SettingsPanel({ api, profile, onSaved, onClose }: { api: Account
             </label>
           ))}
         </div>
-        <div className="credits">{t("credits")}: Art · Nine Chronicles / Fonts · Neo둥근모, Black Han Sans</div>
+        <div className="credits">{t("credits")}: Art · Nine Chronicles / Fonts · Neo둥근모, Black Han Sans, Fusion Pixel Font</div>
         <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>
       </div>
     </div>
@@ -241,7 +244,7 @@ export function LobbyScreen({ match, me, now, onCancel }: { match: MatchState; m
         <div className="lobby-timer">
           <div className="lobby-bar"><i style={{ width: `${Math.min(100, (left / total) * 100)}%` }} /></div>
           <div className="lobby-note">
-            {filled >= 4 || left === 0 ? t("startingNow") : <><b>{left}</b>{t("botsIn")}</>}
+            {filled >= 4 || left === 0 ? t("startingNow") : t("botsInN", { n: left })}
           </div>
         </div>
         <div className="row"><button className="btn lobby-cancel" onClick={onCancel}>{t("cancel")}</button></div>

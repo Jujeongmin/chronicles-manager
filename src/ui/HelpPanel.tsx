@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { getLang, skillText, t, traitEffect, traitName, unitName } from "../game/i18n";
+import { register, say, skillText, t, traitEffect, traitName, unitName, type Pair } from "../game/i18n";
 import { MAX_ITEMS } from "../game/rules/items";
 import { BAN_MS, CHAMP_BOOST, CHAMP_TUNE, ITEM_OFFER, isChampion, PICK_MS, PICK_ORDER, PLAN_MS, rankDelta } from "../game/rules/match";
 import { CLASSES, MELEE_REACH, ORIGINS, TRAIT_STEPS, UNITS, type Cost, type Trait, type UnitDef } from "../game/rules/units";
@@ -15,7 +15,7 @@ import "../help.css";
 type Tab = "rules" | "growth" | "traits" | "units";
 
 // Bilingual labels used only here.
-const L = {
+const L = register("help", {
   rules: ["기본 규칙", "Basics"],
   growth: ["밴픽과 세트", "Draft & Sets"],
   traits: ["시너지", "Synergies"],
@@ -43,7 +43,6 @@ const L = {
   rejoinText: ["새로고침해도 20초 안에 돌아오면 자리가 그대로예요. 그동안은 봇이 대신 지휘해요", "Refreshed? Back within 20 seconds and your seat is yours; a bot coaches meanwhile"],
   orderTitle: ["픽 순서", "Pick order"],
   orderSub: ["블루1 → 레드1 → 레드2 → 블루2, 두 바퀴. 차례마다", "Blue 1, Red 1, Red 2, Blue 2, twice round. Each turn"],
-  seconds: ["초", "s"],
   blue: ["블루", "Blue"],
   red: ["레드", "Red"],
   supplyTitle: ["보급 아이템", "Supply items"],
@@ -57,10 +56,8 @@ const L = {
   lineText: ["근접 챔피언은 앞줄, 원거리 챔피언은 뒷줄에 자동으로 섭니다", "Melee champions stand in front, ranged ones behind"],
   origin: ["종족", "Origin"],
   cls: ["직업", "Class"],
-  members: ["해당 챔피언", "Champions"],
   all: ["전체", "All"],
   cost: ["등급", "Tier"],
-  count: ["명", "champions"],
   atkSpeed: ["공격 속도", "Attacks/s"],
   skill: ["스킬", "Skill"],
   goldShop: ["기본 8명 외의 챔피언은 상점에서 사고, 가진 챔피언은 골드로 Lv.5까지 강화해요", "Buy champions beyond your 8 starters, and level up the ones you own (to Lv.5) with gold"],
@@ -68,10 +65,13 @@ const L = {
   expeditionText: ["원정: 혼자서 단판 승부를 이어가요. 단계마다 적이 강해지고 목숨은 3개", "Expedition: solo one-set fights; foes grow stronger each stage, 3 lives"],
   recordText: ["빈자리에는 다른 유저의 실제 플레이 기록이 '기록' 코치로 들어와요", "Empty seats take other players' recorded play as Record coaches"],
   pickUnit: ["챔피언을 누르면 자세히 볼 수 있습니다", "Tap a champion for details"],
-} as const;
+  secN: ["{n}초", "{n}s"],
+  membersN: ["해당 챔피언 {n}명", "Champions {n}"],
+  countN: ["{n}명", "{n} champions"],
+} satisfies Record<string, Pair>);
 
-function l(key: keyof typeof L): string {
-  return L[key][getLang() === "ko" ? 0 : 1];
+function l(key: keyof typeof L, vars?: Record<string, string | number>): string {
+  return say(`help.${key}`, vars);
 }
 
 // Per-step values pulled from the trait sentence ("... +15% / +30% / +50%").
@@ -180,7 +180,7 @@ function GrowthTab() {
             <span key={i} className={`hp-order-step ${o.team}`}>{l(o.team === "blue" ? "blue" : "red")}{o.n}</span>
           ))}
         </div>
-        <div className="hp-sub">{l("orderSub")} {PICK_MS / 1000}{l("seconds")} · {l("ban")} {BAN_MS / 1000}{l("seconds")}</div>
+        <div className="hp-sub">{l("orderSub")} {l("secN", { n: PICK_MS / 1000 })} · {l("ban")} {l("secN", { n: BAN_MS / 1000 })}</div>
         <h3 className="hp-gap">{l("lineTitle")}</h3>
         <div className="hp-sub">{l("lineText")}</div>
       </section>
@@ -190,7 +190,7 @@ function GrowthTab() {
         <div className="hp-items">
           {["sword+sword", "bow+vest", "rod+tear"].slice(0, ITEM_OFFER).map((id) => <i key={id} className="done" style={itemIcon(id)} />)}
         </div>
-        <div className="hp-sub">{l("supplyText")} · {PLAN_MS / 1000}{l("seconds")} · {l("perChamp")} {MAX_ITEMS}</div>
+        <div className="hp-sub">{l("supplyText")} · {l("secN", { n: PLAN_MS / 1000 })} · {l("perChamp")} {MAX_ITEMS}</div>
       </section>
 
       <section className="hp-box">
@@ -234,7 +234,7 @@ function TraitsTab({ onPick }: { onPick(trait: Trait): void }) {
               <span className="hp-trait-icon"><Portrait id={members[members.length - 1]?.id ?? members[0].id} width={44} height={44} scale={1} /></span>
               <span className="hp-trait-name">
                 <b>{traitName(trait)}</b>
-                <em>{isOrigin ? l("origin") : l("cls")} · {l("members")} {members.length}{getLang() === "ko" ? l("count") : ""}</em>
+                <em>{isOrigin ? l("origin") : l("cls")} · {l("membersN", { n: members.length })}</em>
               </span>
               <span className="hp-steps">
                 {TRAIT_STEPS[trait].map((n, i) => (
@@ -319,7 +319,7 @@ function UnitsTab({ trait, setTrait }: { trait: Trait | null; setTrait(t: Trait 
           {CLASSES.map((c) => <button key={c} className={`hp-fchip${trait === c ? " on" : ""}`} onClick={() => setTrait(trait === c ? null : c)}>{traitName(c)}</button>)}
         </div>
       </div>
-      <div className="hp-sub">{list.length}{getLang() === "ko" ? l("count") : ` ${l("count")}`} · {l("pickUnit")}</div>
+      <div className="hp-sub">{l("countN", { n: list.length })} · {l("pickUnit")}</div>
       <div className="hp-grid">
         {list.map((u) => (
           <button key={u.id} className={`hp-ucard c${u.cost}${picked === u.id ? " on" : ""}`} onClick={() => setPicked(u.id)}>

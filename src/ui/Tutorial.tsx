@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { getLang, t } from "../game/i18n";
+import { register, say, t, type Pair } from "../game/i18n";
 import { picker, player, type MatchState, type Phase, type PlayerState } from "../game/rules/match";
 import { Portrait } from "./Portrait";
 
@@ -43,6 +43,13 @@ const STEPS: Step[] = [
   // ---- battle
   { phase: ["battle"], target: null, ko: "전투는 자동이에요. 2세트를 먼저 이기면 승리! 연습이 끝나면 타이틀에서 '원정'에 도전해 보세요.", en: "Battles play themselves. Win two sets to win! After practice, take on the Expedition from the title." },
 ];
+
+// The lines by step number (the [ko, en] above), for the other languages.
+register("tutorial", {
+  ...Object.fromEntries(STEPS.map((s, i): [string, Pair] => [`step${i}`, [s.ko, s.en]])),
+  who: ["교관 발키리", "Instructor Valkyrie"],
+  doit: ["직접 해보세요", "Your move"],
+});
 
 // The stage's width in its own pixels: 960 at 16:9, more on a wider screen (App.tsx).
 function stageWidth(): number {
@@ -131,8 +138,8 @@ export function Tutorial({ match, me, onPause, onDone }: { match: MatchState; me
       by = Math.max(12, Math.min(540 - box.h - 12, rect.y + rect.h - box.h - 8));
     }
   }
-  const ko = getLang() === "ko";
   const total = STEPS.length;
+  const line = say(`tutorial.step${STEPS.indexOf(step)}`);
 
   return (
     <div className={`tut${action ? " acting" : ""}`}>
@@ -150,21 +157,21 @@ export function Tutorial({ match, me, onPause, onDone }: { match: MatchState; me
       {step.dock ? (
         <div className="tut-box docked" style={{ left: bx, top: by, width: box.w }}>
           <span className="tut-face"><Portrait id="valkyrie" width={34} height={34} scale={1} bust /></span>
-          <p>{ko ? step.ko : step.en}</p>
+          <p>{line}</p>
           <button className="btn tiny" onClick={onDone}>{t("skip")}</button>
         </div>
       ) : (
       <div className="tut-box" style={{ left: bx, top: by, width: box.w }}>
         <div className="tut-guide">
           <span className="tut-face"><Portrait id="valkyrie" width={52} height={52} scale={1} bust /></span>
-          <span className="tut-who">{ko ? "교관 발키리" : "Instructor Valkyrie"}</span>
+          <span className="tut-who">{say("tutorial.who")}</span>
           <span className="tut-count">{Math.min(index + 1, total)} / {total}</span>
         </div>
-        <p>{ko ? step.ko : step.en}</p>
+        <p>{line}</p>
         <div className="tut-actions">
           <button className="btn small" onClick={onDone}>{t("skip")}</button>
           {action ? (
-            <span className="tut-doit">{ko ? "직접 해보세요" : "Your move"}</span>
+            <span className="tut-doit">{say("tutorial.doit")}</span>
           ) : (
             <button className="btn gold small" onClick={next}>{index + 1 >= total ? t("done") : t("next")}</button>
           )}

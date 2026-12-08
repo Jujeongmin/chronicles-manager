@@ -9,7 +9,12 @@ Canvas 2D, server in `server/src/server.ts`.) Champions are the 49 units of `uni
 - A match is `MatchState` in `src/game/rules/match.ts`, stored as JSON in room state (`match`). The
   server's `$roomTick` calls `advance()`; player calls `act()`. Offline practice runs the same functions
   in the browser (`LocalMatch` in `src/net/client.ts`). Accounts/ladder: `src/game/rules/service.ts`.
-- All player-facing text goes through `src/game/i18n.ts` (Korean and English); rules throw error codes.
+- All player-facing text goes through `src/game/i18n.ts`; rules throw error codes. Five languages: Korean and
+  English as `[ko, en]` pairs filed under keys with `register()`, Japanese / Traditional / Simplified Chinese
+  in `src/locales/{ja,zh-Hant,zh-Hans}.json` by the same keys. A new or changed pair needs those three files
+  too: `tests/locales.test.ts` fails on a missing key or a lost `{placeholder}`. Kana and Han come from Fusion
+  Pixel Font cut to the game's characters (`src/assets/fonts/pixel-*.woff2`): after changing those JSON files
+  run `python scripts/subset-cjk-fonts.py <folder of the release's 12px-monospaced woff2 files>`.
 - Content for few players (all in `match.ts` / `service.ts`): recorded coaches (`records` collection, seated in
   empty ranked seats as `PlayerState.rec`), expedition (`mode: "expedition"`, private `x…` rooms, one set per
   stage), gold and buying champions (8 `STARTER_CHAMPIONS`, the rest bought; `mayPick` lends any when none
