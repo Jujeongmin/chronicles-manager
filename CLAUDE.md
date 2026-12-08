@@ -19,6 +19,12 @@ Canvas 2D, server in `server/src/server.ts`.) Champions are the 49 units of `uni
   `ladder` and `arrive` in the server end and pay such matches. `tests/server.test.ts` covers this with a
   stand-in store that deletes empty rooms; the sandbox behind `npm --prefix server test` does not.
 - Music streams from the nine-chronicles-assets GitHub Pages site (`src/game/audio/music.ts`).
+- Economy (design: `docs/superpowers/specs/2026-12-08-monetization-volume-design.md`): numbers and pure sums in
+  `src/game/rules/economy.ts` (levels to 10, stars, chests, ads, VX Shop products), account changes in
+  `service.ts`. Growth counts in ranked play on purpose; `tests/balance.test.ts` keeps full growth vs level 5
+  near 75%. Ads only through `src/net/ads.ts`, VX Shop only through `src/net/vxshop.ts`; the server pays
+  (`claimAd`, `$onItemPurchased`). Chest odds must stay published (Korean law): the odds screen is built from
+  `chestOdds()`. SDK notes: `docs/VERSE8_SDK_NOTES.md`, manual test: `docs/UI_MANUAL_TEST.md`.
 
 - This folder is the Verse8 original. Remote `origin`, branch `develop`: **a push auto-deploys.** Confirm before pushing.
 - The GitLab token lives only in `.git/config`. Never write it into files, docs or commits.
