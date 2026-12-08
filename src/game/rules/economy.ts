@@ -191,9 +191,9 @@ export function kstDay(now: number): number {
   return Math.floor((now + 9 * 3600_000) / 86_400_000);
 }
 
-export type AdKind = "gold2x" | "chestSkip" | "expLife";
-export const AD_KINDS: AdKind[] = ["gold2x", "chestSkip", "expLife"];
-export const AD_DAILY: Record<AdKind, number> = { gold2x: 10, chestSkip: 4, expLife: 3 };
+export type AdKind = "gold2x" | "chestSkip" | "expLife" | "missionReroll";
+export const AD_KINDS: AdKind[] = ["gold2x", "chestSkip", "expLife", "missionReroll"];
+export const AD_DAILY: Record<AdKind, number> = { gold2x: 10, chestSkip: 4, expLife: 3, missionReroll: 1 };
 
 // What the ad verifier's reply means for a claim: true pays, false refuses, "pending" asks again, null
 // (the verifier itself failing) falls back to the daily caps. A 4xx is a request id it does not know,

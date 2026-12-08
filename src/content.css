@@ -685,7 +685,13 @@
   grid-template-columns: 1fr 1fr 1fr 1fr;
 }
 
-.menu-row.four .btn {
+.menu-row.five {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.menu-row.four .btn,
+.menu-row.five .btn {
   padding-left: 4px;
   padding-right: 4px;
 }
@@ -858,4 +864,129 @@
 .btn.gold .gold-amount,
 .btn.gold .crystal-amount {
   color: #2a1604;
+}
+
+/* ---------------------------------------------------------------- daily: attendance and missions */
+.daily-panel h3 {
+  margin: 10px 0 6px;
+  font-size: 15px;
+  color: var(--gold-hi);
+}
+
+.attend-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.attend-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  background: #1a120c;
+  box-shadow: inset 0 0 0 2px #3a2819;
+  font-size: 11px;
+}
+
+.attend-day.today {
+  box-shadow: inset 0 0 0 2px var(--gold-hi);
+  background: #2c1e13;
+}
+
+.attend-day.last {
+  box-shadow: inset 0 0 0 2px #6fc6f2;
+}
+
+.attend-day.taken {
+  opacity: 0.45;
+}
+
+.attend-n {
+  color: var(--muted);
+}
+
+.attend-icon {
+  width: 34px;
+  height: 34px;
+}
+
+.attend-what {
+  min-height: 15px;
+}
+
+.attend-check {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  color: #8fe08a;
+  font-size: 14px;
+}
+
+.missions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mission {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #1a120c;
+  box-shadow: inset 0 0 0 2px #3a2819;
+}
+
+.mission.done {
+  box-shadow: inset 0 0 0 2px var(--gold-hi);
+}
+
+.mission.claimed {
+  opacity: 0.5;
+}
+
+.mission-text {
+  flex: 1;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.mission-text b {
+  grid-column: 1 / -1;
+  font-weight: normal;
+}
+
+.mission-bar {
+  height: 6px;
+  background: #0c0805;
+  box-shadow: inset 0 0 0 1px #3a2819;
+}
+
+.mission-bar i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+
+.mission-n {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mission-reward {
+  display: inline-flex;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.mission-state {
+  min-width: 48px;
+  text-align: center;
+  color: #8fe08a;
 }

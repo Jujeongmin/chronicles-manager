@@ -7,7 +7,7 @@ import { Verse8Ads } from "@verse8/ads";
 export type AdOutcome = { ok: true; requestId: string } | { ok: false; reason: "unsupported" | "busy" | "skipped" };
 
 // Placements per reward (names the ad platform reports by).
-export const AD_PLACEMENTS = { gold2x: "result-gold-2x", chestSkip: "free-chest-skip", expLife: "expedition-life" } as const;
+export const AD_PLACEMENTS = { gold2x: "result-gold-2x", chestSkip: "free-chest-skip", expLife: "expedition-life", missionReroll: "mission-reroll" } as const;
 
 let unsupported = false;
 let showing = false;

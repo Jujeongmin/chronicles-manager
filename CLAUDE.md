@@ -25,6 +25,8 @@ Canvas 2D, server in `server/src/server.ts`.) Champions are the 49 units of `uni
   near 75%. Ads only through `src/net/ads.ts`, VX Shop only through `src/net/vxshop.ts`; the server pays
   (`claimAd`, `$onItemPurchased`). Chest odds must stay published (Korean law): the odds screen is built from
   `chestOdds()`. SDK notes: `docs/VERSE8_SDK_NOTES.md`, manual test: `docs/UI_MANUAL_TEST.md`.
+- Daily missions and 7-day attendance: rules in `src/game/rules/daily.ts`, counted in `service.ts` (settle, openChest,
+  upgrade, awaken), panel `src/ui/DailyPanel.tsx`.
 
 - This folder is the Verse8 original. Remote `origin`, branch `develop`. A push alone does not publish: the live game
   changes only with `verse8_deploy` (dry run first). Attached to verse8-mcp (2026-12-08): commit with

@@ -13,6 +13,7 @@ import { GameScreen } from "./ui/GameScreen";
 import { LoadingScreen } from "./ui/LoadingScreen";
 import { HelpPanel } from "./ui/HelpPanel";
 import { ChampionsPanel } from "./ui/Content";
+import { DailyPanel } from "./ui/DailyPanel";
 import { ShopPanel } from "./ui/ShopPanel";
 import { EndScreen, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels";
 import { ExpeditionIntro, TitleScreen } from "./ui/TitleScreen";
@@ -79,7 +80,7 @@ export function App() {
   const [client, setClient] = useState<MatchClient | null>(null);
   const [match, setMatch] = useState<MatchState | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
-  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | "champions" | "store" | "expIntro" | null>(null);
+  const [panel, setPanel] = useState<"ladder" | "help" | "settings" | "champions" | "store" | "daily" | "expIntro" | null>(null);
   const [tutorial, setTutorial] = useState(false);
   const [forceTutorial, setForceTutorial] = useState(false);
   const [toast, setToast] = useState("");
@@ -408,6 +409,7 @@ export function App() {
           onExpeditionHelp={() => setPanel("expIntro")}
           onChampions={() => setPanel("champions")}
           onStore={() => setPanel("store")}
+          onDaily={() => setPanel("daily")}
           onLadder={() => setPanel("ladder")}
           onHelp={() => setPanel("help")}
           onSettings={() => setPanel("settings")}
@@ -435,6 +437,7 @@ export function App() {
       {panel === "ladder" && <LadderPanel api={api} profile={profile} onEditName={() => setPanel("settings")} onClose={() => setPanel(null)} />}
       {panel === "champions" && profile && <ChampionsPanel api={api} profile={profile} onBought={setProfile} onClose={() => setPanel(null)} />}
       {panel === "store" && profile && <ShopPanel api={api} profile={profile} onProfile={setProfile} onClose={() => setPanel(null)} />}
+      {panel === "daily" && profile && <DailyPanel api={api} profile={profile} onProfile={setProfile} onClose={() => setPanel(null)} />}
       {panel === "expIntro" && (
         <ExpeditionIntro
           tutorialDone={tutorialSeen()}

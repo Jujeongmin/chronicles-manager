@@ -2,6 +2,7 @@ import {
   AD_DAILY, AD_KINDS, addFreeChest, CHEST_KINDS, chestSeed, CHESTS, freeChests, kstDay, LEVEL_MAX, levelCost, PREMIUM_BUNDLE, PRODUCTS, rollChest,
   STAR_COST, STAR_MAX, takeFreeChest, UNLOCK_SHARDS, type AdKind, type ChestKind, type ChestRoll, type ProductId,
 } from "./economy";
+import { ATTENDANCE, attendanceOf, bumpMission, MISSION_REWARD, missionDone, missionsOf, rerollMission, type Mission, type MissionKey } from "./daily";
 import { hashText } from "./rng";
 import { CHAMPIONS, cleanLevels, cleanStars, EXPEDITION_LIVES, isChampion, rankDelta, RuleError, STARTER_CHAMPIONS, type Ghost, type MatchState, type PlayerState, type SetLog } from "./match";
 import { unitDef, type Cost } from "./units";
@@ -98,6 +99,9 @@ export interface Profile {
   firstPack: boolean;
   // Rewarded ads left today, per kind.
   adsLeft: Record<AdKind, number>;
+  // Today's three missions, and which of the seven attendance days is next and whether it is ready.
+  missions: Mission[];
+  attendance: { step: number; ready: boolean };
   expedition: Expedition;
   // How often this account's recorded coach played in other players' matches, and won.
   recPlays: number;
@@ -202,7 +206,7 @@ function freeChestOf(u: Record<string, unknown>, now: number): { ready: number; 
 
 // Rewarded ads used today, per kind (none when the stored day is not today).
 function adCountsOf(u: Record<string, unknown>, now: number): Record<AdKind, number> {
-  const out = { gold2x: 0, chestSkip: 0, expLife: 0 };
+  const out: Record<AdKind, number> = { gold2x: 0, chestSkip: 0, expLife: 0, missionReroll: 0 };
   if (num(u.adDay, -1) !== kstDay(now) || !u.adCounts || typeof u.adCounts !== "object") return out;
   const stored = u.adCounts as Record<string, unknown>;
   for (const kind of AD_KINDS) out[kind] = Math.max(0, num(stored[kind], 0));
@@ -211,7 +215,9 @@ function adCountsOf(u: Record<string, unknown>, now: number): Record<AdKind, num
 
 function adsLeftOf(u: Record<string, unknown>, now: number): Record<AdKind, number> {
   const used = adCountsOf(u, now);
-  return { gold2x: Math.max(0, AD_DAILY.gold2x - used.gold2x), chestSkip: Math.max(0, AD_DAILY.chestSkip - used.chestSkip), expLife: Math.max(0, AD_DAILY.expLife - used.expLife) };
+  const out = { ...used };
+  for (const kind of AD_KINDS) out[kind] = Math.max(0, AD_DAILY[kind] - used[kind]);
+  return out;
 }
 
 // What a purchase, a chest or a level spends and pays, gathered before it is written in one patch.
@@ -291,10 +297,23 @@ export function profileOf(account: string, u: Record<string, unknown>, record: R
     pity: Math.max(0, Math.floor(num(u.pity, 0))),
     firstPack: u.firstPack === true,
     adsLeft: adsLeftOf(u, now),
+    missions: todaysMissions(account, u, now),
+    attendance: attendanceOf(num(u.attDay, -1), num(u.attCount, 0), kstDay(now)),
     expedition: expeditionOf(u),
     recPlays: num(record?.plays, 0),
     recWins: num(record?.wins, 0),
   };
+}
+
+function todaysMissions(account: string, u: Record<string, unknown>, now: number): Mission[] {
+  return missionsOf(u.missions, num(u.missionDay, -1), kstDay(now), account);
+}
+
+// The user fields for today's missions with these counted.
+function missionPatch(account: string, u: Record<string, unknown>, now: number, add: [MissionKey, number][]): Record<string, unknown> {
+  let list = todaysMissions(account, u, now);
+  for (const [key, n] of add) list = bumpMission(list, key, n);
+  return { missionDay: kstDay(now), missions: list };
 }
 
 // The matches already paid out to this account (most recent last).
@@ -402,7 +421,7 @@ export class AccountService {
       w.gold -= cost.gold;
       w.shards[id] = (w.shards[id] ?? 0) - cost.shards;
       if (w.shards[id] <= 0) w.shards[id] = 0;
-      await this.store.setUser(account, { gold: w.gold, shards: w.shards, levels: { ...levels, [id]: level + 1 } });
+      await this.store.setUser(account, { gold: w.gold, shards: w.shards, levels: { ...levels, [id]: level + 1 }, ...missionPatch(account, u, this.now(), [["grow", 1]]) });
     });
     return this.profile(account);
   }
@@ -421,7 +440,7 @@ export class AccountService {
       if ((shards[id] ?? 0) < cost) throw new RuleError("noShards");
       shards[id] -= cost;
       if (shards[id] <= 0) shards[id] = 0;
-      await this.store.setUser(account, { shards, stars: { ...stars, [id]: now + 1 } });
+      await this.store.setUser(account, { shards, stars: { ...stars, [id]: now + 1 }, ...missionPatch(account, u, this.now(), [["grow", 1]]) });
     });
     return this.profile(account);
   }
@@ -463,7 +482,7 @@ export class AccountService {
         count = many ? PREMIUM_BUNDLE.count : 1;
       }
       const out = openInto(w, k, count, seed, targetOf(u));
-      await this.store.setUser(account, { ...patch, ...walletPatch(w) });
+      await this.store.setUser(account, { ...patch, ...walletPatch(w), ...missionPatch(account, u, now, [["chestOpen", count]]) });
       return out;
     });
     return { profile: await this.profile(account), rolls };
@@ -495,6 +514,11 @@ export class AccountService {
         if (!after) throw new RuleError("chestFull");
         patch.freeBank = after.bank;
         patch.freeFrom = after.from;
+      } else if (k === "missionReroll") {
+        const list = rerollMission(todaysMissions(account, u, now), typeof ref === "number" ? ref : -1, hashText(requestId));
+        if (!list) throw new RuleError("badAction");
+        patch.missionDay = kstDay(now);
+        patch.missions = list;
       } else {
         const runId = num(u.expRun, 0);
         if (num(u.expAdRun, -1) === runId) throw new RuleError("badAction");
@@ -547,6 +571,47 @@ export class AccountService {
   }
 
   // Starts an expedition run if none is under way, and answers the run.
+  // Pays a finished daily mission (gold and a few crystals), once.
+  async claimMission(account: string, index: unknown): Promise<Profile> {
+    await this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      const now = this.now();
+      const list = todaysMissions(account, u, now);
+      if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= list.length) throw new RuleError("badAction");
+      const m = list[index];
+      if (m.claimed) throw new RuleError("missionClaimed");
+      if (!missionDone(m)) throw new RuleError("missionNotDone");
+      m.claimed = true;
+      await this.store.setUser(account, {
+        gold: Math.max(0, num(u.gold, 0)) + MISSION_REWARD.gold,
+        crystals: Math.max(0, num(u.crystals, 0)) + MISSION_REWARD.crystals,
+        missionDay: kstDay(now),
+        missions: list,
+      });
+    });
+    return this.profile(account);
+  }
+
+  // Pays today's attendance day (once a Korean day); a chest day opens a normal chest with `seed`,
+  // which comes from the server (or the offline client), never from the player.
+  async claimAttendance(account: string, seed: number): Promise<{ profile: Profile; rolls: ChestRoll[] }> {
+    const rolls = await this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      const today = kstDay(this.now());
+      const claimed = Math.max(0, Math.floor(num(u.attCount, 0)));
+      const { step, ready } = attendanceOf(num(u.attDay, -1), claimed, today);
+      if (!ready) throw new RuleError("attendanceTaken");
+      const reward = ATTENDANCE[step];
+      const w = walletOf(u);
+      w.gold += reward.gold ?? 0;
+      w.crystals += reward.crystals ?? 0;
+      const out = reward.chest ? openInto(w, "normal", 1, seed, targetOf(u)) : [];
+      await this.store.setUser(account, { ...walletPatch(w), attDay: today, attCount: claimed + 1 });
+      return out;
+    });
+    return { profile: await this.profile(account), rolls };
+  }
+
   async startExpedition(account: string): Promise<Expedition> {
     return this.store.lock(`player:${account}`, async () => {
       const u = await this.store.getUser(account);
@@ -602,6 +667,7 @@ export class AccountService {
       let rating = num(u.rating, START_RATING);
       let delta = 0;
       let gold = 0;
+      const counted: [MissionKey, number][] = [["playAny", 1]];
       const result: MatchResult = { place, delta: 0, rating };
       if (m.mode === "expedition") {
         const stage = m.stage ?? 1;
@@ -610,6 +676,7 @@ export class AccountService {
         if (run.stage === stage && run.lives > 0) {
           gold = won ? GOLD_STAGE_BASE + GOLD_STAGE_STEP * stage : GOLD_STAGE_LOSS;
           if (won) {
+            counted.push(["expClear", 1]);
             run.stage = stage + 1;
             if (stage > run.best) {
               run.best = stage;
@@ -640,6 +707,8 @@ export class AccountService {
         delta = rankDelta(place);
         rating = Math.max(0, rating + delta);
         gold = won ? GOLD_RANKED_WIN : GOLD_RANKED_LOSS;
+        counted.push(["rankedPlay", 1]);
+        if (won) counted.push(["rankedWin", 1]);
         const bestPlace = num(u.bestPlace, 0) === 0 ? place : Math.min(num(u.bestPlace, 0), place);
         const games = num(u.games, 0) + 1;
         const wins = num(u.wins, 0) + (won ? 1 : 0);
@@ -664,6 +733,7 @@ export class AccountService {
       result.rating = rating;
       result.gold = gold;
       patch.lastResult = result;
+      Object.assign(patch, missionPatch(account, u, this.now(), counted));
       await this.store.setUser(account, patch);
     });
   }

@@ -274,6 +274,15 @@ export class Server {
     return accounts.claimAd($sender.account, kind, ref, requestId);
   }
 
+  claimMission(index: unknown) {
+    return accounts.claimMission($sender.account, index);
+  }
+
+  // A chest day's seed is the server's, never the caller's.
+  claimAttendance() {
+    return accounts.claimAttendance($sender.account, randomSeed());
+  }
+
   // VX Shop calls this when a purchase is paid (the account is the buyer's, from the platform).
   async $onItemPurchased(purchase: { account: string; purchaseId: string; productId: string; quantity?: number; metadata?: unknown }) {
     await accounts.grantPurchase(purchase.account, purchase.productId, purchase.purchaseId, purchase.quantity);

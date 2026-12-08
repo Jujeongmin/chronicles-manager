@@ -4,6 +4,7 @@ import { getLang, onLangChange, setLang, stageLabel, t, tierOf, type Lang } from
 import type { LadderRow, Profile } from "../game/rules/service";
 import { TITLE_ART, assetUrl } from "../game/view/assets";
 import { Crystals, Gold } from "./Content";
+import { dailyReady } from "./DailyPanel";
 import { itemIcon } from "../game/view/assets";
 import { Portrait } from "./Portrait";
 
@@ -19,12 +20,13 @@ interface Props {
   onExpeditionHelp(): void;
   onChampions(): void;
   onStore(): void;
+  onDaily(): void;
   onLadder(): void;
   onHelp(): void;
   onSettings(): void;
 }
 
-export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onExpedition, onExpeditionHelp, onChampions, onStore, onLadder, onHelp, onSettings }: Props) {
+export function TitleScreen({ profile, top, connecting, online, busy, onFind, onPractice, onExpedition, onExpeditionHelp, onChampions, onStore, onDaily, onLadder, onHelp, onSettings }: Props) {
   const [lang, setLangState] = useState<Lang>(getLang());
   useEffect(() => onLangChange(() => setLangState(getLang())), []);
   const pickLang = (l: Lang) => {
@@ -81,8 +83,9 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
             </button>
             <button className="btn" disabled={busy || !profile} onClick={click(onPractice)}>{t("practice")}</button>
           </div>
-          <div className="menu-row four">
+          <div className="menu-row five">
             <button className="btn" disabled={!profile} onClick={click(onChampions)}>{t("champions")}</button>
+            <button className="btn store-btn" disabled={!profile} onClick={click(onDaily)}>{t("dailyOpen")}{profile && dailyReady(profile) && <i className="badge-dot" />}</button>
             <button className="btn gold store-btn" disabled={!profile} onClick={click(onStore)}>{t("storeOpen")}{profile && profile.freeChest.ready > 0 && <i className="badge-dot" />}</button>
             <button className="btn" onClick={click(onLadder)}>{t("ranking")}</button>
             <button className="btn" onClick={click(onHelp)}>{t("howTo")}</button>

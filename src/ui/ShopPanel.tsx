@@ -11,7 +11,7 @@ import { Portrait } from "./Portrait";
 
 // Shows a rewarded ad and, watched to the end, has the server pay it. Answers the new profile, or a
 // text to show (why nothing was paid). Call only from a click.
-export async function watchAndClaim(api: AccountsApi, kind: AdKind, ref: string): Promise<Profile | string> {
+export async function watchAndClaim(api: AccountsApi, kind: AdKind, ref: string | number): Promise<Profile | string> {
   const seen = await watchAd(AD_PLACEMENTS[kind]);
   if (!seen.ok) return seen.reason === "busy" ? t("adBusy") : seen.reason === "skipped" ? t("adSkipped") : errorText("offline");
   try {
@@ -37,7 +37,7 @@ function clock(ms: number): string {
 }
 
 // What the chests just opened paid, summed.
-function ChestResult({ rolls, fresh, onDone }: { rolls: ChestRoll[]; fresh: string[]; onDone(): void }) {
+export function ChestResult({ rolls, fresh, onDone }: { rolls: ChestRoll[]; fresh: string[]; onDone(): void }) {
   const gold = rolls.reduce((a, r) => a + r.gold, 0);
   const shards: Record<string, number> = {};
   for (const r of rolls) for (const [id, n] of Object.entries(r.shards)) shards[id] = (shards[id] ?? 0) + n;

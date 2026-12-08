@@ -25,7 +25,9 @@ export interface AccountsApi {
   setShardTarget(id: string): Promise<Profile>;
   openChest(kind: ChestKind, bundle: boolean): Promise<ChestOpened>;
   // Pays a rewarded ad watched to the end (online only).
-  claimAd(kind: AdKind, ref: string, requestId: string): Promise<Profile>;
+  claimAd(kind: AdKind, ref: string | number, requestId: string): Promise<Profile>;
+  claimMission(index: number): Promise<Profile>;
+  claimAttendance(): Promise<ChestOpened>;
   startExpedition(): Promise<ExpeditionStart>;
 }
 
@@ -115,8 +117,14 @@ export class OnlineAccounts implements AccountsApi {
   openChest(kind: ChestKind, bundle: boolean) {
     return this.call<ChestOpened>("openChest", [kind, bundle]);
   }
-  claimAd(kind: AdKind, ref: string, requestId: string) {
+  claimAd(kind: AdKind, ref: string | number, requestId: string) {
     return this.call<Profile>("claimAd", [kind, ref, requestId]);
+  }
+  claimMission(index: number) {
+    return this.call<Profile>("claimMission", [index]);
+  }
+  claimAttendance() {
+    return this.call<ChestOpened>("claimAttendance");
   }
   startExpedition() {
     return this.call<ExpeditionStart>("startExpedition");
@@ -326,6 +334,13 @@ export class OfflineAccounts implements AccountsApi {
   }
   claimAd(): Promise<Profile> {
     return Promise.reject(new RuleError("offline"));
+  }
+  claimMission(index: number) {
+    return offlineAccounts.claimMission(ME, index);
+  }
+  claimAttendance() {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    return offlineAccounts.claimAttendance(ME, seed);
   }
   startExpedition(): Promise<ExpeditionStart> {
     return offlineAccounts.startExpedition(ME);

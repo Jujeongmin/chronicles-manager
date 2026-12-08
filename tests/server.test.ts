@@ -104,6 +104,8 @@ interface ServerApi {
   awaken(id: unknown): Promise<{ stars: Record<string, number> }>;
   setShardTarget(id: unknown): Promise<{ shardTarget: string }>;
   claimAd(kind: unknown, ref: unknown, requestId: unknown): Promise<{ gold: number }>;
+  claimMission(index: unknown): Promise<{ gold: number }>;
+  claimAttendance(): Promise<{ profile: { gold: number; attendance: { step: number; ready: boolean } }; rolls: unknown[] }>;
   $onItemPurchased(purchase: { account: string; purchaseId: string; productId: string; quantity: number; metadata?: unknown }): Promise<{ success: boolean }>;
   act(action: unknown): Promise<{ phase: string }>;
   onRoomLeave(roomId: string, account: string): Promise<void>;
@@ -397,6 +399,16 @@ describe("the server", () => {
       await server.$onItemPurchased({ account: "buyer", purchaseId: "t1", productId: "crystal_m", quantity: 1 });
       expect(world.users.buyer.crystals).toBe(500);
       expect(world.users["someone-else"]?.crystals).toBeUndefined();
+    });
+
+    it("pays the caller's attendance once a day, and no unfinished mission", async () => {
+      world.users.a = {};
+      as("a");
+      const { profile } = await server.claimAttendance();
+      expect(profile.gold).toBe(100);
+      expect(profile.attendance).toEqual({ step: 1, ready: false });
+      await expect(server.claimAttendance()).rejects.toThrow("attendanceTaken");
+      await expect(server.claimMission(0)).rejects.toThrow("missionNotDone");
     });
 
     it("refuses an ad claim with nothing to pay", async () => {
