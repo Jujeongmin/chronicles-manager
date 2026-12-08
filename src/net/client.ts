@@ -1,5 +1,6 @@
 import { act, advance, forfeit, join, newMatch, RuleError, type Action, type MatchState } from "../game/rules/match";
 import { MemoryStore } from "../game/rules/memoryStore";
+import type { AdKind, ChestKind, ChestRoll } from "../game/rules/economy";
 import { AccountService, type Expedition, type ExpeditionRow, type LadderRow, type MatchResult, type Profile } from "../game/rules/service";
 
 // What the screens ask of the server, in two flavours with one shape: the real Verse8 server (a room
@@ -20,7 +21,17 @@ export interface AccountsApi {
   result(matchId: string): Promise<MatchResult | null>;
   buy(id: string): Promise<Profile>;
   upgrade(id: string): Promise<Profile>;
+  awaken(id: string): Promise<Profile>;
+  setShardTarget(id: string): Promise<Profile>;
+  openChest(kind: ChestKind, bundle: boolean): Promise<ChestOpened>;
+  // Pays a rewarded ad watched to the end (online only).
+  claimAd(kind: AdKind, ref: string, requestId: string): Promise<Profile>;
   startExpedition(): Promise<ExpeditionStart>;
+}
+
+export interface ChestOpened {
+  profile: Profile;
+  rolls: ChestRoll[];
 }
 
 export interface MatchClient {
@@ -94,6 +105,18 @@ export class OnlineAccounts implements AccountsApi {
   }
   upgrade(id: string) {
     return this.call<Profile>("upgrade", [id]);
+  }
+  awaken(id: string) {
+    return this.call<Profile>("awaken", [id]);
+  }
+  setShardTarget(id: string) {
+    return this.call<Profile>("setShardTarget", [id]);
+  }
+  openChest(kind: ChestKind, bundle: boolean) {
+    return this.call<ChestOpened>("openChest", [kind, bundle]);
+  }
+  claimAd(kind: AdKind, ref: string, requestId: string) {
+    return this.call<Profile>("claimAd", [kind, ref, requestId]);
   }
   startExpedition() {
     return this.call<ExpeditionStart>("startExpedition");
@@ -289,6 +312,20 @@ export class OfflineAccounts implements AccountsApi {
   }
   upgrade(id: string) {
     return offlineAccounts.upgrade(ME, id);
+  }
+  awaken(id: string) {
+    return offlineAccounts.awaken(ME, id);
+  }
+  setShardTarget(id: string) {
+    return offlineAccounts.setShardTarget(ME, id);
+  }
+  // Offline the seed is this browser's: the chests here pay only this browser's save.
+  openChest(kind: ChestKind, bundle: boolean) {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    return offlineAccounts.openChest(ME, kind, bundle, seed);
+  }
+  claimAd(): Promise<Profile> {
+    return Promise.reject(new RuleError("offline"));
   }
   startExpedition(): Promise<ExpeditionStart> {
     return offlineAccounts.startExpedition(ME);
