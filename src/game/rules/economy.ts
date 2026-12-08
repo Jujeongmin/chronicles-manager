@@ -195,6 +195,16 @@ export type AdKind = "gold2x" | "chestSkip" | "expLife";
 export const AD_KINDS: AdKind[] = ["gold2x", "chestSkip", "expLife"];
 export const AD_DAILY: Record<AdKind, number> = { gold2x: 10, chestSkip: 4, expLife: 3 };
 
+// What the ad verifier's reply means for a claim: true pays, false refuses, "pending" asks again, null
+// (the verifier itself failing) falls back to the daily caps. A 4xx is a request id it does not know,
+// so a made-up id is refused rather than paid.
+export function adVerdict(httpStatus: number, status: unknown): boolean | "pending" | null {
+  if (httpStatus === 202 || status === "pending") return "pending";
+  if (httpStatus === 200) return status === "verified";
+  if (httpStatus >= 400 && httpStatus < 500) return false;
+  return null;
+}
+
 export type ProductId = "crystal_s" | "crystal_m" | "crystal_l" | "first_pack";
 export const PRODUCT_IDS: ProductId[] = ["crystal_s", "crystal_m", "crystal_l", "first_pack"];
 export const PRODUCTS: Record<ProductId, { crystals: number; premiumChests?: number; once?: true }> = {

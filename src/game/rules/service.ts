@@ -245,7 +245,8 @@ function addShards(w: Wallet, add: Record<string, number>): void {
       w.bought = [...w.bought, id];
     }
     if (have > 0) w.shards[id] = have;
-    else delete w.shards[id];
+    // 0, not deleted: a store that merges nested maps would keep a deleted key's old value.
+    else w.shards[id] = 0;
   }
 }
 
@@ -400,7 +401,7 @@ export class AccountService {
       if ((w.shards[id] ?? 0) < cost.shards) throw new RuleError("noShards");
       w.gold -= cost.gold;
       w.shards[id] = (w.shards[id] ?? 0) - cost.shards;
-      if (w.shards[id] <= 0) delete w.shards[id];
+      if (w.shards[id] <= 0) w.shards[id] = 0;
       await this.store.setUser(account, { gold: w.gold, shards: w.shards, levels: { ...levels, [id]: level + 1 } });
     });
     return this.profile(account);
@@ -419,7 +420,7 @@ export class AccountService {
       const cost = STAR_COST[now];
       if ((shards[id] ?? 0) < cost) throw new RuleError("noShards");
       shards[id] -= cost;
-      if (shards[id] <= 0) delete shards[id];
+      if (shards[id] <= 0) shards[id] = 0;
       await this.store.setUser(account, { shards, stars: { ...stars, [id]: now + 1 } });
     });
     return this.profile(account);

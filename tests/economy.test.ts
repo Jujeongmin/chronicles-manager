@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addFreeChest, chestOdds, FREE_CHEST_MS, freeChests, kstDay, LEVEL_MAX, LEVEL_STEP_HIGH, STAR_SKILL, STAR_STAT, levelCost, levelLift, PREMIUM_PITY, rollChest, starLift, starSkill, takeFreeChest,
+  adVerdict, addFreeChest, chestOdds, FREE_CHEST_MS, freeChests, kstDay, LEVEL_MAX, LEVEL_STEP_HIGH, STAR_SKILL, STAR_STAT, levelCost, levelLift, PREMIUM_PITY, rollChest, starLift, starSkill, takeFreeChest,
 } from "../src/game/rules/economy";
 import { CHAMPIONS } from "../src/game/rules/match";
 
@@ -112,5 +112,25 @@ describe("economy: free chests and days", () => {
   it("the day turns at midnight in Korea", () => {
     expect(kstDay(Date.UTC(2026, 0, 1, 14, 59))).not.toBe(kstDay(Date.UTC(2026, 0, 1, 15, 0)));
     expect(kstDay(Date.UTC(2026, 0, 1, 15, 0))).toBe(kstDay(Date.UTC(2026, 0, 2, 14, 59)));
+  });
+});
+
+describe("economy: the ad verifier's answer", () => {
+  it("pays a verified ad and refuses a dismissed or failed one", () => {
+    expect(adVerdict(200, "verified")).toBe(true);
+    expect(adVerdict(200, "dismissed")).toBe(false);
+    expect(adVerdict(200, "failed")).toBe(false);
+  });
+
+  it("refuses a request id the verifier does not know (4xx)", () => {
+    expect(adVerdict(404, undefined)).toBe(false);
+    expect(adVerdict(400, undefined)).toBe(false);
+  });
+
+  it("waits on a pending ad and falls back to the daily caps when the verifier is down", () => {
+    expect(adVerdict(202, undefined)).toBe("pending");
+    expect(adVerdict(200, "pending")).toBe("pending");
+    expect(adVerdict(500, undefined)).toBeNull();
+    expect(adVerdict(503, undefined)).toBeNull();
   });
 });

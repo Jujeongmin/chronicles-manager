@@ -239,3 +239,35 @@ describe("VX Shop purchases", () => {
     expect(again.crystals).toBe(600);
   });
 });
+
+// A store whose setUser merges nested maps key by key, as some backends do: a key left out of a
+// written map keeps its old value there.
+class DeepMergeStore extends MemoryStore {
+  override async setUser(account: string, patch: Record<string, unknown>): Promise<void> {
+    const old = this.users[account] ?? {};
+    const next: Record<string, unknown> = { ...old };
+    for (const [k, v] of Object.entries(JSON.parse(JSON.stringify(patch)) as Record<string, unknown>)) {
+      const was = old[k];
+      next[k] = v && typeof v === "object" && !Array.isArray(v) && was && typeof was === "object" && !Array.isArray(was) ? { ...was, ...v } : v;
+    }
+    this.users[account] = next;
+  }
+}
+
+describe("spent shards stay spent on a store that merges nested maps", () => {
+  it("level up", async () => {
+    const store = new DeepMergeStore();
+    const accounts = new AccountService(store, () => 1);
+    await store.setUser("ann", { gold: 600, levels: { ogre_bomber: 5 }, shards: { ogre_bomber: 5 } });
+    await accounts.upgrade("ann", "ogre_bomber");
+    expect((await accounts.profile("ann")).shards.ogre_bomber ?? 0).toBe(0);
+  });
+
+  it("awaken", async () => {
+    const store = new DeepMergeStore();
+    const accounts = new AccountService(store, () => 1);
+    await store.setUser("ann", { shards: { ogre_bomber: 20 } });
+    await accounts.awaken("ann", "ogre_bomber");
+    expect((await accounts.profile("ann")).shards.ogre_bomber ?? 0).toBe(0);
+  });
+});

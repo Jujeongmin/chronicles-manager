@@ -1,3 +1,4 @@
+import { adVerdict } from "../../src/game/rules/economy";
 import { act, advance, forfeit, humans, join, leave, newMatch, player, rejoin, REJOIN_MS, type Action, type Ghost, type MatchState } from "../../src/game/rules/match";
 import { AccountService, ghostOf, levelsOf, ownedOf, profileOf, RECORDS, starsOf, type Row, type Store } from "../../src/game/rules/service";
 
@@ -38,16 +39,22 @@ const store: Store = {
 const AD_VERIFIER = "https://ads-verifier.verse8.io/ads/status?requestId=";
 type Fetch = (url: string) => Promise<{ status: number; json(): Promise<unknown> }>;
 
+// A wait between tries, where the sandbox has a timer (none: the tries run back to back).
+function pause(ms: number): Promise<void> {
+  const timer = (globalThis as { setTimeout?: (fn: () => void, ms: number) => unknown }).setTimeout;
+  return typeof timer === "function" ? new Promise((resolve) => timer(resolve, ms)) : Promise.resolve();
+}
+
 async function verifyAd(requestId: string): Promise<boolean | null> {
   const fetcher = (globalThis as { fetch?: Fetch }).fetch;
   if (typeof fetcher !== "function") return null;
   try {
     for (let tries = 0; tries < 3; tries++) {
+      if (tries > 0) await pause(1000);
       const res = await fetcher(`${AD_VERIFIER}${encodeURIComponent(requestId)}`);
       const body = (await res.json().catch(() => null)) as { status?: unknown } | null;
-      if (res.status === 202 || body?.status === "pending") continue;
-      if (res.status !== 200) return null;
-      return body?.status === "verified";
+      const verdict = adVerdict(res.status, body?.status);
+      if (verdict !== "pending") return verdict;
     }
     return null;
   } catch {
