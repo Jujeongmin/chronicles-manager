@@ -7,9 +7,11 @@ import { hash, Rng } from "./rng";
 // ---------------------------------------------------------------- levels
 
 export const LEVEL_MAX = 10;
-// Health and attack added by each level from 2 to 5, and by each from 6 to 10.
+// Health and attack added by each level from 2 to 5, and by each from 6 to 10. Levels 6-10 and stars
+// are tuned by tests/balance.test.ts: a team at level 10 with three stars beats level 5 about 75% of the
+// time (a few percent of power already decides most fights: +6% wins ~73%).
 export const LEVEL_STEP_LOW = 0.06;
-export const LEVEL_STEP_HIGH = 0.03;
+export const LEVEL_STEP_HIGH = 0.006;
 const LEVEL_LOW_TOP = 5;
 const LEVEL_GOLD = [100, 200, 300, 400, 600, 800, 1000, 1300, 1600];
 const LEVEL_SHARDS = [0, 0, 0, 0, 5, 10, 15, 20, 30];
@@ -38,8 +40,8 @@ export function levelCost(level: number): { gold: number; shards: number } {
 export const STAR_MAX = 3;
 // Shards for the first, second and third star.
 export const STAR_COST = [20, 40, 80];
-export const STAR_STAT = 0.04;
-export const STAR_SKILL = 0.1;
+export const STAR_STAT = 0.01;
+export const STAR_SKILL = 0.05;
 
 function clampStars(stars: number): number {
   return Math.max(0, Math.min(STAR_MAX, Math.floor(stars)));

@@ -6,7 +6,7 @@ import {
 import { hashText } from "../src/game/rules/rng";
 import { MemoryStore } from "../src/game/rules/memoryStore";
 import { Battle } from "../src/game/rules/battle";
-import { levelLift } from "../src/game/rules/economy";
+import { levelLift, starLift, starSkill } from "../src/game/rules/economy";
 import { AccountService, ghostOf, championPrice, GOLD_RANKED_LOSS, GOLD_RANKED_WIN, GOLD_STAGE_BASE, GOLD_STAGE_STEP, levelPrice, RECORDS, START_RATING } from "../src/game/rules/service";
 
 function playOut(m: MatchState, start = 0, maxSteps = 800): number {
@@ -337,11 +337,11 @@ describe("accounts: gold, champions, levels, expedition, records", () => {
 });
 
 describe("champion levels to 10 and stars", () => {
-  it("a level 10 three-star champion is 1.39 x 1.12 as sturdy and 1.3 x as strong in skills", () => {
+  it("a level 10 three-star champion is raised by its level and stars, and its skills by its stars", () => {
     const base = champPiece("ogre_bomber", []);
     const top = champPiece("ogre_bomber", [], "none", 1, 10, 3);
-    expect((top.boost ?? 1) / (base.boost ?? 1)).toBeCloseTo(1.39 * 1.12, 2);
-    expect(top.skill).toBeCloseTo(1.3, 5);
+    expect((top.boost ?? 1) / (base.boost ?? 1)).toBeCloseTo(levelLift(10) * starLift(3), 2);
+    expect(top.skill).toBeCloseTo(starSkill(3), 5);
   });
 
   it("a borrowed champion fights at level 1 with no stars", () => {
@@ -361,7 +361,7 @@ describe("champion levels to 10 and stars", () => {
     const piece = teamBoard(m, me.team).find((q) => q?.id === "ogre_bomber");
     const want = champPiece("ogre_bomber", [], "none", teamPower(m, me.team), 8, 2);
     expect(piece?.boost).toBeCloseTo(want.boost ?? 0, 3);
-    expect(piece?.skill).toBeCloseTo(1.2, 5);
+    expect(piece?.skill).toBeCloseTo(starSkill(2), 5);
   });
 
   it("a recorded coach brings its levels and stars into the seat it fills", () => {

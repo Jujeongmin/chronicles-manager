@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
-  addFreeChest, chestOdds, FREE_CHEST_MS, freeChests, kstDay, LEVEL_MAX, levelCost, levelLift, PREMIUM_PITY, rollChest, starLift, starSkill, takeFreeChest,
+  addFreeChest, chestOdds, FREE_CHEST_MS, freeChests, kstDay, LEVEL_MAX, LEVEL_STEP_HIGH, STAR_SKILL, STAR_STAT, levelCost, levelLift, PREMIUM_PITY, rollChest, starLift, starSkill, takeFreeChest,
 } from "../src/game/rules/economy";
 import { CHAMPIONS } from "../src/game/rules/match";
 
 const total = (shards: Record<string, number>) => Object.values(shards).reduce((a, b) => a + b, 0);
 
 describe("economy: levels and stars", () => {
-  it("lifts 6% a level to 5, then 3% a level to 10", () => {
+  it("lifts 6% a level to 5, then LEVEL_STEP_HIGH a level to 10", () => {
     expect(LEVEL_MAX).toBe(10);
     expect(levelLift(1)).toBe(1);
     expect(levelLift(5)).toBeCloseTo(1.24, 5);
-    expect(levelLift(10)).toBeCloseTo(1.39, 5);
-    expect(levelLift(11)).toBeCloseTo(1.39, 5);
+    expect(levelLift(10)).toBeCloseTo(1.24 + 5 * LEVEL_STEP_HIGH, 5);
+    expect(levelLift(11)).toBeCloseTo(levelLift(10), 5);
     expect(levelLift(0)).toBe(1);
   });
 
@@ -24,9 +24,9 @@ describe("economy: levels and stars", () => {
     expect(levelCost(10)).toEqual({ gold: 0, shards: 0 });
   });
 
-  it("stars add 4% stats and 10% skill power each", () => {
-    expect(starLift(3)).toBeCloseTo(1.12, 5);
-    expect(starSkill(3)).toBeCloseTo(1.3, 5);
+  it("stars add STAR_STAT stats and STAR_SKILL skill power each", () => {
+    expect(starLift(3)).toBeCloseTo(1 + 3 * STAR_STAT, 5);
+    expect(starSkill(3)).toBeCloseTo(1 + 3 * STAR_SKILL, 5);
     expect(starLift(0)).toBe(1);
   });
 });

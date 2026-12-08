@@ -336,7 +336,7 @@ const TEXT = {
   crystalsWord: ["크리스탈", "Crystals"],
   shardsWord: ["조각", "Shards"],
   awaken: ["각성", "Awaken"],
-  awakenHint: ["별마다 체력·공격력 +4%, 스킬 위력 +10% (PvP 포함)", "Each star: +4% health and attack, +10% skill power (PvP too)"],
+  awakenHint: ["별마다 체력·공격력과 스킬 위력 상승 (PvP 포함)", "Each star raises health, attack and skill power (PvP too)"],
   unlockProgress: ["해금", "Unlock"],
   targetSet: ["조각 목표", "Shard target"],
   targetOn: ["목표", "Target"],
