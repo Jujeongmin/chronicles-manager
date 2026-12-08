@@ -216,6 +216,12 @@ describe("VX Shop purchases", () => {
     expect(p.crystals).toBe(100);
   });
 
+  it("pays each unit of a purchase of several", async () => {
+    const { accounts } = setup();
+    expect((await accounts.grantPurchase("ann", "crystal_s", "p9", 3)).crystals).toBe(300);
+    expect((await accounts.grantPurchase("bob", "crystal_s", "p10", -4)).crystals).toBe(100);
+  });
+
   it("keeps a note of a product it does not know, and pays nothing", async () => {
     const { store, accounts } = setup();
     const p = await accounts.grantPurchase("ann", "bogus", "p2");

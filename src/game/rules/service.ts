@@ -517,7 +517,7 @@ export class AccountService {
   }
 
   // Pays a VX Shop purchase (from the server's purchase hook), once per purchase id.
-  async grantPurchase(account: string, itemId: unknown, purchaseId: unknown): Promise<Profile> {
+  async grantPurchase(account: string, itemId: unknown, purchaseId: unknown, quantity: unknown = 1): Promise<Profile> {
     const pid = typeof purchaseId === "string" || typeof purchaseId === "number" ? String(purchaseId) : "";
     if (!pid) throw new RuleError("badAction");
     await this.store.lock(`player:${account}`, async () => {
@@ -533,7 +533,9 @@ export class AccountService {
         return;
       }
       const w = walletOf(u);
-      w.crystals += product.crystals;
+      // Several units in one purchase pay several times (at least one, at most 99).
+      const units = typeof quantity === "number" && Number.isFinite(quantity) ? Math.max(1, Math.min(99, Math.floor(quantity))) : 1;
+      w.crystals += product.crystals * units;
       // The first pack bought again pays its crystals only (it is sold once; this is a safety net).
       const again = product.once === true && u.firstPack === true;
       if (product.once) patch.firstPack = true;

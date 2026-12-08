@@ -100,6 +100,11 @@ interface ServerApi {
   ladder(): Promise<{ name: string; rating: number; games: number; mine: boolean }[]>;
   startExpedition(): Promise<{ roomId: string; stage: number; lives: number; best: number }>;
   buy(id: unknown): Promise<{ gold: number; owned: string[] }>;
+  openChest(kind: unknown, bundle: unknown): Promise<{ profile: { gold: number; shards: Record<string, number> }; rolls: unknown[] }>;
+  awaken(id: unknown): Promise<{ stars: Record<string, number> }>;
+  setShardTarget(id: unknown): Promise<{ shardTarget: string }>;
+  claimAd(kind: unknown, ref: unknown, requestId: unknown): Promise<{ gold: number }>;
+  $onItemPurchased(purchase: { account: string; purchaseId: string; productId: string; quantity: number; metadata?: unknown }): Promise<{ success: boolean }>;
   act(action: unknown): Promise<{ phase: string }>;
   onRoomLeave(roomId: string, account: string): Promise<void>;
   $roomTick(delta: number, roomId: string): Promise<void>;
@@ -367,6 +372,37 @@ describe("the server", () => {
       const p = await server.buy("ghost_knight_greatsword");
       expect(p.owned).toContain("ghost_knight_greatsword");
       expect(p.gold).toBe(100);
+    });
+
+    it("opens a chest the account pays for, with the server's own seed", async () => {
+      world.users.a = { gold: 500 };
+      as("a");
+      const { profile, rolls } = await server.openChest("normal", false);
+      expect(rolls.length).toBe(1);
+      expect(profile.gold).toBeGreaterThanOrEqual(100);
+      expect(profile.gold).toBeLessThanOrEqual(200);
+      expect(Object.keys(profile.shards).length).toBeGreaterThan(0);
+    });
+
+    it("awakens and aims shards for the caller's own account", async () => {
+      world.users.a = { shards: { ogre_bomber: 20 } };
+      as("a");
+      expect((await server.awaken("ogre_bomber")).stars.ogre_bomber).toBe(1);
+      expect((await server.setShardTarget("valkyrie")).shardTarget).toBe("valkyrie");
+    });
+
+    it("pays a VX Shop purchase to the buyer once", async () => {
+      as("someone-else");
+      await server.$onItemPurchased({ account: "buyer", purchaseId: "t1", productId: "crystal_m", quantity: 1 });
+      await server.$onItemPurchased({ account: "buyer", purchaseId: "t1", productId: "crystal_m", quantity: 1 });
+      expect(world.users.buyer.crystals).toBe(550);
+      expect(world.users["someone-else"]?.crystals).toBeUndefined();
+    });
+
+    it("refuses an ad claim with nothing to pay", async () => {
+      world.users.a = {};
+      as("a");
+      await expect(server.claimAd("gold2x", "nope", "r1")).rejects.toThrow("badAction");
     });
   });
 });

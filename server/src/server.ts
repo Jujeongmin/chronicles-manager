@@ -1,5 +1,5 @@
 import { act, advance, forfeit, humans, join, leave, newMatch, player, rejoin, REJOIN_MS, type Action, type Ghost, type MatchState } from "../../src/game/rules/match";
-import { AccountService, ghostOf, levelsOf, ownedOf, profileOf, RECORDS, type Row, type Store } from "../../src/game/rules/service";
+import { AccountService, ghostOf, levelsOf, ownedOf, profileOf, RECORDS, starsOf, type Row, type Store } from "../../src/game/rules/service";
 
 // The Verse8 game server. Rules live in src/game/rules (match.ts for a match, service.ts for accounts);
 // this file only wires them to Verse8: global stores for accounts, room state for a match, the room
@@ -33,7 +33,29 @@ const store: Store = {
   lock: (key, fn) => $lock(key, fn),
 };
 
-const accounts = new AccountService(store, () => Date.now());
+// Asks Verse8's ad verifier whether a rewarded ad was watched to the end (docs: ads/server-verification).
+// The sandbox may have no fetch: then null, and the daily limits alone bound what an ad pays.
+const AD_VERIFIER = "https://ads-verifier.verse8.io/ads/status?requestId=";
+type Fetch = (url: string) => Promise<{ status: number; json(): Promise<unknown> }>;
+
+async function verifyAd(requestId: string): Promise<boolean | null> {
+  const fetcher = (globalThis as { fetch?: Fetch }).fetch;
+  if (typeof fetcher !== "function") return null;
+  try {
+    for (let tries = 0; tries < 3; tries++) {
+      const res = await fetcher(`${AD_VERIFIER}${encodeURIComponent(requestId)}`);
+      const body = (await res.json().catch(() => null)) as { status?: unknown } | null;
+      if (res.status === 202 || body?.status === "pending") continue;
+      if (res.status !== 200) return null;
+      return body?.status === "verified";
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+const accounts = new AccountService(store, () => Date.now(), verifyAd);
 
 // A lobby takes new players for this long after it opens (a little less than its own countdown).
 const LOBBY_OPEN_MS = 18_000;
@@ -217,7 +239,7 @@ export class Server {
     const room = typeof u.activeRoom === "string" ? u.activeRoom : "";
     if (room && (await closeAbandoned(room, Date.now()).catch(() => false))) return accounts.profile(account);
     const record = typeof u.recordRow === "string" ? await store.get(RECORDS, u.recordRow) : null;
-    return profileOf(account, u, record);
+    return profileOf(account, u, record, Date.now());
   }
 
   buy(id: unknown) {
@@ -226,6 +248,29 @@ export class Server {
 
   upgrade(id: unknown) {
     return accounts.upgrade($sender.account, id);
+  }
+
+  awaken(id: unknown) {
+    return accounts.awaken($sender.account, id);
+  }
+
+  setShardTarget(id: unknown) {
+    return accounts.setShardTarget($sender.account, id);
+  }
+
+  // The chest's seed is the server's, never the caller's.
+  openChest(kind: unknown, bundle: unknown) {
+    return accounts.openChest($sender.account, kind, bundle, randomSeed());
+  }
+
+  claimAd(kind: unknown, ref: unknown, requestId: unknown) {
+    return accounts.claimAd($sender.account, kind, ref, requestId);
+  }
+
+  // VX Shop calls this when a purchase is paid (the account is the buyer's, from the platform).
+  async $onItemPurchased(purchase: { account: string; purchaseId: string; productId: string; quantity?: number; metadata?: unknown }) {
+    await accounts.grantPurchase(purchase.account, purchase.productId, purchase.purchaseId, purchase.quantity);
+    return { success: true };
   }
 
   async expeditionLadder() {
@@ -283,7 +328,7 @@ export class Server {
     const account = $sender.account;
     if (!roomId) throw new Error("notInMatch");
     const u = await $global.getUserState(account);
-    const name = profileOf(account, u).name;
+    const name = profileOf(account, u, null, Date.now()).name;
     // Arriving somewhere else gives up a match this coach walked out of.
     const before = typeof u.activeRoom === "string" ? u.activeRoom : "";
     if (before && before !== roomId) await closeAbandoned(before, Date.now(), account).catch(() => false);
@@ -299,10 +344,10 @@ export class Server {
           m = newMatch(roomId, randomSeed(), now, "expedition", stage);
         } else {
           m = newMatch(roomId, randomSeed(), now);
-          m.ghosts = await pickRecords(profileOf(account, u).rating);
+          m.ghosts = await pickRecords(profileOf(account, u, null, Date.now()).rating);
         }
       }
-      if (!join(m, account, name, ownedOf(u), levelsOf(u))) return { ok: false as const, reason: "full" };
+      if (!join(m, account, name, ownedOf(u), levelsOf(u), starsOf(u))) return { ok: false as const, reason: "full" };
       const me = player(m, account);
       // Time away is counted first, so someone back after the 20 seconds has already surrendered.
       if (me && m.phase !== "lobby") {
