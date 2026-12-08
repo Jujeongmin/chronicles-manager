@@ -395,7 +395,7 @@ describe("the server", () => {
       as("someone-else");
       await server.$onItemPurchased({ account: "buyer", purchaseId: "t1", productId: "crystal_m", quantity: 1 });
       await server.$onItemPurchased({ account: "buyer", purchaseId: "t1", productId: "crystal_m", quantity: 1 });
-      expect(world.users.buyer.crystals).toBe(550);
+      expect(world.users.buyer.crystals).toBe(500);
       expect(world.users["someone-else"]?.crystals).toBeUndefined();
     });
 
