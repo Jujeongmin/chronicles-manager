@@ -1,5 +1,5 @@
 import { hashText } from "./rng";
-import { CHAMP_LEVEL_MAX, CHAMPIONS, cleanLevels, EXPEDITION_LIVES, isChampion, rankDelta, RuleError, STARTER_CHAMPIONS, type Ghost, type MatchState, type PlayerState, type SetLog } from "./match";
+import { CHAMP_LEVEL_MAX, CHAMPIONS, cleanLevels, cleanStars, EXPEDITION_LIVES, isChampion, rankDelta, RuleError, STARTER_CHAMPIONS, type Ghost, type MatchState, type PlayerState, type SetLog } from "./match";
 import { unitDef, type Cost } from "./units";
 
 // Accounts: names, rank points and the season ladder, gold and the champions bought with it, champion
@@ -193,7 +193,9 @@ function recordOf(p: PlayerState, name: string, rating: number): Omit<Ghost, "id
   const champs = p.champs.slice(0, 2);
   const levels: Record<string, number> = {};
   for (const id of champs) if ((p.levels?.[id] ?? 1) > 1) levels[id] = p.levels?.[id] ?? 1;
-  return { key: hashText(p.id), name, rating, ban: p.ban ?? "", champs, sets, levels };
+  const stars: Record<string, number> = {};
+  for (const id of champs) if ((p.stars?.[id] ?? 0) > 0) stars[id] = p.stars?.[id] ?? 0;
+  return { key: hashText(p.id), name, rating, ban: p.ban ?? "", champs, sets, levels, stars };
 }
 
 export class AccountService {
@@ -414,5 +416,6 @@ export function ghostOf(row: Row): Ghost | null {
     ? (row.sets as unknown[]).map((s) => s as Partial<SetLog>).filter((s) => typeof s?.tactic === "string").map((s) => ({ tactic: s.tactic as SetLog["tactic"], item: typeof s.item === "string" ? s.item : "" }))
     : [];
   const levels = cleanLevels(row.levels);
-  return { id: row.__id, key: num(row.key, 0), name: row.name, rating: num(row.rating, START_RATING), ban, champs, sets, ...(levels ? { levels } : {}) };
+  const stars = cleanStars(row.stars);
+  return { id: row.__id, key: num(row.key, 0), name: row.name, rating: num(row.rating, START_RATING), ban, champs, sets, ...(levels ? { levels } : {}), ...(stars ? { stars } : {}) };
 }

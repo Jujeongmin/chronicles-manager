@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { sfx } from "../game/audio/sfx";
 import { errorText, t, traitName, unitName } from "../game/i18n";
-import { CHAMP_LEVEL_MAX, CHAMP_LEVEL_STEP, CHAMPIONS, STARTER_CHAMPIONS } from "../game/rules/match";
+import { levelLift } from "../game/rules/economy";
+import { CHAMP_LEVEL_MAX, CHAMPIONS, STARTER_CHAMPIONS } from "../game/rules/match";
 import { championPrice, levelPrice, type Profile } from "../game/rules/service";
 import { unitDef } from "../game/rules/units";
 import type { AccountsApi } from "../net/client";
@@ -75,7 +76,7 @@ export function ChampionsPanel({ api, profile, onBought, onClose }: { api: Accou
                 {have ? (
                   <span className="shop-level">
                     <ChampLevel level={level} />
-                    {level > 1 && <em className="lv-bonus">+{Math.round(CHAMP_LEVEL_STEP * (level - 1) * 100)}%</em>}
+                    {level > 1 && <em className="lv-bonus">+{Math.round((levelLift(level) - 1) * 100)}%</em>}
                     {next > 0 ? (
                       <button className="btn small shop-up" disabled={busy !== "" || profile.gold < next} onClick={() => void spend(id, (c) => api.upgrade(c))} title={t("levelUpHint")}>
                         {t("champUp")} <Gold amount={next} />

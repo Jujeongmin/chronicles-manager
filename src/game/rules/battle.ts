@@ -13,6 +13,8 @@ export interface Piece {
   boost?: number;
   // Extra attack multiplier on top (champion fights run faster than shop fights).
   fury?: number;
+  // Skill power multiplier (a champion's stars).
+  skill?: number;
   // A coach's order for this fight (2v2 matches).
   tactic?: Tactic;
 }
@@ -209,7 +211,7 @@ export class Battle {
         if (s.special) specials.add(s.special);
       }
       const mine = (trait: Trait, values: number[]) => (def.origin === trait || def.cls === trait ? step(levels, trait, values) : 0);
-      const boost = typeof piece.boost === "number" && piece.boost > 0 && piece.boost <= 5 ? piece.boost : 1;
+      const boost = typeof piece.boost === "number" && piece.boost > 0 && piece.boost <= 20 ? piece.boost : 1;
       const power = STAR_POWER[star] * boost;
       const tactic = piece.tactic;
       const tAtk = tactic === "assault" ? 1.2 : tactic === "guard" ? 0.9 : tactic === "none" ? 1.05 : 1;
@@ -224,7 +226,7 @@ export class Battle {
       this.fighters.push({
         uid: this.fighters.length, side, slot, def, star, items, x, y, hp, maxHp: hp, atk,
         armor: Math.max(0, def.armor + bonus.armor + teamArmor + tArmor),
-        power: 1 + (bonus.power + mine("mage", [40, 90])) / 100,
+        power: (1 + (bonus.power + mine("mage", [40, 90])) / 100) * (typeof piece.skill === "number" && piece.skill > 0 && piece.skill <= 3 ? piece.skill : 1),
         shield: Math.floor((hp * shieldPct) / 100),
         mana: Math.min(def.mana - 1, def.startMana + bonus.mana),
         interval: Math.max(7, Math.floor(def.interval / speed)),

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  act, advance, CHAMP_LEVEL_MAX, CHAMP_LEVEL_STEP, champLevel, champPiece, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayBan, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, suggest, teamBoard, teamPower,
+  act, advance, CHAMP_LEVEL_MAX, champLevel, champPiece, champStars, cleanStars, CHAMPIONS, EXPEDITION_LIVES, forfeit, join, mayBan, mayPick, newMatch, picker, player, RuleError, setsToWin, STARTER_CHAMPIONS, suggest, teamBoard, teamPower,
   type Ghost, type MatchState,
 } from "../src/game/rules/match";
 import { hashText } from "../src/game/rules/rng";
 import { MemoryStore } from "../src/game/rules/memoryStore";
-import { AccountService, championPrice, GOLD_RANKED_LOSS, GOLD_RANKED_WIN, GOLD_STAGE_BASE, GOLD_STAGE_STEP, levelPrice, RECORDS, START_RATING } from "../src/game/rules/service";
+import { Battle } from "../src/game/rules/battle";
+import { levelLift } from "../src/game/rules/economy";
+import { AccountService, ghostOf, championPrice, GOLD_RANKED_LOSS, GOLD_RANKED_WIN, GOLD_STAGE_BASE, GOLD_STAGE_STEP, levelPrice, RECORDS, START_RATING } from "../src/game/rules/service";
 
 function playOut(m: MatchState, start = 0, maxSteps = 800): number {
   let now = start;
@@ -255,7 +257,7 @@ describe("accounts: gold, champions, levels, expedition, records", () => {
     expect(champLevel(me, "valkyrie")).toBe(1);
     const base = champPiece("ogre_bomber", []).boost ?? 1;
     const lifted = champPiece("ogre_bomber", [], "none", 1, 5).boost ?? 1;
-    expect(lifted / base).toBeCloseTo(1 + CHAMP_LEVEL_STEP * 4, 2);
+    expect(lifted / base).toBeCloseTo(levelLift(5), 2);
     me.champs = ["ogre_bomber"];
     me.gear = [[]];
     const piece = teamBoard(m, me.team).find((q) => q?.id === "ogre_bomber");
@@ -331,5 +333,58 @@ describe("accounts: gold, champions, levels, expedition, records", () => {
     advance(m, 20_001);
     await accounts.settle(m);
     expect(store.collections[RECORDS] ?? []).toEqual([]);
+  });
+});
+
+describe("champion levels to 10 and stars", () => {
+  it("a level 10 three-star champion is 1.39 x 1.12 as sturdy and 1.3 x as strong in skills", () => {
+    const base = champPiece("ogre_bomber", []);
+    const top = champPiece("ogre_bomber", [], "none", 1, 10, 3);
+    expect((top.boost ?? 1) / (base.boost ?? 1)).toBeCloseTo(1.39 * 1.12, 2);
+    expect(top.skill).toBeCloseTo(1.3, 5);
+  });
+
+  it("a borrowed champion fights at level 1 with no stars", () => {
+    const m = newMatch("st", 3, 0);
+    join(m, "me", "Me", STARTER_CHAMPIONS, { valkyrie: 8 }, { valkyrie: 2 });
+    const me = player(m, "me")!;
+    expect(champLevel(me, "valkyrie")).toBe(1);
+    expect(champStars(me, "valkyrie")).toBe(0);
+  });
+
+  it("a coach's levels and stars reach the board", () => {
+    const m = newMatch("st2", 3, 0);
+    join(m, "me", "Me", STARTER_CHAMPIONS, { ogre_bomber: 8 }, { ogre_bomber: 2 });
+    const me = player(m, "me")!;
+    me.champs = ["ogre_bomber"];
+    me.gear = [[]];
+    const piece = teamBoard(m, me.team).find((q) => q?.id === "ogre_bomber");
+    const want = champPiece("ogre_bomber", [], "none", teamPower(m, me.team), 8, 2);
+    expect(piece?.boost).toBeCloseTo(want.boost ?? 0, 3);
+    expect(piece?.skill).toBeCloseTo(1.2, 5);
+  });
+
+  it("a recorded coach brings its levels and stars into the seat it fills", () => {
+    const row = { __id: "r9", key: hashText("other"), name: "Rec", rating: 1000, ban: "valkyrie", champs: ["wing_knight", "verdandi"], sets: [], levels: { wing_knight: 8 }, stars: { wing_knight: 2 } };
+    const ghost = ghostOf(row)!;
+    expect(ghost.stars).toEqual({ wing_knight: 2 });
+    const m = newMatch("g9", 5, 0);
+    m.ghosts = [ghost];
+    join(m, "me", "Me", STARTER_CHAMPIONS);
+    advance(m, 20_000);
+    const rec = m.players.find((p) => p.rec?.id === "r9")!;
+    expect(champLevel(rec, "wing_knight")).toBe(8);
+    expect(champStars(rec, "wing_knight")).toBe(2);
+  });
+
+  it("keeps only stars from 1 to 3 of champions", () => {
+    expect(cleanStars({ ogre_bomber: 5, nope: 2, ogre_chief: 0 })).toEqual({ ogre_bomber: 3 });
+    expect(cleanStars("x")).toBeUndefined();
+  });
+
+  it("a fighter keeps a boost above 5 (a grown cheap champion, a late expedition enemy)", () => {
+    const strong = new Battle([{ id: "ogre_bomber", star: 1, boost: 6 }], [null], 1).fighters[0];
+    const half = new Battle([{ id: "ogre_bomber", star: 1, boost: 3 }], [null], 1).fighters[0];
+    expect(strong.maxHp / half.maxHp).toBeCloseTo(2, 1);
   });
 });
