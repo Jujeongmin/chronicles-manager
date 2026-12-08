@@ -234,8 +234,8 @@ describe("accounts: gold, champions, levels, expedition, records", () => {
     const accounts = new AccountService(store, () => 1);
     await expect(accounts.upgrade("ann", "ogre_bomber")).rejects.toThrow("noGold");
     await expect(accounts.upgrade("ann", "valkyrie")).rejects.toThrow("notOwned");
-    await store.setUser("ann", { gold: 5000 });
-    let gold = 5000;
+    await store.setUser("ann", { gold: 99999, shards: { ogre_bomber: 999 } });
+    let gold = 99999;
     for (let level = 1; level < CHAMP_LEVEL_MAX; level++) {
       const p = await accounts.upgrade("ann", "ogre_bomber");
       gold -= levelPrice(level);

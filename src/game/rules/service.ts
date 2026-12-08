@@ -1,5 +1,9 @@
+import {
+  AD_DAILY, AD_KINDS, addFreeChest, CHEST_KINDS, chestSeed, CHESTS, freeChests, kstDay, LEVEL_MAX, levelCost, PREMIUM_BUNDLE, PRODUCTS, rollChest,
+  STAR_COST, STAR_MAX, takeFreeChest, UNLOCK_SHARDS, type AdKind, type ChestKind, type ChestRoll, type ProductId,
+} from "./economy";
 import { hashText } from "./rng";
-import { CHAMP_LEVEL_MAX, CHAMPIONS, cleanLevels, cleanStars, EXPEDITION_LIVES, isChampion, rankDelta, RuleError, STARTER_CHAMPIONS, type Ghost, type MatchState, type PlayerState, type SetLog } from "./match";
+import { CHAMPIONS, cleanLevels, cleanStars, EXPEDITION_LIVES, isChampion, rankDelta, RuleError, STARTER_CHAMPIONS, type Ghost, type MatchState, type PlayerState, type SetLog } from "./match";
 import { unitDef, type Cost } from "./units";
 
 // Accounts: names, rank points and the season ladder, gold and the champions bought with it, champion
@@ -35,14 +39,14 @@ export function championPrice(id: string): number {
   return def ? PRICE[def.cost] : 0;
 }
 
-// Gold to raise an owned champion to the next level: from level 1 to 2, 2 to 3, and so on up to
-// CHAMP_LEVEL_MAX (match.ts, which also holds what a level is worth in a fight).
-export const LEVEL_PRICE = [100, 200, 300, 400];
-
-// The price of the next level for a champion at this level (0 when it is at the most).
+// Gold for the next level of a champion at this level (0 at the most). From level 5 a level also
+// costs shards: see levelCost in economy.ts.
 export function levelPrice(level: number): number {
-  return level >= CHAMP_LEVEL_MAX ? 0 : LEVEL_PRICE[Math.max(1, level) - 1] ?? 0;
+  return levelCost(level).gold;
 }
+
+// Kept per account so a purchase or an ad is never paid twice.
+const IDS_KEPT = 50;
 
 export interface Row extends Record<string, unknown> {
   __id: string;
@@ -79,8 +83,21 @@ export interface Profile {
   gold: number;
   // Champions this account may pick: the starters and those bought.
   owned: string[];
-  // Levels of owned champions above 1.
+  // Levels of owned champions above 1, and their stars.
   levels: Record<string, number>;
+  stars: Record<string, number>;
+  // The paid currency (VX Shop), and shards per champion.
+  crystals: number;
+  shards: Record<string, number>;
+  // The champion most chest shards go to ("" for none).
+  shardTarget: string;
+  freeChest: { ready: number; nextAt: number };
+  // Premium chests opened since the last champion unlocked by one.
+  pity: number;
+  // The first-purchase pack has been bought.
+  firstPack: boolean;
+  // Rewarded ads left today, per kind.
+  adsLeft: Record<AdKind, number>;
   expedition: Expedition;
   // How often this account's recorded coach played in other players' matches, and won.
   recPlays: number;
@@ -107,6 +124,8 @@ export interface MatchResult {
   rating: number;
   gold?: number;
   mode?: "ranked" | "expedition";
+  // The gold was doubled by a rewarded ad.
+  adDoubled?: boolean;
   // Expedition: the stage played, and the run as it stands after it.
   stage?: number;
   expedition?: Expedition;
@@ -155,6 +174,96 @@ export function levelsOf(u: Record<string, unknown>): Record<string, number> {
   return out;
 }
 
+// Whole positive numbers per champion (shards).
+function counts(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [id, n] of Object.entries(value as Record<string, unknown>)) {
+    if (isChampion(id) && typeof n === "number" && Number.isFinite(n) && n >= 1) out[id] = Math.floor(n);
+  }
+  return out;
+}
+
+// The stars of an account's owned champions.
+export function starsOf(u: Record<string, unknown>): Record<string, number> {
+  const owned = ownedOf(u);
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(cleanStars(u.stars) ?? {})) if (owned.includes(id)) out[id] = n;
+  return out;
+}
+
+function targetOf(u: Record<string, unknown>): string {
+  return typeof u.shardTarget === "string" && isChampion(u.shardTarget) ? u.shardTarget : "";
+}
+
+function freeChestOf(u: Record<string, unknown>, now: number): { ready: number; nextAt: number } {
+  return freeChests(num(u.freeBank, 1), num(u.freeFrom, 0), now);
+}
+
+// Rewarded ads used today, per kind (none when the stored day is not today).
+function adCountsOf(u: Record<string, unknown>, now: number): Record<AdKind, number> {
+  const out = { gold2x: 0, chestSkip: 0, expLife: 0 };
+  if (num(u.adDay, -1) !== kstDay(now) || !u.adCounts || typeof u.adCounts !== "object") return out;
+  const stored = u.adCounts as Record<string, unknown>;
+  for (const kind of AD_KINDS) out[kind] = Math.max(0, num(stored[kind], 0));
+  return out;
+}
+
+function adsLeftOf(u: Record<string, unknown>, now: number): Record<AdKind, number> {
+  const used = adCountsOf(u, now);
+  return { gold2x: Math.max(0, AD_DAILY.gold2x - used.gold2x), chestSkip: Math.max(0, AD_DAILY.chestSkip - used.chestSkip), expLife: Math.max(0, AD_DAILY.expLife - used.expLife) };
+}
+
+// What a purchase, a chest or a level spends and pays, gathered before it is written in one patch.
+interface Wallet {
+  gold: number;
+  crystals: number;
+  shards: Record<string, number>;
+  bought: string[];
+  pity: number;
+}
+
+function walletOf(u: Record<string, unknown>): Wallet {
+  return { gold: Math.max(0, num(u.gold, 0)), crystals: Math.max(0, num(u.crystals, 0)), shards: counts(u.shards), bought: strings(u.bought), pity: Math.max(0, Math.floor(num(u.pity, 0))) };
+}
+
+function walletPatch(w: Wallet): Record<string, unknown> {
+  return { gold: w.gold, crystals: w.crystals, shards: w.shards, bought: w.bought, pity: w.pity };
+}
+
+function owns(w: Wallet, id: string): boolean {
+  return STARTER_CHAMPIONS.includes(id) || w.bought.includes(id);
+}
+
+// Adds shards; a champion not owned whose shards reach UNLOCK_SHARDS is unlocked with them.
+function addShards(w: Wallet, add: Record<string, number>): void {
+  for (const [id, n] of Object.entries(add)) {
+    if (!isChampion(id) || n <= 0) continue;
+    let have = (w.shards[id] ?? 0) + n;
+    if (!owns(w, id) && have >= UNLOCK_SHARDS) {
+      have -= UNLOCK_SHARDS;
+      w.bought = [...w.bought, id];
+    }
+    if (have > 0) w.shards[id] = have;
+    else delete w.shards[id];
+  }
+}
+
+// Opens `count` chests of a kind into the wallet (paid for already), one seed for all.
+function openInto(w: Wallet, kind: ChestKind, count: number, seed: number, target: string): ChestRoll[] {
+  const rolls: ChestRoll[] = [];
+  for (let i = 0; i < count; i++) {
+    const notOwned = CHAMPIONS.filter((id) => !owns(w, id));
+    const { roll, pity } = rollChest(kind, chestSeed(seed, i), target, notOwned, w.pity, CHAMPIONS);
+    w.pity = pity;
+    w.gold += roll.gold;
+    if (roll.unlocked && !owns(w, roll.unlocked)) w.bought = [...w.bought, roll.unlocked];
+    addShards(w, roll.shards);
+    rolls.push(roll);
+  }
+  return rolls;
+}
+
 function expeditionOf(u: Record<string, unknown>): Expedition {
   const stage = Math.max(0, Math.floor(num(u.expStage, 0)));
   return { stage, lives: stage > 0 ? Math.max(0, num(u.expLives, EXPEDITION_LIVES)) : 0, best: Math.max(0, num(u.expBest, 0)) };
@@ -162,7 +271,7 @@ function expeditionOf(u: Record<string, unknown>): Expedition {
 
 // The profile in an account's stored state (for a caller that has already read it). The counts of the
 // account's recorded coach live on its record row; a caller that has it passes it in.
-export function profileOf(account: string, u: Record<string, unknown>, record?: Row | null): Profile {
+export function profileOf(account: string, u: Record<string, unknown>, record: Row | null | undefined, now: number): Profile {
   return {
     name: typeof u.name === "string" ? u.name : defaultName(account),
     named: typeof u.name === "string",
@@ -173,6 +282,14 @@ export function profileOf(account: string, u: Record<string, unknown>, record?: 
     gold: Math.max(0, num(u.gold, 0)),
     owned: ownedOf(u),
     levels: levelsOf(u),
+    stars: starsOf(u),
+    crystals: Math.max(0, num(u.crystals, 0)),
+    shards: counts(u.shards),
+    shardTarget: targetOf(u),
+    freeChest: freeChestOf(u, now),
+    pity: Math.max(0, Math.floor(num(u.pity, 0))),
+    firstPack: u.firstPack === true,
+    adsLeft: adsLeftOf(u, now),
     expedition: expeditionOf(u),
     recPlays: num(record?.plays, 0),
     recWins: num(record?.wins, 0),
@@ -199,15 +316,18 @@ function recordOf(p: PlayerState, name: string, rating: number): Omit<Ghost, "id
 }
 
 export class AccountService {
+  // `verifyAd` asks whether a rewarded ad was watched to the end: true or false, or null when it
+  // cannot tell (then the daily limits alone bound what an ad pays).
   constructor(
     private readonly store: Store,
     private readonly now: () => number,
+    private readonly verifyAd?: (requestId: string) => Promise<boolean | null>,
   ) {}
 
   async profile(account: string): Promise<Profile> {
     const u = await this.store.getUser(account);
     const record = typeof u.recordRow === "string" ? await this.store.get(RECORDS, u.recordRow).catch(() => null) : null;
-    return profileOf(account, u, record);
+    return profileOf(account, u, record, this.now());
   }
 
   async name(account: string): Promise<string> {
@@ -231,7 +351,7 @@ export class AccountService {
     // neither writes over the other's numbers.
     await this.store.lock(`player:${account}`, async () => {
       const u = await this.store.getUser(account);
-      const p = profileOf(account, u);
+      const p = profileOf(account, u, null, this.now());
       if (typeof u.ladderId === "string") {
         await this.store.update(LADDER, u.ladderId, { account, name: p.name, rating: p.rating, bestPlace: p.bestPlace, games: p.games, at: this.now() });
       }
@@ -265,7 +385,7 @@ export class AccountService {
     return this.profile(account);
   }
 
-  // Raises an owned champion one level with gold.
+  // Raises an owned champion one level with gold (and from level 5 its shards).
   async upgrade(account: string, id: unknown): Promise<Profile> {
     if (typeof id !== "string" || !isChampion(id)) throw new RuleError("badAction");
     await this.store.lock(`player:${account}`, async () => {
@@ -273,11 +393,152 @@ export class AccountService {
       if (!ownedOf(u).includes(id)) throw new RuleError("notOwned");
       const levels = levelsOf(u);
       const level = levels[id] ?? 1;
-      if (level >= CHAMP_LEVEL_MAX) throw new RuleError("maxLevel");
-      const price = levelPrice(level);
-      const gold = Math.max(0, num(u.gold, 0));
-      if (gold < price) throw new RuleError("noGold");
-      await this.store.setUser(account, { gold: gold - price, levels: { ...levels, [id]: level + 1 } });
+      if (level >= LEVEL_MAX) throw new RuleError("maxLevel");
+      const cost = levelCost(level);
+      const w = walletOf(u);
+      if (w.gold < cost.gold) throw new RuleError("noGold");
+      if ((w.shards[id] ?? 0) < cost.shards) throw new RuleError("noShards");
+      w.gold -= cost.gold;
+      w.shards[id] = (w.shards[id] ?? 0) - cost.shards;
+      if (w.shards[id] <= 0) delete w.shards[id];
+      await this.store.setUser(account, { gold: w.gold, shards: w.shards, levels: { ...levels, [id]: level + 1 } });
+    });
+    return this.profile(account);
+  }
+
+  // Gives an owned champion its next star for shards.
+  async awaken(account: string, id: unknown): Promise<Profile> {
+    if (typeof id !== "string" || !isChampion(id)) throw new RuleError("badAction");
+    await this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      if (!ownedOf(u).includes(id)) throw new RuleError("notOwned");
+      const stars = starsOf(u);
+      const now = stars[id] ?? 0;
+      if (now >= STAR_MAX) throw new RuleError("maxStars");
+      const shards = counts(u.shards);
+      const cost = STAR_COST[now];
+      if ((shards[id] ?? 0) < cost) throw new RuleError("noShards");
+      shards[id] -= cost;
+      if (shards[id] <= 0) delete shards[id];
+      await this.store.setUser(account, { shards, stars: { ...stars, [id]: now + 1 } });
+    });
+    return this.profile(account);
+  }
+
+  // The champion most chest shards go to ("" for none).
+  async setShardTarget(account: string, id: unknown): Promise<Profile> {
+    if (id !== "" && (typeof id !== "string" || !isChampion(id))) throw new RuleError("badAction");
+    await this.store.lock(`player:${account}`, async () => {
+      await this.store.setUser(account, { shardTarget: id });
+    });
+    return this.profile(account);
+  }
+
+  // Opens a chest (premium: one, or a bundle of eleven): pays for it and pays out what it rolled.
+  // `seed` comes from the server (or the offline client), never from the player.
+  async openChest(account: string, kind: unknown, bundle: unknown, seed: number): Promise<{ profile: Profile; rolls: ChestRoll[] }> {
+    if (typeof kind !== "string" || !CHEST_KINDS.includes(kind as ChestKind)) throw new RuleError("badAction");
+    const k = kind as ChestKind;
+    const rolls = await this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      const now = this.now();
+      const w = walletOf(u);
+      const patch: Record<string, unknown> = {};
+      let count = 1;
+      if (k === "free") {
+        const after = takeFreeChest(num(u.freeBank, 1), num(u.freeFrom, 0), now);
+        if (!after) throw new RuleError("noChest");
+        patch.freeBank = after.bank;
+        patch.freeFrom = after.from;
+      } else if (k === "normal") {
+        const price = CHESTS.normal.price.gold ?? 0;
+        if (w.gold < price) throw new RuleError("noGold");
+        w.gold -= price;
+      } else {
+        const many = bundle === true;
+        const price = many ? PREMIUM_BUNDLE.crystals : (CHESTS.premium.price.crystals ?? 0);
+        if (w.crystals < price) throw new RuleError("noCrystals");
+        w.crystals -= price;
+        count = many ? PREMIUM_BUNDLE.count : 1;
+      }
+      const out = openInto(w, k, count, seed, targetOf(u));
+      await this.store.setUser(account, { ...patch, ...walletPatch(w) });
+      return out;
+    });
+    return { profile: await this.profile(account), rolls };
+  }
+
+  // Pays a rewarded ad watched to the end: `kind` says what for, `ref` which match (gold2x).
+  async claimAd(account: string, kind: unknown, ref: unknown, requestId: unknown): Promise<Profile> {
+    if (typeof kind !== "string" || !AD_KINDS.includes(kind as AdKind)) throw new RuleError("badAction");
+    if (typeof requestId !== "string" || requestId.length < 1 || requestId.length > 128) throw new RuleError("badAction");
+    const k = kind as AdKind;
+    const used = strings((await this.store.getUser(account)).adRequestIds);
+    if (used.includes(requestId)) throw new RuleError("adUsed");
+    if (this.verifyAd && (await this.verifyAd(requestId)) === false) throw new RuleError("adNotVerified");
+    await this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      const now = this.now();
+      const ids = strings(u.adRequestIds);
+      if (ids.includes(requestId)) throw new RuleError("adUsed");
+      const today = adCountsOf(u, now);
+      if (today[k] >= AD_DAILY[k]) throw new RuleError("adLimit");
+      const patch: Record<string, unknown> = {};
+      if (k === "gold2x") {
+        const result = u.lastResult as MatchResult | undefined;
+        if (typeof ref !== "string" || ref !== u.lastMatch || !result || (result.gold ?? 0) <= 0 || result.adDoubled) throw new RuleError("badAction");
+        patch.gold = Math.max(0, num(u.gold, 0)) + (result.gold ?? 0);
+        patch.lastResult = { ...result, adDoubled: true };
+      } else if (k === "chestSkip") {
+        const after = addFreeChest(num(u.freeBank, 1), num(u.freeFrom, 0), now);
+        if (!after) throw new RuleError("chestFull");
+        patch.freeBank = after.bank;
+        patch.freeFrom = after.from;
+      } else {
+        const runId = num(u.expRun, 0);
+        if (num(u.expAdRun, -1) === runId) throw new RuleError("badAction");
+        const run = expeditionOf(u);
+        const lostAt = num(u.expLostAt, 0);
+        if (run.stage > 0) patch.expLives = run.lives + 1;
+        else if (lostAt > 0) {
+          patch.expStage = lostAt;
+          patch.expLives = 1;
+          patch.expLostAt = 0;
+        } else throw new RuleError("badAction");
+        patch.expAdRun = runId;
+      }
+      today[k] += 1;
+      patch.adDay = kstDay(now);
+      patch.adCounts = today;
+      patch.adRequestIds = [...ids, requestId].slice(-IDS_KEPT);
+      await this.store.setUser(account, patch);
+    });
+    return this.profile(account);
+  }
+
+  // Pays a VX Shop purchase (from the server's purchase hook), once per purchase id.
+  async grantPurchase(account: string, itemId: unknown, purchaseId: unknown): Promise<Profile> {
+    const pid = typeof purchaseId === "string" || typeof purchaseId === "number" ? String(purchaseId) : "";
+    if (!pid) throw new RuleError("badAction");
+    await this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      const ids = strings(u.vxPurchaseIds);
+      if (ids.includes(pid)) return;
+      const patch: Record<string, unknown> = { vxPurchaseIds: [...ids, pid].slice(-IDS_KEPT) };
+      const product = typeof itemId === "string" && Object.prototype.hasOwnProperty.call(PRODUCTS, itemId) ? PRODUCTS[itemId as ProductId] : null;
+      if (!product) {
+        const notes = Array.isArray(u.unknownPurchases) ? (u.unknownPurchases as unknown[]) : [];
+        patch.unknownPurchases = [...notes, { itemId: String(itemId), purchaseId: pid, at: this.now() }].slice(-IDS_KEPT);
+        await this.store.setUser(account, patch);
+        return;
+      }
+      const w = walletOf(u);
+      w.crystals += product.crystals;
+      // The first pack bought again pays its crystals only (it is sold once; this is a safety net).
+      const again = product.once === true && u.firstPack === true;
+      if (product.once) patch.firstPack = true;
+      if (!again && product.premiumChests) openInto(w, "premium", product.premiumChests, hashText(`${account}:${pid}`), targetOf(u));
+      await this.store.setUser(account, { ...patch, ...walletPatch(w) });
     });
     return this.profile(account);
   }
@@ -288,7 +549,7 @@ export class AccountService {
       const u = await this.store.getUser(account);
       const run = expeditionOf(u);
       if (run.stage > 0 && run.lives > 0) return run;
-      await this.store.setUser(account, { expStage: 1, expLives: EXPEDITION_LIVES });
+      await this.store.setUser(account, { expStage: 1, expLives: EXPEDITION_LIVES, expRun: num(u.expRun, 0) + 1, expLostAt: 0 });
       return { stage: 1, lives: EXPEDITION_LIVES, best: run.best };
     });
   }
@@ -357,7 +618,11 @@ export class AccountService {
             }
           } else {
             run.lives -= 1;
-            if (run.lives <= 0) run.stage = 0;
+            if (run.lives <= 0) {
+              // Remembered so a rewarded ad may give this run back (claimAd).
+              patch.expLostAt = stage;
+              run.stage = 0;
+            }
           }
           patch.expStage = run.stage;
           patch.expLives = run.lives;
