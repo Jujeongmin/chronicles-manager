@@ -5,10 +5,19 @@ import { levelCost, levelLift, STAR_COST, STAR_MAX, starLift, UNLOCK_SHARDS } fr
 import { CHAMP_LEVEL_MAX, CHAMPIONS, STARTER_CHAMPIONS } from "../game/rules/match";
 import { championPrice, type Profile } from "../game/rules/service";
 import { unitDef } from "../game/rules/units";
+import { assetUrl } from "../game/view/assets";
 import type { AccountsApi } from "../net/client";
 import { errorCode } from "../net/client";
 import { Emblem } from "./Emblem";
 import { Portrait } from "./Portrait";
+
+// A PixelLab icon from public/assets/icons. The files are 4x pixel art drawn down smoothly by the
+// browser, so the pixels stay even at any size and screen scale (nearest-neighbour shrinking drops
+// whole rows and looks broken).
+export type IconName = "gold" | "gold_pile" | "crystal" | "shard" | "chest_free" | "chest_normal" | "chest_premium";
+export function Icon({ name, className }: { name: IconName; className?: string }) {
+  return <img className={`icon-img ${className ?? name}`} src={assetUrl(`icons/${name}_v1.png`)} alt="" draggable={false} />;
+}
 
 // A champion's level as a small badge ("Lv.3"); gold at the most.
 export function ChampLevel({ level }: { level: number }) {
@@ -19,7 +28,7 @@ export function ChampLevel({ level }: { level: number }) {
 export function Gold({ amount }: { amount: number }) {
   return (
     <span className="gold-amount">
-      <i className="coin" />
+      <Icon name="gold" className="coin" />
       {amount.toLocaleString()}
     </span>
   );
@@ -29,7 +38,7 @@ export function Gold({ amount }: { amount: number }) {
 export function Crystals({ amount }: { amount: number }) {
   return (
     <span className="crystal-amount">
-      <i className="crystal" />
+      <Icon name="crystal" />
       {amount.toLocaleString()}
     </span>
   );
@@ -39,7 +48,7 @@ export function Crystals({ amount }: { amount: number }) {
 export function Shards({ amount, need }: { amount: number; need?: number }) {
   return (
     <span className={`shard-amount${need !== undefined && amount < need ? " short" : ""}`}>
-      <i className="shard" />
+      <Icon name="shard" />
       {need !== undefined ? `${amount}/${need}` : amount}
     </span>
   );

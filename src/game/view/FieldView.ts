@@ -11,6 +11,11 @@ export const VIEW_H = 270;
 // Names are drawn on a second, finer canvas laid over the field: text at the field's 480x270 comes out
 // broken once a phone stretches it by an uneven factor (4.3x on an iPhone 12 Pro). This many times finer.
 const TEXT_SCALE = 4;
+// The field is drawn at 480x270 on a canvas off the page, then copied this many times larger, pixel for
+// pixel, to the canvas on the page, which the browser scales smoothly. Scaling the small canvas with
+// image-rendering: pixelated by an uneven factor (the stage's fit scale) doubles some rows of pixels
+// and not others, and the sprites look broken.
+const PIXEL_SCALE = 3;
 
 // Where the board stands while shopping: a plain grid on the left half, wider than the battle line so no
 // unit hides another. Slots 0-2 are the front column, 3-5 the back one.
@@ -152,6 +157,9 @@ export interface BoardScene {
 
 export class FieldView {
   private readonly ctx: CanvasRenderingContext2D;
+  // The 480x270 canvas everything is drawn on (`ctx`), and the page canvas it is copied to.
+  private readonly low: HTMLCanvasElement;
+  private readonly screen: CanvasRenderingContext2D;
   // The finer canvas for names (see TEXT_SCALE), in field pixels through its transform.
   private readonly text: CanvasRenderingContext2D | null;
   private readonly canvas: HTMLCanvasElement;
@@ -212,9 +220,14 @@ export class FieldView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    canvas.width = VIEW_W;
-    canvas.height = VIEW_H;
-    this.ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    canvas.width = VIEW_W * PIXEL_SCALE;
+    canvas.height = VIEW_H * PIXEL_SCALE;
+    this.screen = canvas.getContext("2d") as CanvasRenderingContext2D;
+    this.screen.imageSmoothingEnabled = false;
+    this.low = document.createElement("canvas");
+    this.low.width = VIEW_W;
+    this.low.height = VIEW_H;
+    this.ctx = this.low.getContext("2d") as CanvasRenderingContext2D;
     this.ctx.imageSmoothingEnabled = false;
     // The names layer: the canvas right after the field's in the page (App renders it), else one made here.
     const next = canvas.nextElementSibling;
@@ -233,9 +246,11 @@ export class FieldView {
     if (w === this.w) return;
     this.w = w;
     this.ox = Math.round((w - VIEW_W) / 2);
-    this.canvas.width = w;
+    this.low.width = w;
+    this.canvas.width = w * PIXEL_SCALE;
     this.over.width = w * TEXT_SCALE;
     this.ctx.imageSmoothingEnabled = false;
+    this.screen.imageSmoothingEnabled = false;
     this.motesFor = null;
   }
 
@@ -676,6 +691,7 @@ export class FieldView {
     if (this.battle) this.drawBattle(this.battle, now);
     ctx.setTransform(1, 0, 0, 1, dx, dy);
     this.drawMotes(now, dt);
+    this.screen.drawImage(this.low, 0, 0, this.w * PIXEL_SCALE, VIEW_H * PIXEL_SCALE);
   }
 
   // A floor tile: a stepped octagon with a lit top edge; the front column is edged in red (it faces

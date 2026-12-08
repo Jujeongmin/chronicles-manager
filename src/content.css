@@ -9,12 +9,19 @@
   white-space: nowrap;
 }
 
-.coin {
+.icon-img {
   display: inline-block;
-  width: 10px;
-  height: 10px;
-  background: var(--gold);
-  box-shadow: inset -2px -2px 0 var(--gold-lo), inset 2px 2px 0 var(--gold-hi), 0 0 0 1px var(--ink);
+  flex: none;
+  object-fit: contain;
+  /* 4x sources drawn down smoothly: even pixels at any scale (see Icon in Content.tsx). */
+  image-rendering: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.coin {
+  width: 15px;
+  height: 15px;
 }
 
 /* ---------------------------------------------------------------- mastery stars */
@@ -252,10 +259,6 @@
 
 .shop-buy .gold-amount {
   color: #2a1604;
-}
-
-.shop-buy .coin {
-  background: #fff2c0;
 }
 
 .stage.compact .shop-panel {
@@ -526,7 +529,7 @@
   display: inline-block;
   width: 32px;
   height: 32px;
-  image-rendering: pixelated;
+  image-rendering: auto; /* shrunk or scaled unevenly: smooth keeps pixels even */
 }
 
 .exp-hearts {
@@ -598,12 +601,8 @@
 }
 
 .crystal {
-  display: inline-block;
-  width: 10px;
-  height: 12px;
-  background: #6fc6f2;
-  clip-path: polygon(50% 0, 100% 35%, 50% 100%, 0 35%);
-  box-shadow: inset -2px -2px 0 #2f7fb0, inset 2px 2px 0 #e6f8ff;
+  width: 15px;
+  height: 15px;
 }
 
 .shard-amount {
@@ -616,11 +615,8 @@
 }
 
 .shard {
-  display: inline-block;
-  width: 7px;
-  height: 10px;
-  background: #b48ae8;
-  clip-path: polygon(30% 0, 100% 20%, 70% 100%, 0 80%);
+  width: 14px;
+  height: 14px;
 }
 
 .champ-stars {
@@ -737,20 +733,9 @@
 
 .chest-icon {
   display: block;
-  width: 40px;
-  height: 30px;
-  background: #8a5f1c;
-  box-shadow: inset 0 10px 0 #b07a2a, inset 0 -4px 0 #5a3c10, 0 0 0 2px var(--ink);
-}
-
-.chest-icon.free {
-  background: #6d6d6d;
-  box-shadow: inset 0 10px 0 #9a9a9a, inset 0 -4px 0 #444, 0 0 0 2px var(--ink);
-}
-
-.chest-icon.premium {
-  background: #2f7fb0;
-  box-shadow: inset 0 10px 0 #6fc6f2, inset 0 -4px 0 #1b4c6b, 0 0 0 2px var(--gold);
+  width: 72px;
+  height: 72px;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
 }
 
 .store-chest .btn {

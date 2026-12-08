@@ -4,7 +4,8 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
+  /* Drawn at 4x (Duel PIXEL_SCALE): smooth scaling keeps the pixels even. */
+  image-rendering: auto;
   opacity: 0;
   transition: opacity 0.8s;
 }

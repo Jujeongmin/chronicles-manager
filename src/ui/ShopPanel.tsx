@@ -6,7 +6,7 @@ import type { Profile } from "../game/rules/service";
 import { AD_PLACEMENTS, adsAvailable, watchAd } from "../net/ads";
 import { errorCode, type AccountsApi } from "../net/client";
 import { buyProduct, onShopClose, watchShop, type ShopOffer } from "../net/vxshop";
-import { Crystals, Gold, Shards } from "./Content";
+import { Crystals, Gold, Icon, Shards } from "./Content";
 import { Portrait } from "./Portrait";
 
 // Shows a rewarded ad and, watched to the end, has the server pay it. Answers the new profile, or a
@@ -175,7 +175,7 @@ export function ShopPanel({ api, profile, onProfile, onClose }: { api: AccountsA
         <p className="sub">{note || (online ? t("targetHint") : t("offlineStore"))}</p>
         <div className="store-chests">
           <div className="store-chest free">
-            <i className="chest-icon free" />
+            <Icon name="chest_free" className="chest-icon" />
             <b>{t("chestFree")}</b>
             <span className="store-sub">{freeReady ? `${t("chestReady")} ${Math.max(1, free.ready)}` : `${t("chestNext")} ${clock(free.nextAt - now)}`}</span>
             <button className="btn gold small" disabled={busy || !freeReady} onClick={() => void open("free")}>{t("chestOpen")}</button>
@@ -186,7 +186,7 @@ export function ShopPanel({ api, profile, onProfile, onClose }: { api: AccountsA
             )}
           </div>
           <div className="store-chest normal">
-            <i className="chest-icon normal" />
+            <Icon name="chest_normal" className="chest-icon" />
             <b>{t("chestNormal")}</b>
             <span className="store-sub"><Shards amount={CHESTS.normal.shards[0]} />~{CHESTS.normal.shards[1]}</span>
             <button className="btn gold small" disabled={busy || profile.gold < normal} onClick={() => void open("normal")}>
@@ -194,7 +194,7 @@ export function ShopPanel({ api, profile, onProfile, onClose }: { api: AccountsA
             </button>
           </div>
           <div className="store-chest premium">
-            <i className="chest-icon premium" />
+            <Icon name="chest_premium" className="chest-icon" />
             <b>{t("chestPremium")}</b>
             <span className="store-sub"><Shards amount={CHESTS.premium.shards[0]} />~{CHESTS.premium.shards[1]} · {t("oddsPityNow")} {profile.pity}/{PREMIUM_PITY}</span>
             <button className="btn gold small" disabled={busy || profile.crystals < premium} onClick={() => void open("premium")}>

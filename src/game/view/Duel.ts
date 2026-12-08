@@ -6,6 +6,9 @@ import { FX, SPRITES, assetUrl, backgroundUrl, image, unitUrl, type BackgroundNa
 
 export const DUEL_W = 320;
 export const DUEL_H = 180;
+// Drawn at DUEL_W x DUEL_H off the page, copied this many times larger pixel for pixel to the page
+// canvas, which the browser then scales smoothly (see FieldView PIXEL_SCALE).
+const PIXEL_SCALE = 4;
 const GROUND = 140;
 
 interface Pairing {
@@ -167,6 +170,8 @@ function glowSheet(img: HTMLImageElement, key: string, rgb: [number, number, num
 
 export class Duel {
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly low: HTMLCanvasElement;
+  private readonly screen: CanvasRenderingContext2D;
   private raf = 0;
   private last = 0;
   private t = 0;
@@ -179,7 +184,14 @@ export class Duel {
     // Which pairings have their files loaded; the duel only moves on to those.
     private readonly ready: (p: Pairing) => boolean,
   ) {
-    this.ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    canvas.width = DUEL_W * PIXEL_SCALE;
+    canvas.height = DUEL_H * PIXEL_SCALE;
+    this.screen = canvas.getContext("2d") as CanvasRenderingContext2D;
+    this.screen.imageSmoothingEnabled = false;
+    this.low = document.createElement("canvas");
+    this.low.width = DUEL_W;
+    this.low.height = DUEL_H;
+    this.ctx = this.low.getContext("2d") as CanvasRenderingContext2D;
     this.ctx.imageSmoothingEnabled = false;
   }
 
@@ -287,6 +299,7 @@ export class Duel {
       ctx.fillStyle = `rgba(11, 8, 6, ${fade})`;
       ctx.fillRect(0, 0, DUEL_W, DUEL_H);
     }
+    this.screen.drawImage(this.low, 0, 0, DUEL_W * PIXEL_SCALE, DUEL_H * PIXEL_SCALE);
   }
 
   private drawActor(id: string, beats: Beat[], hero: boolean, glow: [number, number, number], at = this.t, alpha = 1): void {
