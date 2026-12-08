@@ -3,6 +3,7 @@ import {
   STAR_COST, STAR_MAX, takeFreeChest, UNLOCK_SHARDS, type AdKind, type ChestKind, type ChestRoll, type ProductId,
 } from "./economy";
 import { ATTENDANCE, attendanceOf, bumpMission, MISSION_REWARD, missionDone, missionsOf, rerollMission, type Mission, type MissionKey } from "./daily";
+import { FUNNEL_STEPS, funnelMark, type FunnelStep } from "./funnel";
 import { hashText } from "./rng";
 import { CHAMPIONS, cleanLevels, cleanStars, EXPEDITION_LIVES, isChampion, rankDelta, RuleError, STARTER_CHAMPIONS, type Ghost, type MatchState, type PlayerState, type SetLog } from "./match";
 import { unitDef, type Cost } from "./units";
@@ -742,6 +743,44 @@ export class AccountService {
     const u = await this.store.getUser(account);
     if (u.lastMatch !== matchId) return null;
     return (u.lastResult as MatchResult | undefined) ?? null;
+  }
+
+  // Counts a first-time step of this account's path into today's tally (funnel.ts).
+  async mark(account: string, step: FunnelStep): Promise<void> {
+    const today = kstDay(this.now());
+    const count = await this.store.lock(`player:${account}`, async () => {
+      const u = await this.store.getUser(account);
+      const got = funnelMark(u.funnel, num(u.funnelDay, -1), today, step);
+      if (got.count.length > 0 || u.funnelDay === undefined) await this.store.setUser(account, { funnel: got.flags, funnelDay: got.firstDay });
+      return got.count;
+    });
+    if (count.length === 0) return;
+    await this.store.lock("funnel", async () => {
+      const key = `d${today}`;
+      const [row] = await this.store.findBy("funnel", "key", key, 1);
+      const patch: Record<string, number> = {};
+      for (const s of count) patch[s] = num(row?.[s], 0) + 1;
+      if (row) await this.store.update("funnel", row.__id, patch);
+      else await this.store.add("funnel", { key, day: today, ...patch });
+    });
+  }
+
+  // The last `days` days' tallies, newest first. Deployed collection writes lag about two seconds, so a
+  // day may hold more than one row: they are summed.
+  async funnelStats(days: number): Promise<{ day: number; counts: Partial<Record<FunnelStep, number>> }[]> {
+    const n = Math.max(1, Math.min(60, Math.floor(days) || 1));
+    const rows = await this.store.topBy("funnel", "day", n * 3);
+    const out: { day: number; counts: Partial<Record<FunnelStep, number>> }[] = [];
+    for (const r of rows) {
+      const day = num(r.day, 0);
+      let entry = out.find((e) => e.day === day);
+      if (!entry) {
+        entry = { day, counts: {} };
+        out.push(entry);
+      }
+      for (const s of FUNNEL_STEPS) if (num(r[s], 0) > 0) entry.counts[s] = (entry.counts[s] ?? 0) + num(r[s], 0);
+    }
+    return out.slice(0, n);
   }
 }
 

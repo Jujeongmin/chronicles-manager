@@ -1,6 +1,7 @@
 import { act, advance, forfeit, join, newMatch, RuleError, type Action, type MatchState } from "../game/rules/match";
 import { MemoryStore } from "../game/rules/memoryStore";
 import type { AdKind, ChestKind, ChestRoll } from "../game/rules/economy";
+import type { FunnelStep } from "../game/rules/funnel";
 import { AccountService, type Expedition, type ExpeditionRow, type LadderRow, type MatchResult, type Profile } from "../game/rules/service";
 
 // What the screens ask of the server, in two flavours with one shape: the real Verse8 server (a room
@@ -28,8 +29,12 @@ export interface AccountsApi {
   claimAd(kind: AdKind, ref: string | number, requestId: string): Promise<Profile>;
   claimMission(index: number): Promise<Profile>;
   claimAttendance(): Promise<ChestOpened>;
+  mark(step: FunnelStep): Promise<void>;
+  funnelStats(): Promise<FunnelDay[]>;
   startExpedition(): Promise<ExpeditionStart>;
 }
+
+export type FunnelDay = { day: number; counts: Partial<Record<FunnelStep, number>> };
 
 export interface ChestOpened {
   profile: Profile;
@@ -125,6 +130,12 @@ export class OnlineAccounts implements AccountsApi {
   }
   claimAttendance() {
     return this.call<ChestOpened>("claimAttendance");
+  }
+  mark(step: FunnelStep) {
+    return this.call<void>("mark", [step]);
+  }
+  funnelStats() {
+    return this.call<FunnelDay[]>("funnelStats");
   }
   startExpedition() {
     return this.call<ExpeditionStart>("startExpedition");
@@ -341,6 +352,12 @@ export class OfflineAccounts implements AccountsApi {
   claimAttendance() {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     return offlineAccounts.claimAttendance(ME, seed);
+  }
+  mark(step: FunnelStep) {
+    return offlineAccounts.mark(ME, step);
+  }
+  funnelStats() {
+    return offlineAccounts.funnelStats(14);
   }
   startExpedition(): Promise<ExpeditionStart> {
     return offlineAccounts.startExpedition(ME);

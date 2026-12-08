@@ -8,6 +8,7 @@ import type { LadderRow, MatchResult, Profile } from "./game/rules/service";
 import { preload, preloadAll } from "./game/view/assets";
 import { PAIRINGS, pairingUrls } from "./game/view/Duel";
 import { FieldView, VIEW_H, VIEW_W } from "./game/view/FieldView";
+import { markStep, track as trackEvent } from "./net/analytics";
 import { LocalMatch, OfflineAccounts, OnlineAccounts, OnlineMatch, errorCode, type AccountsApi, type MatchClient, type RemoteServer } from "./net/client";
 import { GameScreen } from "./ui/GameScreen";
 import { LoadingScreen } from "./ui/LoadingScreen";
@@ -18,6 +19,7 @@ import { ShopPanel } from "./ui/ShopPanel";
 import { EndScreen, LadderPanel, LobbyScreen, SettingsPanel } from "./ui/Panels";
 import { ExpeditionIntro, TitleScreen } from "./ui/TitleScreen";
 import { Tutorial } from "./ui/Tutorial";
+import { FunnelView, funnelAsked } from "./ui/FunnelView";
 
 // The stage is 540 high; its width follows the screen, from 16:9 (960) up to 20:9 (1200), so a
 // phone's wide screen is filled instead of left with black bars at the sides.
@@ -174,7 +176,9 @@ export function App() {
     );
     api.profile().then(
       (p: Profile) => {
-        if (live) setProfile(p);
+        if (!live) return;
+        setProfile(p);
+        markStep(api, "open");
       },
       () => {
         if (live) showToast(errorText("server"));
@@ -225,11 +229,34 @@ export function App() {
     if (client instanceof LocalMatch) client.setPaused(tutorial && tutPause);
   }, [client, tutorial, tutPause]);
 
+  // Analytics (net/analytics.ts): a match begun, its first battle, its end, and which panels open.
+  const matchId = match?.id ?? "";
+  const modeOf = (m: MatchState) => (m.mode === "expedition" ? "expedition" : client?.offline ? (tutorial ? "tutorial" : "practice") : "ranked");
+  useEffect(() => {
+    if (!matchId || !match) return;
+    markStep(api, "match");
+    trackEvent("match_start", { mode: modeOf(match) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchId]);
+  const battleKey = match?.phase === "battle" ? `${match.id}:${match.round}` : "";
+  useEffect(() => {
+    if (!battleKey || !match) return;
+    markStep(api, "battle");
+    trackEvent("battle", { mode: modeOf(match), round: match.round });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [battleKey]);
+  useEffect(() => {
+    if (panel) trackEvent("panel", { name: panel });
+  }, [panel]);
+
   // Rank points come back from the server once it has settled the match.
   const overId = match?.phase === "over" ? match.id : "";
   useEffect(() => {
     if (!overId || !client) return;
-    sfx.play(player(match as MatchState, client.me)?.place === 1 ? "win" : "lose");
+    const place = player(match as MatchState, client.me)?.place ?? 0;
+    sfx.play(place === 1 ? "win" : "lose");
+    markStep(api, "end");
+    trackEvent("match_end", { mode: modeOf(match as MatchState), place });
     // Practice pays nothing; an offline expedition stage is paid in this browser.
     if (client.offline && !overId.startsWith("localx-")) return;
     let live = true;
@@ -387,6 +414,10 @@ export function App() {
   }, [track]);
 
   useEffect(() => {
+    if (started && screen === "title" && profile) markStep(api, "title");
+  }, [started, screen, profile, api]);
+
+  useEffect(() => {
     if (screen === "end") viewRef.current?.showBackdrop("title", 0.45);
     if (screen === "lobby") viewRef.current?.showBackdrop("hall", 0.4);
   }, [screen]);
@@ -485,11 +516,13 @@ export function App() {
             if (started) return;
             setStarted(true);
             sfx.play("click");
+            trackEvent("tap_start");
             window.setTimeout(() => setLoadingGone(true), 500);
           }}
         />
       )}
       {toast && <div className="toast">{toast}</div>}
+      {funnelAsked() && <FunnelView api={api} />}
     </div>
   );
 }

@@ -105,6 +105,8 @@ interface ServerApi {
   setShardTarget(id: unknown): Promise<{ shardTarget: string }>;
   claimAd(kind: unknown, ref: unknown, requestId: unknown): Promise<{ gold: number }>;
   claimMission(index: unknown): Promise<{ gold: number }>;
+  mark(step: unknown): Promise<void>;
+  funnelStats(): Promise<{ day: number; counts: Record<string, number> }[]>;
   claimAttendance(): Promise<{ profile: { gold: number; attendance: { step: number; ready: boolean } }; rolls: unknown[] }>;
   $onItemPurchased(purchase: { account: string; purchaseId: string; productId: string; quantity: number; metadata?: unknown }): Promise<{ success: boolean }>;
   act(action: unknown): Promise<{ phase: string }>;
@@ -409,6 +411,18 @@ describe("the server", () => {
       expect(profile.attendance).toEqual({ step: 1, ready: false });
       await expect(server.claimAttendance()).rejects.toThrow("attendanceTaken");
       await expect(server.claimMission(0)).rejects.toThrow("missionNotDone");
+    });
+
+    it("counts the caller's first steps into a tally with no account in it", async () => {
+      as("funnel-a");
+      await server.mark("open");
+      await server.mark("open");
+      await server.mark("bogus");
+      as("funnel-b");
+      await server.mark("open");
+      const stats = await server.funnelStats();
+      expect(stats[0].counts).toEqual({ open: 2 });
+      expect(JSON.stringify(stats)).not.toContain("funnel-a");
     });
 
     it("refuses an ad claim with nothing to pay", async () => {

@@ -1,4 +1,5 @@
 import { adVerdict } from "../../src/game/rules/economy";
+import type { FunnelStep } from "../../src/game/rules/funnel";
 import { act, advance, forfeit, humans, join, leave, newMatch, player, rejoin, REJOIN_MS, type Action, type Ghost, type MatchState } from "../../src/game/rules/match";
 import { AccountService, ghostOf, levelsOf, ownedOf, profileOf, RECORDS, starsOf, type Row, type Store } from "../../src/game/rules/service";
 
@@ -281,6 +282,16 @@ export class Server {
   // A chest day's seed is the server's, never the caller's.
   claimAttendance() {
     return accounts.claimAttendance($sender.account, randomSeed());
+  }
+
+  // A first-time step of the caller's path (funnel.ts ignores unknown steps). Counted once per account.
+  mark(step: unknown) {
+    return accounts.mark($sender.account, String(step) as FunnelStep);
+  }
+
+  // Per-day tallies of those steps, for the builder's ?funnel view. Counts only, no accounts.
+  funnelStats() {
+    return accounts.funnelStats(14);
   }
 
   // VX Shop calls this when a purchase is paid (the account is the buyer's, from the platform).
