@@ -282,10 +282,6 @@ export function App() {
 
   const find = async () => {
     if (busy || !profile) return;
-    if (!profile.named) {
-      setPanel("settings");
-      return;
-    }
     setBusy(true);
     try {
       enter(await OnlineMatch.connect(server as unknown as RemoteServer, joinRoom, leaveRoom, account));
