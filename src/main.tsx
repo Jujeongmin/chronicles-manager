@@ -6,7 +6,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { GameServerProvider } from "@agent8/gameserver";
 import { App } from "./App";
-import "@fontsource/black-han-sans";
 import "@kfonts/neodgm/index.css";
 import "./index.css";
 import "./game-screen.css";
@@ -14,6 +13,7 @@ import "./polish.css";
 import "./duel.css";
 import "./content.css";
 import "./surfaces.css";
+import "./ui-kit.css";
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

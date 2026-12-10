@@ -1,0 +1,393 @@
+/* UI kit: one material for every frame and key. Loaded last, after surfaces.css.
+
+   The look: a coach's war table. Dark oak plaques bound with iron at the corners, chunky keys cut
+   from the same wood, one ember key for the action that moves the match forward, bone for what is
+   selected, gold only where money is shown. Everything is drawn at 1x by scripts/make-ui-art.py and
+   shown at 2x, pixelated, as 9-slice border images. Text is the pixel face throughout.
+
+   Nine-slice checklist (~/.claude/nine-slice-checklist.md): every slice line sits on flat colour, and
+   a flat background of that colour runs under the slices (kept clear of the clipped corners) so a
+   fractional scale never shows a hairline between pieces. ":root" in front lifts these rules over the
+   older per-screen materials (velvet shop, stone ladder, dawn results) without !important. */
+
+:root {
+  --oak: #22170f;
+  --oak-hi: #5c3f26;
+  --oak-mid: #422c1b;
+  --oak-lo: #180f09;
+  --iron: #787e89;
+  --bone: #e8d9b0;
+  --bone-ink: #2a1c0c;
+  --ember: #d9621f;
+  --ember-ink: #1c0b03;
+  --blood-face: #8e2b22;
+  --font-title: var(--font-body);
+}
+
+/* ---------------------------------------------------------------- type: the pixel face everywhere */
+:root .logo,
+:root .panel h2,
+:root .verdict,
+:root .big-number,
+:root .round,
+:root .purse b,
+:root .btn.big,
+:root .btn.gold.fight {
+  font-family: var(--font-body);
+  font-weight: normal;
+  -webkit-font-smoothing: none;
+  letter-spacing: 0;
+}
+
+:root .panel h2 {
+  font-size: 24px;
+  color: var(--bone);
+  text-shadow: 2px 2px 0 var(--ink);
+  margin: 0 0 10px;
+}
+
+/* ---------------------------------------------------------------- plaques */
+:root .panel,
+:root .panel.end-panel.won,
+:root .exp-hero,
+:root .hall {
+  border: 20px solid transparent;
+  border-image: url("./assets/ui/plate_v1.png") 10 fill / 20px stretch;
+  image-rendering: pixelated;
+  background: linear-gradient(var(--oak), var(--oak)) 10px 10px / calc(100% - 20px) calc(100% - 20px) no-repeat border-box;
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.35);
+  padding: 4px 14px 8px;
+}
+
+/* Plaques that sit on the title art rather than in a dialog: no cut corners, less padding. */
+:root .exp-hero {
+  clip-path: none;
+  padding: 0 4px 2px;
+}
+
+:root .hall {
+  padding: 0 4px 2px;
+}
+
+:root .hall-title,
+:root .exp-title {
+  color: var(--bone);
+  border-bottom-color: var(--oak-lo);
+  box-shadow: 0 2px 0 var(--oak-mid);
+}
+
+:root .exp-title {
+  box-shadow: none;
+}
+
+/* Parchment and other light panels turn to oak: their text turns to bone. */
+:root .panel.exp-intro {
+  color: var(--bone);
+}
+
+/* ---------------------------------------------------------------- recesses: portrait and item wells */
+:root .exp-pic,
+:root .store-chest {
+  border: 4px solid transparent;
+  border-image: url("./assets/ui/inset_v1.png") 4 fill / 4px stretch;
+  background: #120c08;
+  box-shadow: none;
+}
+
+/* The premium chest keeps its blue line inside the well. */
+:root .store-chest.premium {
+  box-shadow: inset 0 0 0 2px #6fc6f2;
+}
+
+:root .modal {
+  background: rgba(4, 3, 2, 0.74);
+}
+
+/* ---------------------------------------------------------------- keys */
+:root .btn {
+  border: 8px solid transparent;
+  border-image: url("./assets/ui/btn_v1.png") 4 fill / 8px stretch;
+  image-rendering: pixelated;
+  background: linear-gradient(var(--oak-mid), var(--oak-mid)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat border-box;
+  box-shadow: none;
+  color: var(--bone);
+  padding: 2px 9px 0;
+  font-size: 15px;
+  line-height: 1.15;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
+  transition: filter 0.08s;
+}
+
+:root .btn:hover:not(:disabled) {
+  filter: brightness(1.18);
+}
+
+:root .btn:active:not(:disabled) {
+  transform: translateY(2px);
+  filter: brightness(0.92);
+  box-shadow: none;
+}
+
+:root .btn:disabled {
+  opacity: 1;
+  filter: grayscale(0.85) brightness(0.62);
+}
+
+:root .btn:focus-visible {
+  outline: 2px solid var(--bone);
+  outline-offset: 2px;
+}
+
+/* The one action that moves things forward. */
+:root .btn.gold {
+  border-image-source: url("./assets/ui/btn_ember_v1.png");
+  background-image: linear-gradient(var(--ember), var(--ember));
+  color: var(--ember-ink);
+  text-shadow: 1px 1px 0 rgba(255, 190, 120, 0.45);
+}
+
+/* Selected: a bone key, pressed in. */
+:root .btn.on {
+  border-image-source: url("./assets/ui/btn_bone_v1.png");
+  background-image: linear-gradient(var(--bone), var(--bone));
+  color: var(--bone-ink);
+  text-shadow: none;
+}
+
+:root .btn.danger {
+  border-image-source: url("./assets/ui/btn_blood_v1.png");
+  background-image: linear-gradient(var(--blood-face), var(--blood-face));
+  color: var(--bone);
+}
+
+:root .btn.big {
+  font-size: 22px;
+  padding: 6px 22px 4px;
+}
+
+:root .btn.small {
+  font-size: 13px;
+  padding: 0 4px;
+}
+
+:root .btn.tiny {
+  font-size: 12px;
+  padding: 0 3px;
+}
+
+/* A key's "something waiting" dot sits on its iron rim, not on the label. */
+:root .btn .badge-dot {
+  top: -6px;
+  right: -6px;
+  width: 8px;
+  height: 8px;
+}
+
+/* ---------------------------------------------------------------- match: top bar */
+/* A plain oak rail: lit top edge, dark bottom edge, ink line under it. No gold trim. */
+:root .topbar {
+  background: var(--oak);
+  box-shadow: inset 0 2px 0 var(--oak-hi), inset 0 -3px 0 var(--oak-lo), 0 2px 0 var(--ink), 0 6px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* The clock is time, not money: a bone bar in an inset well, blood when it runs low. */
+:root .timer {
+  background: #120c08;
+  box-shadow: inset 0 2px 0 #070403, 0 0 0 2px var(--ink);
+}
+
+:root .timer i {
+  background: var(--bone);
+}
+
+:root .timer i.low {
+  background: var(--blood);
+}
+
+/* ---------------------------------------------------------------- draft: the table */
+/* The board champions are chosen from is the same iron-bound plaque as every dialog. */
+:root .draft-center {
+  border: 20px solid transparent;
+  border-image: url("./assets/ui/plate_v1.png") 10 fill / 20px stretch;
+  image-rendering: pixelated;
+  background: linear-gradient(var(--oak), var(--oak)) 10px 10px / calc(100% - 20px) calc(100% - 20px) no-repeat border-box;
+  box-shadow: none;
+  padding: 0;
+}
+
+:root .draft-center::before,
+:root .draft-center::after {
+  content: none;
+}
+
+/* What to do now: a flat strip. Ember while it is your call, oak while you wait. */
+:root .draft-call {
+  margin: 0;
+  clip-path: none;
+  background: var(--oak-mid);
+  box-shadow: inset 0 -2px 0 var(--oak-lo);
+}
+
+:root .draft-call.live {
+  background: var(--ember);
+  color: var(--ember-ink);
+  box-shadow: inset 0 2px 0 #ffb066, inset 0 -3px 0 #7c2e0c;
+  text-shadow: none;
+}
+
+/* Coach cards keep their team colour as one flat edge; no gradients, no glow. */
+:root .coach.us {
+  background: #101a28;
+  box-shadow: inset 4px 0 0 #3d74b8, inset 0 0 0 2px #0a1019;
+}
+
+:root .coach.them {
+  background: #23100f;
+  box-shadow: inset -4px 0 0 #b8443d, inset 0 0 0 2px #140807;
+}
+
+:root .coach.me {
+  box-shadow: inset 4px 0 0 var(--bone), inset 0 0 0 2px var(--bone-ink);
+}
+
+/* Phase chip: bone for the work phases, blood for the fight. Never gold. */
+:root .phase-chip.prep,
+:root .phase-chip.pick {
+  background: var(--bone);
+  color: var(--bone-ink);
+}
+
+/* Champion cards: a dark well; the role shows as one coloured top edge, not a wash. */
+:root .champ {
+  background: #140e0a;
+  box-shadow: inset 0 3px 0 var(--role), inset 0 0 0 2px #070403;
+}
+
+:root .champ:hover:not(:disabled) {
+  background: #241912;
+}
+
+:root .champ.rec:not(.on) {
+  box-shadow: inset 0 3px 0 var(--role), inset 0 0 0 2px var(--bone-ink), 0 0 0 2px var(--oak-hi);
+}
+
+:root .champ.on {
+  background: #2d2016;
+  box-shadow: inset 0 3px 0 var(--role), inset 0 0 0 2px var(--ink), 0 0 0 3px var(--bone);
+}
+
+:root .champ:disabled {
+  background: #0d0907;
+  box-shadow: inset 0 0 0 2px #070403;
+}
+
+/* ---------------------------------------------------------------- HUD trays */
+/* Trays that hold controls during a match: a thin iron-studded oak rail (tray_v1, slice 5, 2x). */
+:root .plan-mine,
+:root .plan-side {
+  border: 10px solid transparent;
+  border-image: url("./assets/ui/tray_v1.png") 5 fill / 10px stretch;
+  image-rendering: pixelated;
+  background: linear-gradient(var(--oak), var(--oak)) 5px 5px / calc(100% - 10px) calc(100% - 10px) no-repeat border-box;
+  box-shadow: none;
+}
+
+:root .plan-mine {
+  padding: 8px 0 0;
+}
+
+:root .plan-side {
+  padding: 0;
+}
+
+:root .plan-title {
+  clip-path: none;
+  background: var(--bone);
+  color: var(--bone-ink);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* My champions in the tray: wells; a bone ring when the picked item can go on them. */
+:root .plan-champ {
+  background: #120c08;
+  box-shadow: inset 0 2px 0 #070403, inset 0 0 0 2px #070403, inset 0 -2px 0 var(--oak-mid);
+}
+
+:root .plan-champ.can {
+  box-shadow: inset 0 0 0 2px var(--bone), 0 0 0 2px var(--ink);
+}
+
+/* Tactics and supply items are keys like every other button. Selected = bone. */
+:root .tactic,
+:root .supply {
+  border: 8px solid transparent;
+  border-image: url("./assets/ui/btn_v1.png") 4 fill / 8px stretch;
+  image-rendering: pixelated;
+  background: linear-gradient(var(--oak-mid), var(--oak-mid)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat border-box;
+  box-shadow: none;
+  color: var(--bone);
+}
+
+:root .tactic {
+  padding: 0 2px;
+}
+
+:root .supply {
+  padding: 0;
+}
+
+:root .supply span {
+  color: var(--bone);
+}
+
+:root .tactic:hover:not(:disabled),
+:root .supply:hover:not(:disabled) {
+  background-image: linear-gradient(var(--oak-mid), var(--oak-mid));
+  filter: brightness(1.18);
+}
+
+:root .tactic.on,
+:root .supply.on {
+  border-image-source: url("./assets/ui/btn_bone_v1.png");
+  background-image: linear-gradient(var(--bone), var(--bone));
+  color: var(--bone-ink);
+  box-shadow: none;
+}
+
+:root .tactic.on b,
+:root .tactic.on span,
+:root .supply.on span {
+  color: var(--bone-ink);
+}
+
+/* The PvP key on the title: an ordinary oak key; the live dot says the arena is open. */
+:root .menu .btn.pvp-btn,
+:root .menu .btn.pvp-btn:hover:not(:disabled),
+:root .menu .btn.pvp-btn:disabled {
+  color: var(--bone);
+  background: linear-gradient(var(--oak-mid), var(--oak-mid)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat border-box;
+  box-shadow: none;
+}
+
+:root .pvp-swords {
+  color: inherit;
+}
+
+/* Champion shop cards: wells like the draft cards. Owned ones are lit oak; not owned stay dark. */
+:root .shop-card {
+  background: #1d140e;
+  box-shadow: inset 0 3px 0 var(--role), inset 0 0 0 2px #070403;
+}
+
+:root .shop-card:not(.have) {
+  background: #0d0907;
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--role) 45%, #000), inset 0 0 0 2px #070403;
+}
+
+:root .shop-card.master {
+  box-shadow: inset 0 3px 0 var(--role), inset 0 0 0 2px var(--ink), 0 0 0 2px var(--bone);
+}
+
+:root .shop-panel h2 {
+  color: var(--bone);
+}

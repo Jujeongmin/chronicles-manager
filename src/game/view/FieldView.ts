@@ -121,7 +121,7 @@ interface LeapPose {
 // arrow on top, always shown. The others: plain tinted text with a thin outline, and left out where
 // they would cover a tag already drawn (the viewer's own are drawn first), so a crowd stays readable.
 const tagFont = () => `10px "Neo둥근모", "NeoDunggeunmo", ${cjkFont()}sans-serif`;
-const TAG_OWN = "#ffe08a";
+const TAG_OWN = "#e8d9b0";
 const TAG_MATE = "#bff0b4";
 const TAG_FOE = "#ffb9ac";
 const TAG_EDGE: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -806,7 +806,7 @@ export class FieldView {
       ctx.textBaseline = "top";
       ctx.textAlign = mine ? "left" : "right";
       const tx = mine ? x + 52 : x + bandW - 52;
-      ctx.font = `13px "Black Han Sans", ${cjkFont()}sans-serif`;
+      ctx.font = `13px "Neo둥근모", "NeoDunggeunmo", ${cjkFont()}sans-serif`;
       ctx.fillStyle = "#120c08";
       ctx.fillText(skill, tx + 1, top + 5 + 1);
       ctx.fillStyle = "#ffe08a";
@@ -825,7 +825,7 @@ export class FieldView {
     const age = 1 - (c.until - now) / 1400;
     ctx.save();
     ctx.globalAlpha = age > 0.8 ? (1 - age) / 0.2 : 1;
-    ctx.font = `${age < 0.08 ? 26 : 22}px "Black Han Sans", ${cjkFont()}sans-serif`;
+    ctx.font = `${age < 0.08 ? 26 : 22}px "Neo둥근모", "NeoDunggeunmo", ${cjkFont()}sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const text = t(c.key);

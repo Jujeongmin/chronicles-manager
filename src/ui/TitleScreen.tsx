@@ -86,7 +86,7 @@ export function TitleScreen({ profile, top, connecting, online, busy, onFind, on
           <div className="menu-row five">
             <button className="btn" disabled={!profile} onClick={click(onChampions)}>{t("champions")}</button>
             <button className="btn store-btn" disabled={!profile} onClick={click(onDaily)}>{t("dailyOpen")}{profile && dailyReady(profile) && <i className="badge-dot" />}</button>
-            <button className="btn gold store-btn" disabled={!profile} onClick={click(onStore)}>{t("storeOpen")}{profile && profile.freeChest.ready > 0 && <i className="badge-dot" />}</button>
+            <button className="btn store-btn" disabled={!profile} onClick={click(onStore)}>{t("storeOpen")}{profile && profile.freeChest.ready > 0 && <i className="badge-dot" />}</button>
             <button className="btn" onClick={click(onLadder)}>{t("ranking")}</button>
             <button className="btn" onClick={click(onHelp)}>{t("howTo")}</button>
           </div>

@@ -198,7 +198,7 @@ export function SettingsPanel({ api, profile, onSaved, onClose }: { api: Account
             </label>
           ))}
         </div>
-        <div className="credits">{t("credits")}: Art · Nine Chronicles / Fonts · Neo둥근모, Black Han Sans, Fusion Pixel Font</div>
+        <div className="credits">{t("credits")}: Art · Nine Chronicles / Fonts · Neo둥근모, Fusion Pixel Font</div>
         <div className="row"><button className="btn" onClick={onClose}>{t("close")}</button></div>
       </div>
     </div>
