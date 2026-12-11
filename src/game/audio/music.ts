@@ -2,7 +2,8 @@ import { sfx } from "./sfx";
 import { onVolumeChange, volumes } from "./volume";
 
 // Background music: Nine Chronicles tracks streamed with <audio> elements (decoded on the fly, never
-// held whole in memory), one element per track, cross-faded by volume. Starts on the first tap.
+// held whole in memory), one element per track, cross-faded. Loudness is set by a GainNode per track
+// in the shared audio context: iOS ignores <audio>.volume. Starts on the first tap.
 
 const BASE = "https://jujeongmin.github.io/nine-chronicles-assets/sounds/music/";
 const BASE_VOLUME = 0.35;
@@ -24,81 +25,124 @@ export type Track =
 
 const ONCE: Track[] = ["bgm_pvp_win", "bgm_pvp_lose"];
 
+interface Player {
+  el: HTMLAudioElement;
+  // Null when the browser has no AudioContext: then el.volume is used instead.
+  gain: GainNode | null;
+}
+
 class Music {
   constructor() {
     // A moved slider applies at once to the track that is playing.
     onVolumeChange(() => {
-      const el = this.current ? this.players.get(this.current) : null;
-      if (el && !this.fades.has(el)) el.volume = target();
+      const p = this.current ? this.players.get(this.current) : null;
+      if (p && !this.fading.has(p)) this.setLevel(p, target());
     });
   }
 
-  private readonly players = new Map<Track, HTMLAudioElement>();
+  private readonly players = new Map<Track, Player>();
   private current: Track | null = null;
   private wanted: Track | null = null;
   private unlocked = false;
-  private fades = new Map<HTMLAudioElement, number>();
+  private hidden = false;
+  private readonly fading = new Map<Player, number>();
 
-  private element(track: Track): HTMLAudioElement {
-    let el = this.players.get(track);
-    if (!el) {
-      el = new Audio();
-      el.crossOrigin = "anonymous";
+  private player(track: Track): Player {
+    let p = this.players.get(track);
+    if (!p) {
+      const el = new Audio();
+      el.crossOrigin = "anonymous"; // before src: the file is on another site
       el.preload = "none";
       el.loop = !ONCE.includes(track);
       el.src = `${BASE}${track}.ogg`;
-      el.volume = 0;
-      this.players.set(track, el);
+      const ctx = sfx.audio;
+      let gain: GainNode | null = null;
+      if (ctx) {
+        // One source node per element, ever: the element and its node are kept and reused.
+        gain = ctx.createGain();
+        gain.gain.value = 0;
+        ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination);
+      } else {
+        el.volume = 0;
+      }
+      p = { el, gain };
+      this.players.set(track, p);
     }
-    return el;
+    return p;
   }
 
-  private fade(el: HTMLAudioElement, to: number, then?: () => void): void {
-    const running = this.fades.get(el);
+  private level(p: Player): number {
+    return p.gain ? p.gain.gain.value : p.el.volume;
+  }
+
+  private setLevel(p: Player, v: number): void {
+    const clamped = Math.max(0, Math.min(1, v));
+    if (p.gain) p.gain.gain.value = clamped;
+    else p.el.volume = clamped;
+  }
+
+  private fade(p: Player, to: number, then?: () => void): void {
+    const running = this.fading.get(p);
     if (running) window.clearInterval(running);
-    const from = el.volume;
+    const from = this.level(p);
     const start = performance.now();
     const timer = window.setInterval(() => {
       const k = Math.min(1, (performance.now() - start) / FADE_MS);
-      el.volume = Math.max(0, Math.min(1, from + (to - from) * k));
+      this.setLevel(p, from + (to - from) * k);
       if (k >= 1) {
         window.clearInterval(timer);
-        this.fades.delete(el);
+        this.fading.delete(p);
         then?.();
       }
     }, 40);
-    this.fades.set(el, timer);
+    this.fading.set(p, timer);
   }
 
-  // Called from a user gesture: browsers refuse to start audio before one.
+  // Called from every user gesture (browsers refuse to start audio before one). Safe to repeat: it
+  // only retries the wanted track when it is not already playing.
   unlock(): void {
-    if (this.unlocked) return;
     this.unlocked = true;
-    if (this.wanted) this.play(this.wanted);
+    if (!this.wanted || this.hidden || sfx.muted) return;
+    const p = this.current ? this.players.get(this.current) : null;
+    // Playing already, or a one-off jingle that has finished: leave it.
+    if (this.current === this.wanted && p && (!p.el.paused || p.el.ended)) return;
+    this.current = null;
+    this.play(this.wanted);
   }
 
   play(track: Track): void {
     this.wanted = track;
-    if (!this.unlocked || sfx.muted) return;
+    if (!this.unlocked || this.hidden || sfx.muted) return;
     if (this.current === track) return;
     const old = this.current ? this.players.get(this.current) : null;
-    if (old) this.fade(old, 0, () => old.pause());
-    const el = this.element(track);
+    if (old && old !== this.players.get(track)) this.fade(old, 0, () => old.el.pause());
+    const p = this.player(track);
     this.current = track;
-    if (ONCE.includes(track)) el.currentTime = 0;
-    el.play().then(
-      () => this.fade(el, target()),
+    if (ONCE.includes(track)) p.el.currentTime = 0;
+    p.el.play().then(
+      () => this.fade(p, target()),
       () => {
-        // Refused (no gesture yet, or the file could not load): try again on the next play().
+        // Refused (no gesture yet, or the file could not load): the next tap tries again.
         if (this.current === track) this.current = null;
       },
     );
   }
 
+  // Tab hidden: pause; shown again: carry on with the wanted track.
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    if (hidden) {
+      for (const p of this.players.values()) p.el.pause();
+      this.current = null;
+    } else if (this.unlocked && this.wanted) {
+      this.play(this.wanted);
+    }
+  }
+
   // Follows the sound toggle.
   setMuted(muted: boolean): void {
     if (muted) {
-      for (const el of this.players.values()) el.pause();
+      for (const p of this.players.values()) p.el.pause();
       this.current = null;
     } else if (this.wanted) {
       this.play(this.wanted);

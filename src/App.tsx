@@ -195,8 +195,18 @@ export function App() {
       sfx.unlock();
       music.unlock();
     };
-    window.addEventListener("pointerdown", unlock);
-    return () => window.removeEventListener("pointerdown", unlock);
+    // A phone may not count the first touch's pointerdown as a gesture, so touchend and click unlock too.
+    const events = ["pointerdown", "touchend", "click", "keydown"] as const;
+    for (const ev of events) window.addEventListener(ev, unlock, { passive: true });
+    const visibility = () => {
+      sfx.setHidden(document.hidden);
+      music.setHidden(document.hidden);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      for (const ev of events) window.removeEventListener(ev, unlock);
+      document.removeEventListener("visibilitychange", visibility);
+    };
   }, []);
 
   // Follow the match the client is in.

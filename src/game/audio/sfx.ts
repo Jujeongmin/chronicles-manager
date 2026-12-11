@@ -26,11 +26,24 @@ class Sfx {
   private readonly last = new Map<SfxName, number>();
   muted = readMuted();
 
-  // Browsers only allow sound after a tap: called from the first one.
+  // The shared audio context, once a tap has made one (music plays through it too).
+  get audio(): AudioContext | null {
+    return this.context;
+  }
+
+  // Browsers only allow sound after a tap. Called on every tap, key and click: a phone may not count
+  // the first touch's pointerdown as one, and iOS leaves the context "interrupted" after a call.
   unlock(): void {
     if (!this.context) {
       const Ctor = window.AudioContext;
       if (!Ctor) return;
+      // Safari 16.4+: play like media, so the ringer switch does not silence the game.
+      try {
+        const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+        if (session) session.type = "playback";
+      } catch {
+        // Older browsers: nothing to set.
+      }
       this.context = new Ctor();
       this.master = this.context.createGain();
       this.master.gain.value = this.level();
@@ -43,7 +56,14 @@ class Sfx {
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (this.context.state === "suspended") void this.context.resume();
+    if (this.context.state !== "running" && !document.hidden) void this.context.resume().catch(() => {});
+  }
+
+  // Tab hidden: stop the clock (battery, no sound in the background). Shown again: back on.
+  setHidden(hidden: boolean): void {
+    if (!this.context) return;
+    if (hidden) void this.context.suspend().catch(() => {});
+    else void this.context.resume().catch(() => {});
   }
 
   private level(): number {
