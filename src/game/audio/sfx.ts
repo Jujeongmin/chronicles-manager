@@ -1,10 +1,42 @@
-// Short chiptune effects made on the fly: no audio files to fetch or decode.
+// Sound effects: short clips made with PixelLab (scripts/make-sfx.py turns them into small mono MP3s in
+// src/assets/sfx). Each is decoded once, on the first tap, and played as a buffer through one gain.
 import { onVolumeChange, volumes } from "./volume";
+import hitA from "../../assets/sfx/hit_a_v1.mp3";
+import hitB from "../../assets/sfx/hit_b_v1.mp3";
+import crit from "../../assets/sfx/crit_v1.mp3";
+import magic from "../../assets/sfx/magic_v1.mp3";
+import cast from "../../assets/sfx/cast_v1.mp3";
+import heal from "../../assets/sfx/heal_v1.mp3";
+import die from "../../assets/sfx/die_v1.mp3";
+import buy from "../../assets/sfx/buy_v1.mp3";
+import click from "../../assets/sfx/click_v1.mp3";
+import error from "../../assets/sfx/error_v1.mp3";
+import turn from "../../assets/sfx/turn_v1.mp3";
+import win from "../../assets/sfx/win_v1.mp3";
+import lose from "../../assets/sfx/lose_v1.mp3";
 
-const BASE_GAIN = 0.32;
+const BASE_GAIN = 0.55;
 
-export type SfxName = "hit" | "crit" | "magic" | "cast" | "die" | "buy" | "merge" | "reroll" | "win" | "lose" | "click" | "error" | "heal";
+export type SfxName = "hit" | "crit" | "magic" | "cast" | "die" | "buy" | "merge" | "click" | "error" | "heal" | "win" | "lose";
 
+// Clips per sound (one is picked at random) and how loud it sits against the others: the files all peak
+// at full scale, so these even out how loud they sound.
+const CLIPS: Record<SfxName, { urls: string[]; gain: number }> = {
+  hit: { urls: [hitA, hitB], gain: 0.55 },
+  crit: { urls: [crit], gain: 0.85 },
+  magic: { urls: [magic], gain: 0.35 },
+  cast: { urls: [cast], gain: 0.4 },
+  heal: { urls: [heal], gain: 0.4 },
+  die: { urls: [die], gain: 0.55 },
+  buy: { urls: [buy], gain: 0.7 },
+  merge: { urls: [turn], gain: 0.3 },
+  click: { urls: [click], gain: 0.9 },
+  error: { urls: [error], gain: 0.45 },
+  win: { urls: [win], gain: 0.6 },
+  lose: { urls: [lose], gain: 0.3 },
+};
+
+// Battle hits come many at once: the same sound closer together than this is skipped.
 const MIN_GAP_MS = 45;
 const MUTE_KEY = "valhalla-draft-mute";
 
@@ -22,7 +54,8 @@ function readMuted(): boolean {
 class Sfx {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
-  private noise: AudioBuffer | null = null;
+  // Decoded once per file and shared by every play.
+  private readonly buffers = new Map<string, AudioBuffer>();
   private readonly last = new Map<SfxName, number>();
   muted = readMuted();
 
@@ -51,12 +84,23 @@ class Sfx {
         if (this.master) this.master.gain.value = this.level();
       });
       this.master.connect(this.context.destination);
-      const length = Math.floor(this.context.sampleRate * 0.25);
-      this.noise = this.context.createBuffer(1, length, this.context.sampleRate);
-      const data = this.noise.getChannelData(0);
-      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+      void this.load(this.context);
     }
     if (this.context.state !== "running" && !document.hidden) void this.context.resume().catch(() => {});
+  }
+
+  private async load(context: AudioContext): Promise<void> {
+    const urls = new Set(Object.values(CLIPS).flatMap((c) => c.urls));
+    await Promise.all(
+      [...urls].map(async (url) => {
+        try {
+          const data = await (await fetch(url)).arrayBuffer();
+          this.buffers.set(url, await context.decodeAudioData(data));
+        } catch {
+          // That one stays silent.
+        }
+      }),
+    );
   }
 
   // Tab hidden: stop the clock (battery, no sound in the background). Shown again: back on.
@@ -80,59 +124,27 @@ class Sfx {
     }
   }
 
-  private tone(type: OscillatorType, from: number, to: number, start: number, length: number, volume: number): void {
-    const { context, master } = this;
-    if (!context || !master) return;
-    const at = context.currentTime + start;
-    const osc = context.createOscillator();
-    const gain = context.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(from, at);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), at + length);
-    gain.gain.setValueAtTime(volume, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + length);
-    osc.connect(gain).connect(master);
-    osc.start(at);
-    osc.stop(at + length + 0.01);
-  }
-
-  private burst(length: number, volume: number, cutoff: number): void {
-    const { context, master, noise } = this;
-    if (!context || !master || !noise) return;
-    const at = context.currentTime;
-    const source = context.createBufferSource();
-    source.buffer = noise;
-    const filter = context.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = cutoff;
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(volume, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + length);
-    source.connect(filter).connect(gain).connect(master);
-    source.start(at);
-    source.stop(at + length + 0.01);
-  }
-
   play(name: SfxName): void {
-    if (this.muted || !this.context || this.context.state !== "running") return;
+    const { context, master } = this;
+    if (this.muted || !context || !master || context.state !== "running") return;
     const now = performance.now();
     if (now - (this.last.get(name) ?? -1000) < MIN_GAP_MS) return;
+    const clip = CLIPS[name];
+    const buffer = this.buffers.get(clip.urls[Math.floor(Math.random() * clip.urls.length)]);
+    if (!buffer) return;
     this.last.set(name, now);
-    switch (name) {
-      case "hit": this.burst(0.07, 0.5, 1800); this.tone("square", 180, 90, 0, 0.06, 0.12); break;
-      case "crit": this.burst(0.12, 0.7, 3200); this.tone("square", 420, 120, 0, 0.12, 0.2); break;
-      case "magic": this.tone("triangle", 720, 240, 0, 0.14, 0.3); break;
-      case "cast": this.tone("sawtooth", 200, 880, 0, 0.18, 0.12); break;
-      case "die": this.tone("square", 260, 50, 0, 0.3, 0.2); this.burst(0.2, 0.3, 900); break;
-      case "heal": this.tone("sine", 520, 1040, 0, 0.2, 0.3); break;
-      case "buy": this.tone("square", 660, 660, 0, 0.05, 0.16); this.tone("square", 990, 990, 0.05, 0.08, 0.16); break;
-      case "merge": [523, 659, 784, 1047].forEach((f, i) => this.tone("square", f, f, i * 0.07, 0.1, 0.18)); break;
-      case "reroll": this.tone("triangle", 300, 700, 0, 0.1, 0.25); break;
-      case "win": [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone("square", f, f, i * 0.1, 0.16, 0.18)); break;
-      case "lose": [392, 330, 262, 196].forEach((f, i) => this.tone("square", f, f, i * 0.14, 0.2, 0.18)); break;
-      case "click": this.tone("square", 500, 400, 0, 0.03, 0.1); break;
-      case "error": this.tone("square", 160, 120, 0, 0.12, 0.18); break;
-    }
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    // Battle sounds vary a little in pitch so a run of them does not sound like one loop.
+    if (name === "hit" || name === "magic") source.playbackRate.value = 0.94 + Math.random() * 0.12;
+    const gain = context.createGain();
+    gain.gain.value = clip.gain;
+    source.connect(gain).connect(master);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start();
   }
 }
 

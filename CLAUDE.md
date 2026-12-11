@@ -24,6 +24,8 @@ Canvas 2D, server in `server/src/server.ts`.) Champions are the 49 units of `uni
   `ladder` and `arrive` in the server end and pay such matches. `tests/server.test.ts` covers this with a
   stand-in store that deletes empty rooms; the sandbox behind `npm --prefix server test` does not.
 - Music streams from the nine-chronicles-assets GitHub Pages site (`src/game/audio/music.ts`).
+  Sound effects are PixelLab clips (`cm …` in the PixelLab library) made into mono MP3s in
+  `src/assets/sfx` by `scripts/make-sfx.py`; per-sound loudness is `CLIPS` in `src/game/audio/sfx.ts`.
 - Economy (design: `docs/superpowers/specs/2026-12-08-monetization-volume-design.md`): numbers and pure sums in
   `src/game/rules/economy.ts` (levels to 10, stars, chests, ads, VX Shop products), account changes in
   `service.ts`. Growth counts in ranked play on purpose; `tests/balance.test.ts` keeps full growth vs level 5
